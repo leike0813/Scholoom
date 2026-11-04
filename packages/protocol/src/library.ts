@@ -2,6 +2,12 @@ import { Ajv } from 'ajv';
 import type { FromSchema } from 'json-schema-to-ts';
 import { catalogSelectionOperations } from './catalog-selection.js';
 import type { CallArguments } from './core.js';
+import {
+  bibliographyFormatSchema,
+  bibliographyResultSchema,
+  citationLanguageSchema,
+  citationStyleSchema,
+} from './editor.js';
 import { cslMetadataSchema } from './library-metadata.js';
 import { libraryOrganizationOperations } from './library-organization.js';
 import { libraryRecordOperations } from './library-records.js';
@@ -89,6 +95,7 @@ export const libraryBatchSchema = object(
     version: id,
     createdAt: text,
     error: libraryError,
+    warnings: { type: 'array', items: text, maxItems: 1000 },
   },
   ['id', 'kind', 'state', 'total', 'processed', 'failed', 'origin', 'version', 'createdAt'],
 );
@@ -119,6 +126,7 @@ export const libraryBackupSchema = object(
 export const libraryIngestSchema = object(
   {
     batchId: id,
+    format: bibliographyFormatSchema,
     json: { type: 'string', minLength: 1, maxLength: 262144 },
     version: id,
     origin: id,
@@ -520,6 +528,25 @@ export const libraryImportProjectFilesSchema = object(
 );
 
 export const librarySchemas = {
+  'library.format': {
+    params: object(
+      {
+        libraryId: id,
+        selection: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 100,
+          items: object({ sourceId: id, revision: count }, ['sourceId', 'revision']),
+        },
+        format: { enum: ['csljson', 'bibtex', 'ris', 'citation', 'bibliography'] },
+        style: citationStyleSchema,
+        language: citationLanguageSchema,
+      },
+      ['libraryId', 'selection', 'format'],
+    ),
+    result: bibliographyResultSchema,
+    semantics: { effect: 'read', returns: 'result', waitMs: 30000 },
+  },
   ...libraryRecordOperations,
   ...libraryOrganizationOperations,
   ...libraryTrashOperations,
@@ -755,6 +782,10 @@ export type LibraryModuleOutputs = {
   >;
 };
 export const libraryToolMethods = [
+  'library.format',
+  'library.record',
+  'library.commitRecords',
+  'library.commitResult',
   'library.changeTrash',
   'library.trash',
   'library.trashHistory',

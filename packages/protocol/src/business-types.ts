@@ -7,11 +7,15 @@ export type Inputs = {
   'delegation.cancel': FromSchema<(typeof businessSchemas)['delegation.cancel']['params']>;
   'delegation.get': FromSchema<(typeof businessSchemas)['delegation.get']['params']>;
   'delegation.list': FromSchema<(typeof businessSchemas)['delegation.list']['params']>;
+  'editor.bibliographyConvert': FromSchema<
+    (typeof businessSchemas)['editor.bibliographyConvert']['params']
+  >;
   'editor.cancel': FromSchema<(typeof businessSchemas)['editor.cancel']['params']>;
   'editor.convert': FromSchema<(typeof businessSchemas)['editor.convert']['params']>;
   'editor.export': FromSchema<(typeof businessSchemas)['editor.export']['params']>;
   'editor.job': FromSchema<(typeof businessSchemas)['editor.job']['params']>;
   'editor.output': FromSchema<(typeof businessSchemas)['editor.output']['params']>;
+  'editor.references': FromSchema<(typeof businessSchemas)['editor.references']['params']>;
   'editor.render': FromSchema<(typeof businessSchemas)['editor.render']['params']>;
   'editor.tools': FromSchema<(typeof businessSchemas)['editor.tools']['params']>;
   'files.changes': FromSchema<(typeof businessSchemas)['files.changes']['params']>;
@@ -53,6 +57,7 @@ export type Inputs = {
     (typeof businessSchemas)['library.createSourceInstance']['params']
   >;
   'library.documentInfo': FromSchema<(typeof businessSchemas)['library.documentInfo']['params']>;
+  'library.format': FromSchema<(typeof businessSchemas)['library.format']['params']>;
   'library.get': FromSchema<(typeof businessSchemas)['library.get']['params']>;
   'library.grant': FromSchema<(typeof businessSchemas)['library.grant']['params']>;
   'library.history': FromSchema<(typeof businessSchemas)['library.history']['params']>;
@@ -209,11 +214,15 @@ export type Outputs = {
   'delegation.cancel': FromSchema<(typeof businessSchemas)['delegation.cancel']['result']>;
   'delegation.get': FromSchema<(typeof businessSchemas)['delegation.get']['result']>;
   'delegation.list': FromSchema<(typeof businessSchemas)['delegation.list']['result']>;
+  'editor.bibliographyConvert': FromSchema<
+    (typeof businessSchemas)['editor.bibliographyConvert']['result']
+  >;
   'editor.cancel': FromSchema<(typeof businessSchemas)['editor.cancel']['result']>;
   'editor.convert': FromSchema<(typeof businessSchemas)['editor.convert']['result']>;
   'editor.export': FromSchema<(typeof businessSchemas)['editor.export']['result']>;
   'editor.job': FromSchema<(typeof businessSchemas)['editor.job']['result']>;
   'editor.output': FromSchema<(typeof businessSchemas)['editor.output']['result']>;
+  'editor.references': FromSchema<(typeof businessSchemas)['editor.references']['result']>;
   'editor.render': FromSchema<(typeof businessSchemas)['editor.render']['result']>;
   'editor.tools': FromSchema<(typeof businessSchemas)['editor.tools']['result']>;
   'files.changes': FromSchema<(typeof businessSchemas)['files.changes']['result']>;
@@ -255,6 +264,7 @@ export type Outputs = {
     (typeof businessSchemas)['library.createSourceInstance']['result']
   >;
   'library.documentInfo': FromSchema<(typeof businessSchemas)['library.documentInfo']['result']>;
+  'library.format': FromSchema<(typeof businessSchemas)['library.format']['result']>;
   'library.get': FromSchema<(typeof businessSchemas)['library.get']['result']>;
   'library.grant': FromSchema<(typeof businessSchemas)['library.grant']['result']>;
   'library.history': FromSchema<(typeof businessSchemas)['library.history']['result']>;
