@@ -272,6 +272,9 @@ importers:
       '@scholoom/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@xmldom/xmldom':
+        specifier: 0.9.12
+        version: 0.9.12
       bibliojson:
         specifier: 4.1.0
         version: 4.1.0

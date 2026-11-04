@@ -910,6 +910,15 @@ export class ManualApplication {
   protected checkExecutionContext(_context: CallContext): void {
     throw new OperationError('unavailable', '当前组合没有执行实例提供者。');
   }
+  private libraryBatchAuthorization(context: CallContext): (() => void) | undefined {
+    if (context.principal.kind !== 'agent') return undefined;
+    return () => {
+      this.checkExecutionContext(context);
+      this.projects.get(context.projectId ?? '').check('send');
+      this.library.check('read');
+      this.library.check('send');
+    };
+  }
   protected commandWorkspace(workspaceId: string): CommandWorkspace {
     const zotero = this.zotero.workspace(workspaceId);
     if (zotero) return zotero;
@@ -2009,6 +2018,9 @@ export class ManualApplication {
     },
     'editor.tools': (_input, context) => this.editor.tools(context),
     'editor.convert': (input, context) => this.editor.convert(input, context),
+    'editor.bibliographyConvert': (input, context) =>
+      this.editor.bibliographyConvert(input, context),
+    'editor.references': (input, context) => this.editor.references(input, context),
     'editor.render': (input, context) => this.editor.render(input, context),
     'editor.job': (input, context) => this.editor.job(input, context),
     'editor.cancel': (input, context) => this.editor.cancel(input, context),
@@ -2177,8 +2189,26 @@ export class ManualApplication {
     'library.get': async (input) => {
       return this.library.get(input.sourceId);
     },
-    'library.ingest': async (input) => {
-      return this.library.ingest(input);
+    'library.ingest': async (input, context) => {
+      if (context.principal.kind === 'agent') this.checkExecutionContext(context);
+      const port = this.modulePort(context, 'library');
+      return this.library.ingestFormatted(
+        input,
+        {
+          'editor.bibliographyConvert': (request) =>
+            port.call('editor.bibliographyConvert', request),
+          'editor.references': (request) => port.call('editor.references', request),
+        },
+        this.libraryBatchAuthorization(context),
+      );
+    },
+    'library.format': async (input, context) => {
+      if (context.principal.kind === 'agent') this.checkExecutionContext(context);
+      const port = this.modulePort(context, 'library');
+      return this.library.format(input, {
+        'editor.bibliographyConvert': (request) => port.call('editor.bibliographyConvert', request),
+        'editor.references': (request) => port.call('editor.references', request),
+      });
     },
     'library.batch': async (input) => {
       return this.library.batch(input);
@@ -2186,8 +2216,8 @@ export class ManualApplication {
     'library.batches': async (input) => {
       return this.library.batches(input);
     },
-    'library.resume': async (input) => {
-      return this.library.resume(input.batchId);
+    'library.resume': async (input, context) => {
+      return this.library.resume(input.batchId, this.libraryBatchAuthorization(context));
     },
     'library.update': async (input) => {
       return this.library.update(input);

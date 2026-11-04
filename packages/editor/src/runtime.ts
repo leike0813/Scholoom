@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fileFingerprint } from '@scholoom/platform/node';
@@ -25,6 +25,7 @@ import {
   type ResourceOutputs,
   renderInputSchema,
 } from '@scholoom/protocol/resources';
+import { convertBibliography, formatReferences } from './bibliography.js';
 import { convertDocument } from './conversion.js';
 import { EditorRecords, outputSize, outputStorageSize, readOutput, snapshot } from './resources.js';
 
@@ -71,7 +72,12 @@ export class EditorRuntime {
   private readonly requests = new Map<string, Promise<RenderJob>>();
   private readonly workspaces = new Map<
     string,
-    { directory: string; projectId?: string; uncertain?: boolean }
+    {
+      directory: string;
+      projectId?: string;
+      workDomain?: CallContext['workDomain'];
+      uncertain?: boolean;
+    }
   >();
   private closing = false;
   private readonly shutdown = new AbortController();
@@ -191,7 +197,7 @@ export class EditorRuntime {
         '排版缓存已达到256MiB或64份；正在查看及最后成功产物已保留。',
       );
   }
-  private async workspace(projectId?: string) {
+  private async workspace(projectId?: string, workDomain?: CallContext['workDomain']) {
     const id = randomUUID();
     const directory = join(this.directory, 'work', id);
     await this.records.prepare(directory);
@@ -201,7 +207,11 @@ export class EditorRuntime {
       state: 'allocated',
       createdAt: stamp(),
     });
-    this.workspaces.set(id, { directory, ...(projectId ? { projectId } : {}) });
+    this.workspaces.set(id, {
+      directory,
+      ...(projectId ? { projectId } : {}),
+      ...(workDomain ? { workDomain: { ...workDomain } } : {}),
+    });
     return { id, directory };
   }
   commandWorkspace(id: string) {
@@ -266,6 +276,83 @@ export class EditorRuntime {
     } finally {
       this.transients.delete(pending);
     }
+  }
+  private bibliographyProject(context: CallContext): string | undefined {
+    if (context.targetRead)
+      throw new OperationError('permissionDenied', '目标只读工作域不能执行书目转换。');
+    const execution =
+      context.principal.kind === 'agent' ||
+      context.workDomain !== undefined ||
+      context.role === 'execution' ||
+      context.role === 'compute';
+    if (!execution) return undefined;
+    if (
+      context.projectId === 'application' &&
+      context.workDomain?.kind === 'application' &&
+      context.workDomain.projectId === 'application' &&
+      context.workDomain.sessionId === context.sessionId &&
+      context.principal.kind === 'agent' &&
+      context.principal.id === context.sessionId &&
+      context.runId &&
+      context.instanceId
+    )
+      return undefined;
+    if (!context.projectId || context.projectId === 'application')
+      throw new OperationError('permissionDenied', '书目转换缺少可信项目工作域。');
+    return context.projectId;
+  }
+  async bibliographyConvert(
+    input: EditorInputs['editor.bibliographyConvert'],
+    context: CallContext,
+  ): Promise<EditorOutputs['editor.bibliographyConvert']> {
+    const projectId = this.bibliographyProject(context);
+    return this.transient(context, async (signal) => {
+      const port = this.ports(context, signal);
+      if (projectId) await port.check(projectId, 'read');
+      const workspace = await this.workspace(
+        projectId,
+        context.workDomain?.kind === 'application' ? context.workDomain : undefined,
+      );
+      try {
+        const result = await convertBibliography(
+          input,
+          async (args, content) =>
+            (await this.run(port, workspace.id, 'quarto', ['pandoc', ...args], content)).stdout,
+        );
+        if (projectId) await port.check(projectId, 'read');
+        return result;
+      } finally {
+        await this.release(workspace);
+      }
+    });
+  }
+  async references(
+    input: EditorInputs['editor.references'],
+    context: CallContext,
+  ): Promise<EditorOutputs['editor.references']> {
+    const projectId = this.bibliographyProject(context);
+    return this.transient(context, async (signal) => {
+      const port = this.ports(context, signal);
+      if (projectId) await port.check(projectId, 'read');
+      const workspace = await this.workspace(
+        projectId,
+        context.workDomain?.kind === 'application' ? context.workDomain : undefined,
+      );
+      try {
+        const result = await formatReferences(
+          input,
+          async (args, content) =>
+            (await this.run(port, workspace.id, 'quarto', ['pandoc', ...args], content)).stdout,
+          join(workspace.directory, 'style.csl'),
+          join(workspace.directory, 'references.json'),
+          (path, content) => writeFile(path, content, { mode: 0o600, flag: 'wx' }),
+        );
+        if (projectId) await port.check(projectId, 'read');
+        return result;
+      } finally {
+        await this.release(workspace);
+      }
+    });
   }
   tools(context: CallContext): Promise<EditorOutputs['editor.tools']> {
     return this.transient(context, async (signal) => {

@@ -19,6 +19,7 @@ export type CommandWorkspace = {
   ownerModuleId: string;
   directory: string;
   projectId?: string;
+  workDomain?: CallContext['workDomain'];
   executables: ReadonlyMap<string, string>;
   env?: Readonly<Record<string, string>>;
   beforeLaunch?: () => Promise<void>;
@@ -56,15 +57,25 @@ export class ManagedCommands {
         authority.role === 'execution' ||
         authority.role === 'compute' ||
         authority.workDomain !== undefined;
+      const projectDomain =
+        authority.workDomain?.kind === 'project' &&
+        authority.workDomain.projectId === workspace.projectId &&
+        authority.projectId === workspace.projectId;
+      const applicationDomain =
+        authority.workDomain?.kind === 'application' &&
+        authority.projectId === 'application' &&
+        authority.workDomain.projectId === 'application' &&
+        workspace.projectId === undefined &&
+        workspace.workDomain?.kind === 'application' &&
+        workspace.workDomain.projectId === 'application' &&
+        workspace.workDomain.sessionId === authority.sessionId;
       if (
         authority.targetRead ||
         (agent &&
           (authority.principal.kind !== 'agent' ||
             authority.principal.id !== authority.sessionId ||
-            authority.workDomain?.kind !== 'project' ||
-            authority.workDomain.projectId !== workspace.projectId ||
-            authority.projectId !== workspace.projectId ||
-            authority.workDomain.sessionId !== authority.sessionId ||
+            !(projectDomain || applicationDomain) ||
+            authority.workDomain?.sessionId !== authority.sessionId ||
             !authority.runId ||
             !authority.instanceId))
       )
