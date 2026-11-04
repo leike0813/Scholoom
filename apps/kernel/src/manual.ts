@@ -910,6 +910,15 @@ export class ManualApplication {
   protected checkExecutionContext(_context: CallContext): void {
     throw new OperationError('unavailable', '当前组合没有执行实例提供者。');
   }
+  private libraryBatchAuthorization(context: CallContext): (() => void) | undefined {
+    if (context.principal.kind !== 'agent') return undefined;
+    return () => {
+      this.checkExecutionContext(context);
+      this.projects.get(context.projectId ?? '').check('send');
+      this.library.check('read');
+      this.library.check('send');
+    };
+  }
   protected commandWorkspace(workspaceId: string): CommandWorkspace {
     const zotero = this.zotero.workspace(workspaceId);
     if (zotero) return zotero;
@@ -2190,12 +2199,7 @@ export class ManualApplication {
             port.call('editor.bibliographyConvert', request),
           'editor.references': (request) => port.call('editor.references', request),
         },
-        context.principal.kind === 'agent'
-          ? () => {
-              this.checkExecutionContext(context);
-              this.library.check('send');
-            }
-          : undefined,
+        this.libraryBatchAuthorization(context),
       );
     },
     'library.format': async (input, context) => {
@@ -2213,15 +2217,7 @@ export class ManualApplication {
       return this.library.batches(input);
     },
     'library.resume': async (input, context) => {
-      return this.library.resume(
-        input.batchId,
-        context.principal.kind === 'agent'
-          ? () => {
-              this.checkExecutionContext(context);
-              this.library.check('send');
-            }
-          : undefined,
-      );
+      return this.library.resume(input.batchId, this.libraryBatchAuthorization(context));
     },
     'library.update': async (input) => {
       return this.library.update(input);

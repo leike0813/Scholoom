@@ -332,6 +332,8 @@ useStatusBarItem('reading', {
 
 题录格式交换沿 `library.ingest` 的可选 `format`：`csljson`／`bibtex`／`ris`，`json` 承载原格式文本；未指定继续原 CSL JSON 行为。显式格式的条目 `id` 作为候选正式键，经同一逐项事务内 `commitRecords` 核对；已有键及 pinned 保持，键冲突不保留半条新题录。原始输入沿现有批次 request 保存，转换后条目沿 entries，未增加库表或迁移。`batch.warnings` 报告转换范围，RIS 的 DA 月日等表达须核查，不能宣称无损。
 
+Agent摄取和显式接续在每项写入前复查原执行、原项目信任及库读取／外发权；失效保留已完成条目并中断剩余项。全局会话可在库授权内使用书目导入和引用输出，临时转换workspace绑定原application会话，经固定受管Pandoc执行；无绑定的通用命令及目标只读调用仍被拒绝。
+
 `library.format` 按实际库和 `selection[{sourceId,revision}]` 输出已保存 CSL 表达，经 broker 使用 editor 的 `bibliographyConvert`／`references`。前后核对修订，正式键覆盖题录扩展 `id` 的输出表达；BibTeX 无正式键或键不能安全表达时拒绝，不自动改名。引用与书目明确提供本机 CSL 文本及 `language`，返回纯文本和损失诊断，不联网取样式。样式经 XML 结构与字符校验，拒绝依赖型父样式、文档类型／实体和无效根；非 CDATA／注释中的字面 `]]>` 需转义（含属性值）。RIS 导出因现有 Pandoc／bibliojson 无 writer 明确不可用。工作台入口为“引用与导出”，独立于采用 Zotero 原值的原包导出。
 
 规范化 DOI 与明确版本标签同时相同才自动复用条目，`unspecified` 和无 DOI 条目不自动合并。填补空字段时保留已有冲突及候选，预印本与正式版分别保存并可显式关联。题录更正核对修订号；集合支持父级与多重归属，标签和版本关系均沿同一接口保存。库查找、集合、历史及批次分页默认25、最多100条，题录列表还受512KiB响应预算约束；库变化只使相关投影重读。

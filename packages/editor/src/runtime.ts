@@ -72,7 +72,12 @@ export class EditorRuntime {
   private readonly requests = new Map<string, Promise<RenderJob>>();
   private readonly workspaces = new Map<
     string,
-    { directory: string; projectId?: string; uncertain?: boolean }
+    {
+      directory: string;
+      projectId?: string;
+      workDomain?: CallContext['workDomain'];
+      uncertain?: boolean;
+    }
   >();
   private closing = false;
   private readonly shutdown = new AbortController();
@@ -192,7 +197,7 @@ export class EditorRuntime {
         '排版缓存已达到256MiB或64份；正在查看及最后成功产物已保留。',
       );
   }
-  private async workspace(projectId?: string) {
+  private async workspace(projectId?: string, workDomain?: CallContext['workDomain']) {
     const id = randomUUID();
     const directory = join(this.directory, 'work', id);
     await this.records.prepare(directory);
@@ -202,7 +207,11 @@ export class EditorRuntime {
       state: 'allocated',
       createdAt: stamp(),
     });
-    this.workspaces.set(id, { directory, ...(projectId ? { projectId } : {}) });
+    this.workspaces.set(id, {
+      directory,
+      ...(projectId ? { projectId } : {}),
+      ...(workDomain ? { workDomain: { ...workDomain } } : {}),
+    });
     return { id, directory };
   }
   commandWorkspace(id: string) {
@@ -277,6 +286,17 @@ export class EditorRuntime {
       context.role === 'execution' ||
       context.role === 'compute';
     if (!execution) return undefined;
+    if (
+      context.projectId === 'application' &&
+      context.workDomain?.kind === 'application' &&
+      context.workDomain.projectId === 'application' &&
+      context.workDomain.sessionId === context.sessionId &&
+      context.principal.kind === 'agent' &&
+      context.principal.id === context.sessionId &&
+      context.runId &&
+      context.instanceId
+    )
+      return undefined;
     if (!context.projectId || context.projectId === 'application')
       throw new OperationError('permissionDenied', '书目转换缺少可信项目工作域。');
     return context.projectId;
@@ -289,7 +309,10 @@ export class EditorRuntime {
     return this.transient(context, async (signal) => {
       const port = this.ports(context, signal);
       if (projectId) await port.check(projectId, 'read');
-      const workspace = await this.workspace(projectId);
+      const workspace = await this.workspace(
+        projectId,
+        context.workDomain?.kind === 'application' ? context.workDomain : undefined,
+      );
       try {
         const result = await convertBibliography(
           input,
@@ -311,7 +334,10 @@ export class EditorRuntime {
     return this.transient(context, async (signal) => {
       const port = this.ports(context, signal);
       if (projectId) await port.check(projectId, 'read');
-      const workspace = await this.workspace(projectId);
+      const workspace = await this.workspace(
+        projectId,
+        context.workDomain?.kind === 'application' ? context.workDomain : undefined,
+      );
       try {
         const result = await formatReferences(
           input,

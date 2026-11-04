@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { KernelApplication } from '../../apps/kernel/dist/application.js';
 import { ManualApplication } from '../../apps/kernel/dist/manual.js';
-import { OperationError } from '../../packages/protocol/dist/core.js';
+import { type CallContext, OperationError } from '../../packages/protocol/dist/core.js';
 import type { LibraryInputs } from '../../packages/protocol/dist/library.js';
 import {
   authorDateStyle,
@@ -14,6 +15,53 @@ import {
   citationRis,
   numericStyle,
 } from '../bibliography-fixture.js';
+import { createModelServer } from '../model-server.js';
+
+// The manual composition has no harness. This supplies only the execution-instance boundary
+// needed to exercise its real broker handlers, and accepts that one explicitly controlled run.
+class ControlledAgentApplication extends ManualApplication {
+  private readonly instanceId = randomUUID();
+
+  protected override checkExecutionContext(context: CallContext): void {
+    if (
+      context.moduleId !== 'harness' ||
+      context.role !== 'execution' ||
+      context.principal.kind !== 'agent' ||
+      context.principal.id !== context.sessionId ||
+      context.runId !== 'controlled-run' ||
+      context.instanceId !== this.instanceId ||
+      !context.projectId ||
+      !context.sessionId ||
+      context.workDomain?.kind !== 'project' ||
+      context.workDomain.projectId !== context.projectId ||
+      context.workDomain.sessionId !== context.sessionId
+    )
+      throw new OperationError('instanceMismatch', '受控执行不属于当前调用。');
+  }
+
+  private execution(projectId: string, sessionId: string): CallContext {
+    return {
+      moduleId: 'harness',
+      role: 'execution',
+      principal: { kind: 'agent', id: sessionId },
+      projectId,
+      sessionId,
+      runId: 'controlled-run',
+      instanceId: this.instanceId,
+      workDomain: { kind: 'project', projectId, sessionId },
+    };
+  }
+
+  agentIngest(projectId: string, sessionId: string, input: LibraryInputs['library.ingest']) {
+    return this.libraryTools(this.execution(projectId, sessionId)).call('library.ingest', input);
+  }
+
+  agentResume(projectId: string, sessionId: string, batchId: string) {
+    return this.libraryTools(this.execution(projectId, sessionId)).call('library.resume', {
+      batchId,
+    });
+  }
+}
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-library-formats-'));
@@ -397,6 +445,104 @@ test('accepted metadata batches retain their active authorization and explicit r
   }
 });
 
+for (const boundary of ['project-trust', 'library-read'] as const) {
+  test(`agent ingest rechecks ${boundary} per row and resumes only pending rows`, async () => {
+    const root = await mkdtemp(join(tmpdir(), `scholoom-agent-${boundary}-`));
+    const app = new ControlledAgentApplication(join(root, 'profile'));
+    let unsubscribe = () => {};
+    try {
+      await app.initialize();
+      const project = await app.call('project.create', {
+        path: join(root, 'project'),
+        trust: 'trusted',
+      });
+      await app.call('library.grant', {
+        read: true,
+        write: true,
+        send: true,
+        autoBackup: false,
+      });
+      const sessionId = randomUUID();
+      const batchId = randomUUID();
+      let reachBoundary = () => {};
+      const boundaryReached = new Promise<void>((resolve) => {
+        reachBoundary = resolve;
+      });
+      let observeStop = () => {};
+      const stoppedChange = new Promise<void>((resolve) => {
+        observeStop = resolve;
+      });
+      // Register the human action outside the accepted Agent's AsyncLocalStorage scope.
+      const revocation = boundaryReached.then(async () => {
+        unsubscribe();
+        if (boundary === 'project-trust')
+          await app.call('project.grant', {
+            projectId: project.id,
+            trust: 'restricted',
+            autoBackup: false,
+          });
+        else
+          await app.call('library.grant', {
+            read: false,
+            write: true,
+            send: true,
+            autoBackup: false,
+          });
+        unsubscribe = app.subscribe((change) => {
+          if (change.libraryChanged) observeStop();
+        });
+      });
+      unsubscribe = app.subscribe((change) => {
+        if (!change.libraryChanged) return;
+        const current = app.library.batch({ batchId });
+        if (current.batch.state === 'running' && current.batch.processed === 1) reachBoundary();
+      });
+      const accepted = await app.agentIngest(project.id, sessionId, {
+        batchId,
+        json: JSON.stringify([{ title: 'First authorized row' }, { title: 'Pending row' }]),
+        version: 'unspecified',
+        origin: 'controlled-agent',
+      });
+      expect(accepted.id).toBe(batchId);
+      await revocation;
+      await stoppedChange;
+      unsubscribe();
+      if (boundary === 'library-read')
+        app.library.grant({ read: true, write: true, send: true, autoBackup: false });
+
+      const stopped = await app.call('library.batch', { batchId });
+      expect(stopped.batch).toMatchObject({ state: 'interrupted', processed: 1, failed: 0 });
+      expect(stopped.entries.map((entry) => entry.state)).toEqual(['created', 'pending']);
+      const sourceId = stopped.entries[0]?.sourceId;
+      assert(sourceId);
+      const retained = await app.call('library.get', { sourceId });
+      expect(retained.metadata.title).toBe('First authorized row');
+
+      if (boundary === 'project-trust')
+        await app.call('project.grant', {
+          projectId: project.id,
+          trust: 'trusted',
+          autoBackup: false,
+        });
+      await app.agentResume(project.id, sessionId, batchId);
+      await expect
+        .poll(async () => (await app.call('library.batch', { batchId })).batch.state)
+        .toBe('completed');
+      const completed = await app.call('library.batch', { batchId });
+      expect(completed.batch).toMatchObject({ processed: 2, failed: 0 });
+      expect(completed.entries.map((entry) => entry.state)).toEqual(['created', 'created']);
+      expect(completed.entries[0]?.sourceId).toBe(sourceId);
+      expect((await app.call('library.get', { sourceId })).metadata.title).toBe(
+        'First authorized row',
+      );
+    } finally {
+      unsubscribe();
+      await app.close();
+      await rm(root, { recursive: true });
+    }
+  });
+}
+
 test('concurrent duplicate format imports cannot replace the first accepted caller authorization', async () => {
   const { app } = await fixture();
   try {
@@ -515,5 +661,140 @@ test('RIS-generated IDs do not create formal key conflicts for independent impor
     }
   } finally {
     await app.close();
+  }
+});
+
+test('application agent imports BibTeX, formats from real revisions, and still cannot read project files', async () => {
+  test.setTimeout(120_000);
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-application-bibliography-'));
+  const batchId = randomUUID();
+  const rejectedBatchId = randomUUID();
+  type Selection = { sourceId: string; revision: number };
+  let resolveSelection!: (selection: Selection | undefined) => void;
+  const selection = new Promise<Selection | undefined>((resolve) => {
+    resolveSelection = resolve;
+  });
+  let kernel: KernelApplication | undefined;
+  const model = await createModelServer({
+    respond: async ({ calls }) => {
+      if (!calls.includes('library_ingest'))
+        return {
+          tool: {
+            name: 'library_ingest',
+            input: {
+              batchId,
+              format: 'bibtex',
+              json: citationBibtex,
+              version: 'published',
+              origin: 'controlled-application-agent',
+            },
+          },
+        };
+      if (!calls.includes('library_format')) {
+        const selected = await selection;
+        if (!selected || !kernel) throw new Error('真实 BibTeX 批次没有产生可格式化题录。');
+        return {
+          tool: {
+            name: 'library_format',
+            input: {
+              libraryId: kernel.library.status().id,
+              selection: [selected],
+              format: 'bibliography',
+              style: authorDateStyle,
+              language: 'zh-CN',
+            },
+          },
+        };
+      }
+      if (!calls.includes('library_importProjectFiles'))
+        return {
+          tool: {
+            name: 'library_importProjectFiles',
+            input: {
+              batchId: rejectedBatchId,
+              projectPaths: ['evidence.md'],
+              purpose: 'evidence',
+              version: 'unspecified',
+              origin: 'controlled-application-agent',
+            },
+          },
+        };
+      return { text: '全局书目工具已核验。' };
+    },
+  });
+  try {
+    kernel = new KernelApplication(root, {
+      modelEndpoint: model.url,
+      environment: { MINIMAX_CN_API_KEY: 'synthetic' },
+    });
+    const app = kernel;
+    await app.initialize();
+    await app.call('library.grant', {
+      read: true,
+      write: true,
+      send: true,
+      autoBackup: false,
+    });
+    const session = await app.call('session.create', { projectId: 'application' });
+    const scope = { projectId: 'application', sessionId: session.id };
+    await app.call('session.send', {
+      ...scope,
+      instructionId: randomUUID(),
+      text: '从合成 BibTeX 建立题录并输出书目。',
+      materials: [],
+    });
+    await expect
+      .poll(
+        async () => {
+          try {
+            return (await app.call('library.batch', { batchId })).batch.state;
+          } catch (error) {
+            if (error instanceof OperationError && error.code === 'notFound') return undefined;
+            throw error;
+          }
+        },
+        { timeout: 30_000 },
+      )
+      .toBe('completed');
+    const imported = await app.call('library.batch', { batchId });
+    expect(imported.batch).toMatchObject({ processed: 1, failed: 0 });
+    const sourceId = imported.entries[0]?.sourceId;
+    assert(sourceId);
+    const source = await app.call('library.get', { sourceId });
+    resolveSelection({ sourceId, revision: source.revision });
+
+    await expect
+      .poll(async () => (await app.call('workbench.snapshot', scope)).run?.state, {
+        timeout: 90_000,
+      })
+      .toBe('completed');
+    const snapshot = await app.call('workbench.snapshot', scope);
+    const result = (name: string) => {
+      const message = snapshot.messages.find((entry) => entry.tool?.name === name);
+      assert(message?.tool?.output, `missing ${name} tool result`);
+      return {
+        state: message.state,
+        output: JSON.parse(message.tool.output) as Record<string, unknown>,
+      };
+    };
+    expect(result('library_ingest')).toMatchObject({
+      state: 'complete',
+      output: { id: batchId },
+    });
+    const formatted = result('library_format');
+    expect(formatted.state).toBe('complete');
+    expect(formatted.output.text).toContain(citationRecord.title);
+    expect(result('library_importProjectFiles')).toMatchObject({
+      state: 'error',
+      output: { error: { code: 'permissionDenied' } },
+    });
+    await expect(app.call('library.batch', { batchId: rejectedBatchId })).rejects.toMatchObject({
+      code: 'notFound',
+    });
+  } finally {
+    resolveSelection(undefined);
+    await kernel?.close();
+    await model.close();
+    await rm(root, { recursive: true });
   }
 });

@@ -61,6 +61,53 @@ test('host commands resolve identities and reject module, program and work-domai
   }
 });
 
+test('application commands require a host-bound workspace for the same session', async () => {
+  const f = await fixture();
+  const domain = {
+    kind: 'application' as const,
+    projectId: 'application' as const,
+    sessionId: 'session',
+  };
+  const caller: CallContext = {
+    ...context,
+    role: 'execution',
+    principal: { kind: 'agent', id: 'session' },
+    projectId: 'application',
+    sessionId: 'session',
+    runId: 'run',
+    instanceId: 'instance',
+    workDomain: domain,
+  };
+  try {
+    await expect(f.commands.execute(request, caller)).rejects.toMatchObject({
+      code: 'permissionDenied',
+    });
+    delete f.workspace.projectId;
+    f.workspace.workDomain = domain;
+    expect(await f.commands.execute(request, caller)).toMatchObject({
+      code: 0,
+      stdout: 'evidence 42',
+    });
+    const { instanceId: _instanceId, ...withoutInstance } = caller;
+    for (const changed of [
+      {
+        ...caller,
+        sessionId: 'other',
+        principal: { kind: 'agent' as const, id: 'other' },
+        workDomain: { ...domain, sessionId: 'other' },
+      },
+      withoutInstance,
+      { ...caller, targetRead: { targetProjectId: 'project', access: 'read' as const } },
+    ])
+      await expect(f.commands.execute(request, changed)).rejects.toMatchObject({
+        code: 'permissionDenied',
+      });
+    expect(f.processes.status.active).toBe(0);
+  } finally {
+    await rm(f.root, { recursive: true });
+  }
+});
+
 class CommandApplication extends KernelApplication {
   context: CallContext | undefined;
   workspace: CommandWorkspace | undefined;

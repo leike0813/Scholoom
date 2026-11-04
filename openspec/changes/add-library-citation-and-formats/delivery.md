@@ -50,3 +50,16 @@ XML 接入后的最终增量证据（隔离根 `/home/joshua/.cache/scholoom-cit
 1. RIS writer 仍缺失，任务 1.4 保持未完成；下一步须核定成熟 writer 的可用来源与许可，经另行授权准备依赖后复用，不自造大型解析器。当前 GUI 明示不可用，GUI／Agent 同一领域入口返回 unavailable。其余已完成切片按本次授权提交，不冒充全8项完成、不归档。
 2. macOS、Windows、真实模型科研质量、分发包和原生覆盖确认没有实跑。BibTeX DOI／日期日精度与 RIS DA 月日已有实际损失诊断；不能宣称无损往返。
 3. 原始安全失败证据保留：`--sandbox` 下编码父关系请求曾计数 1；临时候选／loader 验证仅属调查，当前生产回归不再替换内部源码。所有日志与截图留在上述缓存隔离根，不进入提交；本树之外无变更，服务由各 fixture 回收其自有进程。
+
+## 主线接入与复核（2026-11-04）
+
+来源提交`f2843cf`通过保留历史的合并`8e80c0c`接入dev。主线独立审查发现两项P2：批次未重查原项目信任及库读权；合法全局会话被项目专属书目路径拒绝。现由ingest／resume共用逐项授权回调，固定书目workspace绑定可信application会话，受管命令继续核模块、会话、完整执行身份、容量及取消。未绑定workspace、目标只读和通用程序权限保持原限制。独立源码复核确认两项闭合；运行补验如下。
+
+主线沿用户授权核对既有包版本后离线绑定同一xmldom，没有下载、安装器或版本升级。生产产物按protocol、library、editor、harness、research、kernel依赖顺序重编译，桌面`electron-vite build`通过。首轮UI因主线漏复制宿主策略资产而报告“模块未获准消费该操作”，刷新唯一`architecture.json`的内核构建副本后重跑，不修改策略绕过授权。
+
+- `node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/managed-commands.spec.ts tests/kernel/bibliography-conversion.spec.ts tests/kernel/citation-security.spec.ts --workers 1`：21/21通过，含绑定全局workspace、异会话／失效实例／只读拒绝、排队撤权、原转换及31种危险XML拒绝／HTTP零请求。
+- 同入口`tests/kernel/library-formats.spec.ts`原9项9/9通过；新增`--grep 'agent ingest rechecks|application agent imports'`3/3通过。前两项使用真实broker／库／项目，仅执行实例资格为受控提供者，人工撤权在原Agent异步上下文之外触发，核已完成项保留及显式resume只处理pending。第三项是真实harness／worker／受控HTTP的全局BibTeX摄取、实际题录修订输出CSL书目，并验证项目文件摄取仍拒绝。初次辅助夹具的上下文与轮询错误已修复，不作为生产失败。
+- `SCHOOLOOM_UI_PORT=6394 node node_modules/@playwright/test/cli.js test --config tests/fixtures/library-citation-formats/playwright.config.ts`：Browser／真实Electron共4/4通过，真实剪贴板、下载及迟到回执；只提供静态生产页面。完整证据根`/home/joshua/.cache/scholoom-citation-main-acceptance/`，分别为`editor-command`、`library`、`auth-final`、`ui-policy-refreshed`；失败轮`ui`和辅助`auth`保留。
+- `tsc --noEmit -p tsconfig.tools.json`、kernel／desktop类型、定向Biome及`git diff --check`通过；架构14模块／313文件／0问题。三份delta已逐块同步正式规格并比对，正式规格25/25通过。
+
+本次仅接收已完成切片，RIS writer仍无实现；任务保持7/8，change保持活动，不归档，不宣称跨平台或真实模型科研质量通过。

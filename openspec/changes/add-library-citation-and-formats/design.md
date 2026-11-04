@@ -17,7 +17,7 @@ flowchart LR
 
 ## 方案与接口
 
-采用 codebase-design 的 Interface 作为测试 seam：editor.bibliographyConvert 只负责有限格式文本，editor.references 只负责所给 CSL 题录、显式本地样式及语言；共享 schema 位于 protocol/editor。临时 style.csl 和题录由 EditorRuntime 保管，沿既有 workspace/run/release，Agent workspace 绑定原可信项目。纯文本结果避免富文本注入。Pandoc sandbox 用于普通转换边界；实际探针证明 citeproc 的父样式读取不受它限制。editor 经用户明确授权，声明并离线绑定项目既有 @xmldom/xmldom 0.9.12；DOMParser 负责 XML 结构、根命名空间及解码后所有 link/rel 的父样式拒绝，DOCTYPE 一律拒绝。另补 XML 1.0 字符／数字引用及裸 CDATA 结束符检查，拒绝解析器未报告的非法输入；rel 比较去除空白，避免 Pandoc 删除裸 CR 造成差异。字符检查不替代结构解析，样式失败不 fallback，不自动取父样式。
+采用 codebase-design 的 Interface 作为测试 seam：editor.bibliographyConvert 只负责有限格式文本，editor.references 只负责所给 CSL 题录、显式本地样式及语言；共享 schema 位于 protocol/editor。临时 style.csl 和题录由 EditorRuntime 保管，沿既有 workspace/run/release，Agent workspace 绑定原可信工作域。纯文本结果避免富文本注入。Pandoc sandbox 用于普通转换边界；实际探针证明 citeproc 的父样式读取不受它限制。editor 经用户明确授权，声明并离线绑定项目既有 @xmldom/xmldom 0.9.12；DOMParser 负责 XML 结构、根命名空间及解码后所有 link/rel 的父样式拒绝，DOCTYPE 一律拒绝。另补 XML 1.0 字符／数字引用及裸 CDATA 结束符检查，拒绝解析器未报告的非法输入；rel 比较去除空白，避免 Pandoc 删除裸 CR 造成差异。字符检查不替代结构解析，样式失败不 fallback，不自动取父样式。
 
 库操作用 protocol/library 声明格式 ingest 可选输入、library.format 所选 sourceId/revision 与输出用途。库读取共同正式键，选择修订前后核对；只有格式输入显式带键时才作为候选，摄取条目和 commitRecords 在同一逐项事务。原输入保存在现有批次 request，normalized 条目进入既有 entries，无 schema/migration 变化。原值 BBT 导出仍独立。
 
@@ -59,5 +59,7 @@ sequenceDiagram
 复用实际 ManualApplication／broker／library／受管 Pandoc 和生产 renderer，外部网络与模型不参与。确定输入 oracle 核中文、多作者、DOI、日期、键、扩展字段损失；验证键冲突逐项回滚、权限和修订、格式及样式失败、文件保护。双宿主从 UI 导入、选择、样式切换、复制、下载并读回库；测试服务仅生产静态资源、隔离目录和端口。执行相关 kernel、类型、架构、构建和格式检查。平台证据限实际本机，不宣称分发与三平台。
 
 ## 待办边界
+
+主线接入时，Agent批次授权回调由ingest与resume共用，每项写入前复查原执行、项目信任及库read/send。全局书目操作在editor临时workspace绑定宿主可信workDomain；受管命令只接受同application会话及完整执行身份的绑定，普通工具／程序workspace无此声明仍拒绝全局执行，targetRead继续拒绝。固定Pandoc参数和原容量／取消／未知结果保证保持。
 
 RIS writer、样式在线获取与资源发布更新、Office 插件不在本片补造；RIS 导出明确保留缺口。样式从用户所选文件取得，不维护另一个库表。
