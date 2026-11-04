@@ -121,6 +121,9 @@ export class KernelApplication extends ManualApplication {
                 projectId: input.projectId,
                 sessionId: input.sessionId,
                 ...(context?.workbenchSource ? { workbenchSource: context.workbenchSource } : {}),
+                ...(context?.instructionOrigin
+                  ? { instructionOrigin: context.instructionOrigin }
+                  : {}),
                 ...(context?.signal ? { signal: context.signal } : {}),
               },
               'research',
@@ -194,30 +197,9 @@ export class KernelApplication extends ManualApplication {
           request: {
             authorize: async (input, context) => {
               const taskCheck = context.signal && this.graphAdmissions.get(context.signal);
-              const resources = this.instructionResources({
-                moduleId: 'harness',
-                role: 'host',
-                principal: { kind: 'agent', id: input.sessionId },
-                projectId: input.projectId,
-                sessionId: input.sessionId,
-                ...(context.signal ? { signal: context.signal } : {}),
-              });
-              resources.check(input.materials);
-              for (const material of input.materials) {
-                const current = await resources.port.describe(material.ref);
-                if (
-                  !isDeepStrictEqual(current.ref, material.ref) ||
-                  current.basis !== material.basis
-                )
-                  throw new OperationError('contentChanged', '科研材料身份或版本已变化。');
-                if (!current.capabilities.read)
-                  throw new OperationError(
-                    'unavailable',
-                    current.unavailableReason ?? '科研材料当前不可读。',
-                  );
-              }
+              const checkMaterials = await this.authorizeGraphMaterials(input, context);
               return () => {
-                resources.check(input.materials);
+                checkMaterials();
                 taskCheck?.();
               };
             },
@@ -318,6 +300,29 @@ export class KernelApplication extends ManualApplication {
         settle: (context) => this.programs.settleExecution(context),
       },
       (context) => this.zoteroTools(context),
+      async (input, check, signal) => {
+        const checkMaterials = await this.authorizeGraphMaterials(input, { signal });
+        this.graphAdmissions.set(signal, () => {
+          check();
+          checkMaterials();
+        });
+        try {
+          return await this.modulePort(
+            {
+              moduleId: 'research',
+              role: 'host',
+              principal: { kind: 'system', id: 'research' },
+              projectId: input.projectId,
+              sessionId: input.sessionId,
+              instructionOrigin: 'agent',
+              signal,
+            },
+            'research',
+          ).call('research.startGraph', input);
+        } finally {
+          this.graphAdmissions.delete(signal);
+        }
+      },
     );
     this.broker.register('runtime', this.handlers);
     this.broker.register('runtime-internal', {
@@ -347,6 +352,7 @@ export class KernelApplication extends ManualApplication {
           context.workbenchSource,
           input.execution,
           context.signal ? this.graphAdmissions.get(context.signal) : undefined,
+          context.instructionOrigin,
         );
       },
       'models.status': () => this.models.status(),
@@ -430,6 +436,32 @@ export class KernelApplication extends ManualApplication {
       }
     );
   }
+  private async authorizeGraphMaterials(
+    input: ResearchModuleInputs['research.startGraph'],
+    context: Pick<CallContext, 'signal'>,
+  ): Promise<() => void> {
+    const resources = this.instructionResources({
+      moduleId: 'harness',
+      role: 'host',
+      principal: { kind: 'agent', id: input.sessionId },
+      projectId: input.projectId,
+      sessionId: input.sessionId,
+      ...(context.signal ? { signal: context.signal } : {}),
+    });
+    resources.check(input.materials);
+    for (const material of input.materials) {
+      const current = await resources.port.describe(material.ref);
+      if (!isDeepStrictEqual(current.ref, material.ref) || current.basis !== material.basis)
+        throw new OperationError('contentChanged', '科研材料身份或版本已变化。');
+      if (!current.capabilities.read)
+        throw new OperationError(
+          'unavailable',
+          current.unavailableReason ?? '科研材料当前不可读。',
+        );
+    }
+    return () => resources.check(input.materials);
+  }
+
   startGraph(
     input: HarnessModuleInputs['harness.startGraph'],
   ): Promise<HarnessModuleOutputs['harness.startGraph']> {

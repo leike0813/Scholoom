@@ -5,7 +5,6 @@ import type { ResourceTarget } from '../resource-controller';
 import type { TaskCatalogCandidate, WorkbenchSession } from '../session';
 import { TaskCatalogPicker } from './TaskCatalogPicker';
 import { TaskDetail } from './TaskDetail';
-import { TaskGraphAction } from './TaskGraphAction';
 
 export function TaskPanel({
   session,
@@ -72,14 +71,6 @@ export function TaskPanel({
         revision={(session.taskRevision ?? 0) + saved}
         onOpenResource={onOpenResource}
         {...(session.taskCatalog ? { catalog: session.taskCatalog } : {})}
-        renderGraphAction={(current, workItemId) => (
-          <TaskGraphAction
-            session={session}
-            entry={current}
-            {...(workItemId === undefined ? {} : { workItemId })}
-            onOpenResource={onOpenResource}
-          />
-        )}
         {...(session.appendContextItem ? { onAppendContext: session.appendContextItem } : {})}
         {...(session.associateTask
           ? {

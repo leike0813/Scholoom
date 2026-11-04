@@ -125,7 +125,7 @@ SCHOOLOOM_UI_PORT=5343 node node_modules/@playwright/test/cli.js test --config p
 
 定向检查：`tests/kernel/research-tasks.spec.ts`（文件任务／人工组合／恢复）、`task-tools.spec.ts`（工具范围）、`research-task-agent.spec.ts`（真实内部执行与受控模型接续）、双宿主 `tests/ui/research-tasks.spec.ts`。构建与UI仍须分开，隔离配置及临时服务只收尾本轮归属。
 
-任务详情的“运行科研图”经`tasks.graphs/runGraph`使用当前选定会话。项目重读完整TaskRef、入口basis、workItemId及sourceLinkIds，派生实际材料依据。Kernel默认TaskResearchPort经broker调用科研所属`research.graphs/requestGraph`，保留原人工身份、会话、执行授权及去重；Manual仍可独立使用，显式注入端口用于模块组合。生产综合图及开放配置见下文“科研 Graph”，校准图仅在测试装配。
+普通任务详情通过“附加到指令”把当前对象送入共同对话，Agent 读取实际任务与材料，选择应用预设科研流程。`tasks.graphs/runGraph`继续保留为底层人工编排端口：项目重读完整TaskRef、入口basis、workItemId及sourceLinkIds，派生实际材料依据，默认TaskResearchPort经broker调用科研所属`research.graphs/requestGraph`。普通工作台不再挂载该端口的图／版本／JSON配置表单。Manual仍可独立使用，校准图仅在测试装配。
 
 启动前通过原资源创建操作保存`tasks/<processOperationId>.graph-input.md`，操作身份为`<processOperationId>_input`。输入快照记录原TaskRef／入口Evidence、session／invocation／instruction、工作项、来源指针和入口正文，只作本次历史输入；库正文不复制，入口自己不能重复选择为实时来源。快照完整确认且入口重读未变后，Graph读取快照及所选来源的真实Evidence，容量沿实际图声明。调用回执再保存为独立process材料，包含原调用及快照引用，最后条件关联任务入口。启动未知保留原请求身份；过程保存与任务关联分别核查，不能重跑代替补关联。任务详情有界读取历史输入时保持原ref/basis，外部修改后明确拒绝。
 
@@ -283,6 +283,8 @@ Vite 启动时发现或启动受管调试内核；浏览器页面初次只查询
 格式和静态检查使用 Biome；`pnpm format` 会写回格式，`pnpm lint` 检查格式、lint 和 import 组织。生成目录及临时研究材料不纳入源码检查。
 
 ## 共享工作台与日常交互
+
+UI 变更按[设计入口](ui-design/README.md)、[基础规范](ui-design/foundations.md)及[开发流程](ui-design/development.md)执行。公共按钮和 opt-in 表单样式统一由 styles.css 提供，领域样式只承接局部布局。普通UI使用研究语言，内部身份、协议字段与原始调用保留在后台记录，不能以折叠业务详情代替产品设计。
 
 中间区至右区底部共用状态栏，与左下内核状态区同高。执行状态常驻，归档恢复、待核查指令和全局错误从“工作台通知”打开详情；项目信任由独立状态入口打开居中确认弹窗。局部编辑、阅读和表单反馈保留原位。布局及交互以 [UI 设计](ui-design/README.md#全局状态栏) 为准。
 
@@ -447,17 +449,19 @@ pnpm kernel cancel --project PROJECT_ID --session SESSION_ID
 
 ### 科研 Graph
 
+普通会话的Agent使用 `discover_research_workflows`、`load_research_workflow` 和 `start_research_workflow`，根据对话组装预设流程输入；`read_research_workflow_calls`核查原工作。工具在harness meta保存稳定请求，当前Agent进程与子执行退出后宿主重新核查授权、材料版本与当前会话，再经内部`research.startGraph`交接。取消或当前工作已变化时不启动，未知状态保留原记录，不在重启或新指令时自动重放。派生指令由宿主标记`origin:'agent'`，界面不把它投影为用户输入。流程完成后的新对话不继承业务图checkpoint，仍从持久材料和真实会话承接。
+
 科研图通过 `research.graphs` 分页发现、`research.graph` 精确读取版本描述；`research.graphCalls` 按项目／会话及可选 invocationId 查询业务调用、真实执行与交付检查，默认每页25条、最多100条，响应最多512KiB。每项执行历史默认25条，`nextExecutionOffset` 可随指定调用的 `executionOffset` 继续读取。查询会按调用者当前资源权限核查材料与成果，保留实际依据和失败诊断，不启动执行或自动补关联；`usable` 不表示科研充分性已评估。恢复副本的旧资源引用保留原来源并提示核查，不自动访问原项目或重新开工。
 
 人工产品请求通过唯一的 `research.requestGraph` 提交：`{projectId,sessionId,invocationId,instructionId,graphId,version,config,materials,text}`，返回 `{invocationId,instructionId,runId}`。仅接受宿主绑定的product/human身份；图、开放配置、会话、read/send权限及材料ref/basis均复核。相同输入补交复用受理，不同请求不能抢占现有等待；worker继续即时授权。最终受理检查在harness指令／run事务写入前同步执行，检查闭包不进入RPC载荷。内部 `research.startGraph` 仍仅供host/system，执行Agent工具没有人工启动操作。TaskRef/workItemId、任务entry basis和sourceLinkIds归项目服务端编排，确认后只交本操作的明确材料；任务详情及 process 导航沿同一项目端口，校准图只由测试静态注入。
 
 宿主内部 `research.startGraph` 接受稳定 invocationId／instructionId、精确图版本、开放配置及 ResourceEvidence，复用 `harness.startGraph`；普通消息仍沿 `session.send` 接续，取消沿原会话入口。`harness.executions` 只供已登记内部宿主消费，按 runId、instructionId 或 originInstructionId 三种明确选择器之一查询同会话历史；按原指令查询同时返回所属原消息，核对未知回执。来源由宿主建立，普通接续继承，显式新启动另起来源，不能凭相同配置推断调用关系。科研记录不复制运行状态、进程或 checkpoint。固定校准图仅在 `tests/fixtures/research-graph-worker` 的科研目录及 worker 同源装配；`research-graphs.spec.ts` 验证其模块接线。
 
-生产 `scholoom.project-literature-synthesis@1` 由 `apps/kernel/src/research-graphs/` 同源装配到宿主和 worker。配置为 `question`、可选 `constraints`、`reportTarget`／`processTarget`（`{kind:'create',path}` 或 `{kind:'update',resource:{ref,basis}}`）、可选 `prior`（最多10项当前项目 Evidence）及必填 `requireIndependentReview`。通过现有任务入口选定会话、来源及配置运行；准备、取材、综合、自查、保存和交付由实际图承载。来源失败的普通消息使用“重试来源 <问题中完整身份>：理由”或“忽略来源 <完整身份>：理由”；其他可续问题使用“继续核查：具体决定”，含糊继续保持等待。要求独立复核而尚未完成时保持不完整。
+生产 `scholoom.project-literature-synthesis@1` 由 `apps/kernel/src/research-graphs/` 同源装配到宿主和 worker。配置为 `question`、可选 `constraints`、`reportTarget`／`processTarget`（`{kind:'create',path}` 或 `{kind:'update',resource:{ref,basis}}`）、可选 `prior`（最多10项当前项目 Evidence）及必填 `requireIndependentReview`，由 Agent 根据对话和实际材料组织。准备、取材、综合、自查、保存和交付由实际图承载。来源失败的续做沿原来源核查协议，其他可续问题使用“继续核查：具体决定”，含糊继续保持等待。要求独立复核而尚未完成时保持不完整。
 
 节点经源码选择的严格schema及SDK结果工具提交判断；普通文本无效时，原业务图在同职责内只纠正一次，并经正常beforeModel和完整指令消费确认，再次无效则等待。结果工具不注册领域写操作，截断输出不保存候选；SDK终结AI只给简短确认，完整调用及结果回执保留。机械结构化提交不证明研究判断正确，图内自查也不等同独立内容审阅。
 
-新会话补材料需从原任务建立新调用，明确 prior 和 update Evidence。报告与过程沿原 FileEdit、所属 run 关联及任务 CAS 导航，原调用和历史依据保留。保存先落持久候选与原依据，再进入独立保存节点；回执丢失不能按当前内容认领成功或重写。诊断读取 `research.graphCalls`／当前 `GraphProgress`、所属文件历史及任务链接，分别核实际正文范围、角色保存、关联与当前版本。`tests/kernel/project-literature-synthesis.spec.ts` 覆盖实际图及恢复窗口，`tests/ui/project-literature-synthesis.spec.ts` 覆盖 Browser／Electron 任务入口、真实等待和新会话续做；外部受控 HTTP 的通过不表示真实科研质量已验收。
+新会话补材料由 Agent 读取原任务、报告和过程后建立新调用，明确 prior 和 update Evidence。报告与过程沿原 FileEdit 和所属 run 关联；任务导航需原任务输入快照或明确任务关联操作，自然对话启动不自动改写任务。原调用和历史依据保留。保存先落持久候选与原依据，再进入独立保存节点；回执丢失不能按当前内容认领成功或重写。诊断读取 `research.graphCalls`／当前 `GraphProgress`、所属文件历史及任务链接，分别核实际正文范围、角色保存、关联与当前版本。`tests/kernel/project-literature-synthesis.spec.ts` 覆盖实际图及恢复窗口，`tests/ui/project-literature-synthesis.spec.ts` 覆盖 Browser／Electron 自然对话、真实等待和新会话续做；外部受控 HTTP 的通过不表示真实科研质量已验收。
 
 `pnpm test:kernel` 使用外部 HTTP 模型夹具，内部图、工具、文件和数据库均为真实实现。真实模型验收需显式运行 `SCHOOLOOM_LIVE_MODEL_TEST=1 pnpm test:kernel tests/kernel/minimax-live.spec.ts`，只使用隔离合成样本；默认测试不会使用真实 Key。该验证检查接线及可判定结果，不代表完整科研质量验收。
 

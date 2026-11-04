@@ -303,7 +303,6 @@ function ProjectTaskList({
           新建任务
         </button>
       </div>
-      <p className="task-muted">任务入口：tasks/*.task.md</p>
       {showForm ? (
         <form
           className="task-form"
@@ -347,8 +346,7 @@ function ProjectTaskList({
           {attempt ? (
             <div className="task-receipt" role="status">
               <p>
-                {attempt.result?.state === 'failed' ? '创建失败' : '创建待核查'}，操作编号：
-                <code>{attempt.input.operationId}</code>
+                {attempt.result?.state === 'failed' ? '创建失败' : '创建结果待核查'}：{title}
               </p>
               {attempt.result?.state !== 'failed' &&
               (attempt.result?.state === 'complete' || creation) ? (
@@ -361,7 +359,7 @@ function ProjectTaskList({
                   {attempt.result?.state === 'complete' ? '重新核对入口' : '查询原创建操作'}
                 </button>
               ) : attempt.result?.state !== 'failed' ? (
-                <p>请保留操作编号，核查原创建结果后再继续。</p>
+                <p>当前无法查询创建结果；请保留此页面，核查后再继续。</p>
               ) : null}
               {attempt.result?.state === 'failed' ? (
                 <button
@@ -458,33 +456,23 @@ function ProjectTaskList({
                 {'task' in row ? (
                   <span
                     className="task-row-content"
-                    title={`${row.task.title}\n${row.task.path}\n${row.task.summary}`}
+                    title={`${row.task.title}\n${row.task.summary}`}
                   >
                     <span className="task-row-title">
                       <strong>{row.task.title}</strong>
                       <TaskStatusBadge status={row.task.status} />
                     </span>
                     <span className="task-row-summary">{row.task.summary || '暂无正文摘要'}</span>
-                    <span
-                      className={
-                        duplicates.has(row.task.task.taskId)
-                          ? 'task-error task-row-path'
-                          : 'task-muted task-row-path'
-                      }
-                    >
-                      {duplicates.has(row.task.task.taskId) ? '重复身份 · ' : ''}
-                      {row.task.path}
-                    </span>
+                    {duplicates.has(row.task.task.taskId) ? (
+                      <span className="task-error task-row-path">
+                        存在重复任务，请检查任务文件。
+                      </span>
+                    ) : null}
                   </span>
                 ) : (
                   <span className="task-row-issue" title={row.issue.error.message}>
                     <strong className="task-row-path">{row.issue.path}</strong>
-                    <span className="task-error task-row-summary">
-                      {row.issue.error.code}：{row.issue.error.message}
-                    </span>
-                    {row.issue.fileId ? (
-                      <span className="task-muted task-row-path">文件：{row.issue.fileId}</span>
-                    ) : null}
+                    <span className="task-error task-row-summary">{row.issue.error.message}</span>
                   </span>
                 )}
               </button>

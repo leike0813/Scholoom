@@ -1,0 +1,155 @@
+[WebServer] (node:2384049) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+(node:2384004) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 10 tests using 1 worker
+
+(node:2384470) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2384470) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓   1 [ui-browser] › tests/ui/attachments.spec.ts:85:1 › 用户摄取本机材料、添加多用途附件、分页查看并下载原字节 (12.0s)
+  ✓   2 [ui-browser] › tests/ui/context-bridge.spec.ts:24:1 › catalog product ingestion correction and multiselection reach the original session tools and survive restart (44.0s)
+  ✓   3 [ui-browser] › tests/ui/library.spec.ts:465:1 › user imports, edits and groups real library metadata without losing the conversation draft (13.2s)
+  ✘   4 [ui-browser] › tests/ui/task-graphs.spec.ts:55:1 › the real task graph empty directory preserves form drafts and refuses unsaved entry edits in both hosts (11.3s)
+(node:2386322) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2386322) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓   5 [ui-browser] › tests/ui/workbench.spec.ts:161:1 › workbench without a selected session keeps sending unavailable (4.0s)
+(node:2386486) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2386486) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓   6 [ui-electron] › tests/ui/attachments.spec.ts:85:1 › 用户摄取本机材料、添加多用途附件、分页查看并下载原字节 (12.3s)
+  ✘   7 [ui-electron] › tests/ui/context-bridge.spec.ts:24:1 › catalog product ingestion correction and multiselection reach the original session tools and survive restart (23.5s)
+(node:2387585) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2387585) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓   8 [ui-electron] › tests/ui/library.spec.ts:465:1 › user imports, edits and groups real library metadata without losing the conversation draft (15.2s)
+  ✘   9 [ui-electron] › tests/ui/task-graphs.spec.ts:55:1 › the real task graph empty directory preserves form drafts and refuses unsaved entry edits in both hosts (14.1s)
+(node:2388615) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2388615) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  10 [ui-electron] › tests/ui/workbench.spec.ts:161:1 › workbench without a selected session keeps sending unavailable (7.0s)
+
+
+  1) [ui-browser] › tests/ui/task-graphs.spec.ts:55:1 › the real task graph empty directory preserves form drafts and refuses unsaved entry edits in both hosts 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('region', { name: '研究任务详情', exact: true }).getByRole('form', { name: '运行科研图', exact: true }).getByRole('status').filter({ hasText: '科研图不可用' })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('region', { name: '研究任务详情', exact: true }).getByRole('form', { name: '运行科研图', exact: true }).getByRole('status').filter({ hasText: '科研图不可用' }) with timeout 5000ms
+      - waiting for getByRole('region', { name: '研究任务详情', exact: true }).getByRole('form', { name: '运行科研图', exact: true }).getByRole('status').filter({ hasText: '科研图不可用' })
+
+
+      60 |     await f.detail.getByRole('button', { name: '运行科研图', exact: true }).click();
+      61 |     const form = f.detail.getByRole('form', { name: '运行科研图', exact: true });
+    > 62 |     await expect(form.getByRole('status').filter({ hasText: '科研图不可用' })).toBeVisible();
+         |                                                                          ^
+      63 |     await expect(form.getByRole('combobox', { name: '科研图及版本' })).toBeDisabled();
+      64 |     await expect(form.getByRole('button', { name: '提交科研图调用', exact: true })).toBeDisabled();
+      65 |     const config = JSON.stringify({ goal: '刷新后核对原始配置' });
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/task-graphs.spec.ts:62:74
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-baseline-nRlT0v/results/task-graphs-the-real-task--07bc3-d-entry-edits-in-both-hosts-ui-browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../.cache/scholoom-ui-baseline-nRlT0v/results/task-graphs-the-real-task--07bc3-d-entry-edits-in-both-hosts-ui-browser/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-baseline-nRlT0v/results/task-graphs-the-real-task--07bc3-d-entry-edits-in-both-hosts-ui-browser/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../.cache/scholoom-ui-baseline-nRlT0v/results/task-graphs-the-real-task--07bc3-d-entry-edits-in-both-hosts-ui-browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [ui-electron] › tests/ui/context-bridge.spec.ts:24:1 › catalog product ingestion correction and multiselection reach the original session tools and survive restart 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "d0dc65ee-7093-4be1-9f81-2e361ec9f44d"
+    Received: null
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      178 |       await expect
+      179 |         .poll(() => publications.at(-1)?.catalogSelection?.primarySourceId)
+    > 180 |         .toBe(source.id);
+          |          ^
+      181 |       await expect
+      182 |         .poll(async () =>
+      183 |           JSON.parse(await detail.getByLabel('题录 CSL JSON', { exact: true }).inputValue()),
+        at verifySaved (/home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/context-bridge.spec.ts:180:10)
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/context-bridge.spec.ts:189:5
+
+    attachment #1: electron-profile (application/json) ─────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-baseline-nRlT0v/results/context-bridge-catalog-pro-02e14-n-tools-and-survive-restart-ui-electron/attachments/electron-profile-3cac89b66d18338124d876e865252584867dc129.json
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-baseline-nRlT0v/results/context-bridge-catalog-pro-02e14-n-tools-and-survive-restart-ui-electron/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../.cache/scholoom-ui-baseline-nRlT0v/results/context-bridge-catalog-pro-02e14-n-tools-and-survive-restart-ui-electron/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-baseline-nRlT0v/results/context-bridge-catalog-pro-02e14-n-tools-and-survive-restart-ui-electron/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../.cache/scholoom-ui-baseline-nRlT0v/results/context-bridge-catalog-pro-02e14-n-tools-and-survive-restart-ui-electron/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [ui-electron] › tests/ui/task-graphs.spec.ts:55:1 › the real task graph empty directory preserves form drafts and refuses unsaved entry edits in both hosts 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('region', { name: '研究任务详情', exact: true }).getByRole('form', { name: '运行科研图', exact: true }).getByRole('status').filter({ hasText: '科研图不可用' })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('region', { name: '研究任务详情', exact: true }).getByRole('form', { name: '运行科研图', exact: true }).getByRole('status').filter({ hasText: '科研图不可用' }) with timeout 5000ms
+      - waiting for getByRole('region', { name: '研究任务详情', exact: true }).getByRole('form', { name: '运行科研图', exact: true }).getByRole('status').filter({ hasText: '科研图不可用' })
+
+
+      60 |     await f.detail.getByRole('button', { name: '运行科研图', exact: true }).click();
+      61 |     const form = f.detail.getByRole('form', { name: '运行科研图', exact: true });
+    > 62 |     await expect(form.getByRole('status').filter({ hasText: '科研图不可用' })).toBeVisible();
+         |                                                                          ^
+      63 |     await expect(form.getByRole('combobox', { name: '科研图及版本' })).toBeDisabled();
+      64 |     await expect(form.getByRole('button', { name: '提交科研图调用', exact: true })).toBeDisabled();
+      65 |     const config = JSON.stringify({ goal: '刷新后核对原始配置' });
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/task-graphs.spec.ts:62:74
+
+    attachment #1: electron-profile (application/json) ─────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-baseline-nRlT0v/results/task-graphs-the-real-task--07bc3-d-entry-edits-in-both-hosts-ui-electron/attachments/electron-profile-20e7c4294cec2363ccbc79104d03c3123d714aa7.json
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-baseline-nRlT0v/results/task-graphs-the-real-task--07bc3-d-entry-edits-in-both-hosts-ui-electron/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../.cache/scholoom-ui-baseline-nRlT0v/results/task-graphs-the-real-task--07bc3-d-entry-edits-in-both-hosts-ui-electron/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-baseline-nRlT0v/results/task-graphs-the-real-task--07bc3-d-entry-edits-in-both-hosts-ui-electron/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../.cache/scholoom-ui-baseline-nRlT0v/results/task-graphs-the-real-task--07bc3-d-entry-edits-in-both-hosts-ui-electron/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3 failed
+    [ui-browser] › tests/ui/task-graphs.spec.ts:55:1 › the real task graph empty directory preserves form drafts and refuses unsaved entry edits in both hosts 
+    [ui-electron] › tests/ui/context-bridge.spec.ts:24:1 › catalog product ingestion correction and multiselection reach the original session tools and survive restart 
+    [ui-electron] › tests/ui/task-graphs.spec.ts:55:1 › the real task graph empty directory preserves form drafts and refuses unsaved entry edits in both hosts 
+  7 passed (2.9m)

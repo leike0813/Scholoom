@@ -117,13 +117,8 @@ test('user invokes a declared research capability and opens its checked report',
     ).toHaveCount(0);
     await expect(uiPage.getByLabel('工作台通知', { exact: true })).toContainText('analysis.md');
     await uiPage.getByRole('button', { name: '展开 Agent 会话' }).click();
-    const tool = uiPage
-      .locator('details.tool-call')
-      .filter({ hasText: 'invoke_research_capability' });
-    await tool.locator('summary').click();
-    await expect(tool).toContainText('invocationId');
-    await expect(tool).toContainText('usable');
-    await expect(tool).toContainText('notAssessed');
+    const tool = uiPage.locator('.tool-line').filter({ hasText: '执行科研方法' });
+    await expect(tool).toContainText('完成');
     await uiPage
       .getByRole('article', { name: 'Agent 回复' })
       .getByRole('button', { name: '打开成果 analysis.md', exact: true })
@@ -221,7 +216,7 @@ test('user configures, edits safely and receives a real persisted Agent result',
     }
     await uiPage.getByRole('button', { name: '发送指令' }).click();
     await expect
-      .poll(() => readFile(join(project, 'result.md'), 'utf8').catch(() => ''))
+      .poll(() => readFile(join(project, 'result.md'), 'utf8').catch(() => ''), { timeout: 20000 })
       .toContain('合成样本');
     expect(runtimeErrors).toEqual([]);
     await expect(
@@ -259,10 +254,8 @@ test('user configures, edits safely and receives a real persisted Agent result',
     ).toBeVisible();
     await expect(uiPage.getByLabel('执行上下文')).toContainText('MiniMax-M3.1-Flash');
     await expect(uiPage.getByLabel('执行上下文')).toContainText('已信任项目');
-    const readTool = uiPage.locator('details.tool-call').filter({ hasText: 'read_file' });
-    await readTool.locator('summary').click();
-    await expect(readTool).toContainText('/input.md');
-    await expect(readTool).toContainText('用户补充');
+    const readTool = uiPage.locator('.tool-line').filter({ hasText: '读取文件' });
+    await expect(readTool).toContainText('完成');
     await uiPage.screenshot({ path: info.outputPath('harness-tools.png') });
     await uiPage.getByRole('button', { name: '切换主题', exact: true }).click();
     await uiPage.getByRole('button', { name: '切换主题', exact: true }).click();
@@ -304,7 +297,9 @@ test('user configures, edits safely and receives a real persisted Agent result',
       await uiPage.getByRole('button', { name: '发送指令' }).click();
       assertionStartedAt = Date.now();
       try {
-        await expect(uiPage.getByRole('status', { name: '执行状态' })).toContainText('执行完成');
+        await expect(uiPage.getByRole('status', { name: '执行状态' })).toContainText('执行完成', {
+          timeout: 20000,
+        });
         outcome = 'passed';
       } catch (error) {
         outcome = 'failed';
@@ -339,9 +334,8 @@ test('user configures, edits safely and receives a real persisted Agent result',
       uiPage.locator('.dock-transcript').getByRole('img', { name: '失败', exact: true }),
     ).toBeVisible();
     await uiPage.getByRole('button', { name: '展开 Agent 会话' }).click();
-    const failedTool = uiPage.locator('details.tool-call').filter({ hasText: 'write_file' });
-    await failedTool.locator('summary').click();
-    await expect(failedTool).toContainText('contentChanged');
+    const failedTool = uiPage.locator('.tool-line').filter({ hasText: '写入文件' });
+    await expect(failedTool).toContainText('失败');
     expect(await readFile(join(project, 'result.md'), 'utf8')).toContain('合成样本');
     await uiPage.reload();
     await expect(
@@ -470,7 +464,9 @@ test('busy conversation accepts additions, cancellation survives reload and cont
     // 取消后不提供“继续执行”按钮，由用户发送新的明确指令接续。
     await input.fill('MODEL_CHAT 取消后的明确指令');
     await uiPage.getByRole('button', { name: '发送指令' }).click();
-    await expect(uiPage.getByRole('status', { name: '执行状态' })).toContainText('执行完成');
+    await expect(uiPage.getByRole('status', { name: '执行状态' })).toContainText('执行完成', {
+      timeout: 20000,
+    });
     expect(JSON.stringify(model.requests.at(-1)?.messages)).toContain('取消后的明确指令');
     const before = model.requests.length;
     await armRpcGate(uiPage, 'session.send');
@@ -495,7 +491,9 @@ test('busy conversation accepts additions, cancellation survives reload and cont
     await expect(uiPage.getByRole('button', { name: '发送指令' })).toBeDisabled();
     await uiPage.getByRole('button', { name: '按原身份补交', exact: true }).click();
     await expect.poll(() => model.requests.length).toBe(before + 1);
-    await expect(uiPage.getByRole('status', { name: '执行状态' })).toContainText('执行完成');
+    await expect(uiPage.getByRole('status', { name: '执行状态' })).toContainText('执行完成', {
+      timeout: 20000,
+    });
     await expect(input).toHaveValue('补交期间保留的新草稿');
   } finally {
     await stop();

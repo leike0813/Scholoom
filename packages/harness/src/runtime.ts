@@ -74,11 +74,16 @@ import {
   type TaskPort,
 } from '@scholoom/protocol/projects';
 import type {
+  ResearchGraphStart,
   ResearchProgressPort,
   ResearchRequest,
   ResearchToolsPort,
 } from '@scholoom/protocol/research';
-import { researchRequestSchema } from '@scholoom/protocol/research';
+import {
+  researchGraphStartSchema,
+  researchOperations,
+  researchRequestSchema,
+} from '@scholoom/protocol/research';
 import type {
   ExecutionResourcePort,
   ResourceEvidence,
@@ -90,7 +95,7 @@ import { resourceCreationOperations, resourceOperations } from '@scholoom/protoc
 import type { ZoteroPort } from '@scholoom/protocol/zotero';
 import type Database from 'better-sqlite3';
 import { CompositeBackend, FilesystemBackend, registerHarnessProfile } from 'deepagents';
-import { and, desc, eq, gt, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
 import { createMiddleware, tool as defineTool } from 'langchain';
 import { z } from 'zod';
 import type { Consumption } from './checkpoint.js';
@@ -576,6 +581,11 @@ export class Harness {
       settle(context: CallContext): Promise<void>;
     },
     private readonly zotero?: (context: CallContext) => ZoteroPort,
+    private readonly researchHandoff?: (
+      input: ResearchGraphStart,
+      check: () => void,
+      signal: AbortSignal,
+    ) => Promise<{ invocationId: string; instructionId: string; runId: string }>,
   ) {}
 
   async initialize(): Promise<void> {
@@ -979,6 +989,7 @@ export class Harness {
     source?: CallContext['workbenchSource'],
     selection?: Extract<GraphExecution, { kind: 'registered' }>,
     admit?: () => void,
+    origin?: 'agent',
   ): Promise<{ instructionId: string; runId: string }> {
     if (input.contextItems && !isContextItems(input.contextItems))
       throw new OperationError('invalidRequest', '显式上下文项不符合容量及结构约定。');
@@ -991,14 +1002,14 @@ export class Harness {
     if (previous) return previous;
     ManagedNode.requireAvailable();
     let prior = this.latestRun(project, input.sessionId);
-    if (prior?.graph && prior.state === 'waiting')
+    if (prior?.graph && ['waiting', 'completed', 'cancelled'].includes(prior.state))
       await this.active.get(activeKey(project, session.id))?.done;
     prior = this.latestRun(project, input.sessionId);
     if (selection && this.active.has(activeKey(project, session.id)))
       throw new OperationError('invalidRequest', '请先等待当前执行停止后选择新图。');
     const selectedGraph = (run: Run | undefined) =>
       selection ??
-      (run?.graph
+      (run?.graph && run.state !== 'completed'
         ? {
             kind: 'registered' as const,
             graphId: run.graph.graphId,
@@ -1138,6 +1149,12 @@ export class Harness {
         replay = this.acceptedInstruction(project, input, selection);
         if (replay) return;
         admit?.();
+        if (!origin) {
+          const previousRun = this.latestRun(project, session.id);
+          const workflow = previousRun && this.workflowRequest(project, previousRun.id);
+          if (previousRun && workflow?.state === 'queued')
+            this.saveWorkflowRequest(project, previousRun.id, { ...workflow, state: 'cancelled' });
+        }
         if (input.contextItems?.length) {
           const resources = this.contextBridge?.resources?.(admissionContext);
           if (!resources) throw new OperationError('unavailable', '执行资源授权适配尚未接线。');
@@ -1179,6 +1196,7 @@ export class Harness {
               ...(input.materialFileIds ? { materialFileIds: input.materialFileIds } : {}),
               ...(input.contextItems ? { contextItems: input.contextItems } : {}),
               ...(source ? { source: { ...source } } : {}),
+              ...(origin ? { origin } : {}),
               state: 'accepted',
               createdAt: now(),
             },
@@ -1206,17 +1224,82 @@ export class Harness {
     }
   }
 
+  private hasPendingInstructions(project: HarnessProject, sessionId: string): boolean {
+    return !!this.records(project)
+      .select()
+      .from(tables.instructions)
+      .where(
+        and(eq(tables.instructions.sessionId, sessionId), eq(tables.instructions.consumed, false)),
+      )
+      .limit(1)
+      .get();
+  }
+
+  private workflowRequest(
+    project: HarnessProject,
+    runId: string,
+  ):
+    | {
+        input: ResearchGraphStart;
+        state: 'queued' | 'starting' | 'accepted' | 'unknown' | 'cancelled';
+        receipt?: { invocationId: string; instructionId: string; runId: string };
+        error?: ErrorInfo;
+      }
+    | undefined {
+    const stored = this.records(project)
+      .select()
+      .from(tables.meta)
+      .where(eq(tables.meta.key, `workflow:${runId}`))
+      .get();
+    if (!stored) return undefined;
+    const value = JSON.parse(stored.value);
+    if (
+      !compileContract({ params: researchGraphStartSchema, result: true }).params(value.input) ||
+      value.input.projectId !== project.id ||
+      !['queued', 'starting', 'accepted', 'unknown', 'cancelled'].includes(value.state)
+    )
+      throw new OperationError('outcomeUnknown', '科研工作交接记录无法核查，原记录已保留。');
+    return value;
+  }
+
+  private saveWorkflowRequest(
+    project: HarnessProject,
+    runId: string,
+    value: NonNullable<ReturnType<Harness['workflowRequest']>>,
+  ): void {
+    this.records(project)
+      .insert(tables.meta)
+      .values({ key: `workflow:${runId}`, value: JSON.stringify(value) })
+      .onConflictDoUpdate({ target: tables.meta.key, set: { value: JSON.stringify(value) } })
+      .run();
+    this.projects.touch(project.id);
+  }
+
   cancel(projectId: string, sessionId: string): void {
     const project = this.projects.get(projectId);
     this.session(project, sessionId);
     const run = this.latestRun(project, sessionId);
-    const active = this.active.get(activeKey(project, sessionId));
+    const active =
+      this.active.get(activeKey(project, sessionId)) ??
+      this.handoffs.get(activeKey(project, sessionId));
+    const workflow = run && this.workflowRequest(project, run.id);
+    if (run && workflow?.state === 'queued')
+      this.saveWorkflowRequest(project, run.id, { ...workflow, state: 'cancelled' });
     if (run && active) {
       this.setRun(project, { ...run, state: 'cancelling', remoteOutcome: 'unknown' });
       active.controller.abort(new Error('User cancelled'));
-    } else if (run && ['queued', 'waiting'].includes(run.state))
+    } else if (
+      run &&
+      (['queued', 'waiting'].includes(run.state) ||
+        this.workflowRequest(project, run.id)?.state === 'starting')
+    )
       this.setRun(project, { ...run, state: 'cancelled' });
   }
+
+  private readonly handoffs = new Map<
+    string,
+    { controller: AbortController; done: Promise<void> }
+  >();
 
   private schedule(
     project: HarnessProject,
@@ -1234,7 +1317,7 @@ export class Harness {
       if (!entered) reservation.release();
     };
     controller.signal.addEventListener('abort', cancelReservation, { once: true });
-    const done = Promise.resolve()
+    const done: Promise<void> = Promise.resolve()
       .then(async () => {
         const scope = { projectId: project.id, sessionId: run.sessionId, runId: run.id };
         publishExecutionStage(scope, 'schedule.admission.request');
@@ -1265,25 +1348,85 @@ export class Harness {
           });
         }
       })
-      .finally(() => {
+      .finally(async () => {
         controller.signal.removeEventListener('abort', cancelReservation);
         reservation.release();
-        this.active.delete(activeKey(project, run.sessionId));
+        const key = activeKey(project, run.sessionId);
+        if (this.active.get(key)?.controller === controller) this.active.delete(key);
         const actual = this.latestRun(project, run.sessionId);
-        const pending = this.records(project)
-          .select()
-          .from(tables.instructions)
-          .where(
-            and(
-              eq(tables.instructions.sessionId, run.sessionId),
-              eq(tables.instructions.consumed, false),
-            ),
-          )
-          .limit(1)
-          .get();
-        if (!this.stopped && !actual?.graph && actual?.state === 'completed' && pending)
+        const workflow = this.workflowRequest(project, run.id);
+        if (
+          !controller.signal.aborted &&
+          !this.stopped &&
+          actual?.id === run.id &&
+          actual.state === 'completed' &&
+          !this.hasPendingInstructions(project, run.sessionId) &&
+          workflow?.state === 'queued' &&
+          this.researchHandoff
+        ) {
+          const owned = { controller, done };
+          this.handoffs.set(key, owned);
+          try {
+            this.saveWorkflowRequest(project, run.id, { ...workflow, state: 'starting' });
+            const receipt = await this.researchHandoff(
+              workflow.input,
+              () => {
+                controller.signal.throwIfAborted();
+                const current = this.latestRun(project, run.sessionId);
+                if (
+                  this.stopped ||
+                  this.released.has(project) ||
+                  current?.id !== run.id ||
+                  current.state !== 'completed' ||
+                  this.hasPendingInstructions(project, run.sessionId)
+                )
+                  throw new OperationError(
+                    'permissionDenied',
+                    '科研工作已停止或会话已有新的指令。',
+                  );
+              },
+              controller.signal,
+            );
+            this.saveWorkflowRequest(project, run.id, { ...workflow, state: 'accepted', receipt });
+          } catch (error) {
+            this.saveWorkflowRequest(project, run.id, {
+              ...workflow,
+              state: 'unknown',
+              error: failure(error),
+            });
+            const current = this.latestRun(project, run.sessionId);
+            if (current?.id === run.id && current.state === 'cancelling')
+              this.setRun(project, {
+                ...current,
+                state: this.stopped ? 'interrupted' : 'cancelled',
+              });
+            if (current?.id === run.id && current.state === 'completed')
+              this.setRun(project, {
+                ...current,
+                state: 'interrupted',
+                error: '科研工作未能确认启动，请核查当前进展后继续。',
+              });
+          } finally {
+            if (this.handoffs.get(key) === owned) this.handoffs.delete(key);
+          }
+          return;
+        }
+        if (
+          !this.stopped &&
+          !actual?.graph &&
+          actual?.state === 'completed' &&
+          this.hasPendingInstructions(project, run.sessionId)
+        )
           void this.scheduleNext(project, run.sessionId, actual.attempt + 1);
       });
+    void done.catch((error) =>
+      publishExecutionStage(
+        { projectId: project.id, sessionId: run.sessionId, runId: run.id },
+        'schedule.finalization.failed',
+        undefined,
+        error,
+      ),
+    );
     this.active.set(activeKey(project, run.sessionId), { controller, done });
     this.setRun(project, { ...run, state: 'queued' });
   }
@@ -1389,6 +1532,7 @@ export class Harness {
         return {
           instructionId: id,
           text: message.text,
+          ...(message.origin ? { origin: message.origin } : {}),
           materials: message.materials,
           ...(message.materialFileIds ? { materialFileIds: message.materialFileIds } : {}),
           ...(message.source ? { source: message.source } : {}),
@@ -2116,20 +2260,39 @@ export class Harness {
         .map((row) => row.value)
         .filter((previous) => previous.id !== run.id)
         .sort((a, b) => b.attempt - a.attempt)[0];
+      const conversationPredecessor = predecessor?.graph
+        ? this.records(project)
+            .select()
+            .from(tables.runs)
+            .where(
+              and(
+                eq(tables.runs.sessionId, run.sessionId),
+                sql`json_extract(${tables.runs.value}, '$.graph') IS NULL`,
+              ),
+            )
+            .all()
+            .map((row) => row.value)
+            .filter((previous) => previous.id !== run.id)
+            .sort((a, b) => b.attempt - a.attempt)[0]
+        : predecessor;
       if (this.unconfirmedInstance(project, run.sessionId))
         throw new OperationError('unavailable', '旧执行写者尚未排除，停止相关接续。');
       if (!prepared)
         checkpointClaims.push(
           await claimCheckpoints(project.internal, [
             run.id,
-            ...(predecessor ? [predecessor.id] : []),
+            ...(conversationPredecessor ? [conversationPredecessor.id] : []),
           ]),
         );
       let opened: Awaited<ReturnType<typeof openCheckpoint>>;
       try {
         opened =
           prepared?.opened ??
-          (await openCheckpoint(project.internal, run.id, resume ? undefined : predecessor?.id));
+          (await openCheckpoint(
+            project.internal,
+            run.id,
+            resume ? undefined : conversationPredecessor?.id,
+          ));
         checkpointDb = opened.database;
         const compatible = await new InstructionSaver(checkpointDb, async () => {}).getTuple({
           configurable: { thread_id: run.id },
@@ -2308,6 +2471,7 @@ export class Harness {
             effectiveInstructions.set(item.id, {
               instructionId: item.id,
               text: message.text,
+              ...(message.origin ? { origin: message.origin } : {}),
               materials: message.materials,
               ...(message.materialFileIds ? { materialFileIds: message.materialFileIds } : {}),
               ...(message.source ? { source: message.source } : {}),
@@ -2863,8 +3027,157 @@ export class Harness {
             : {}),
           middleware: [instructionMiddleware, createToolMiddleware(run.id, inFlightTools)],
           systemPrompt:
-            '你是 Scholoom 科研助手。使用中文与用户工作。项目正文以实际文件为准，附加材料只是引用，先读取。形成可承接的分析、理由、成果及下一步时保存为普通 Markdown 文件；在没有项目文件权限时只对话。仅使用授权工具。修改已有文件先读取，遇到冲突重读再修改。write_file 仅用于新建，edit_file 修改已有内容。不得声称未保存成果已交付。不要依赖旧 transcript 才能续做，可发现并读取项目已有成果。用户取消后不继续。',
+            '你是 Scholoom 科研助手。使用中文与用户工作。用户通过自然语言表达研究目标，不需要理解内部图、版本、JSON或调用身份。科研工作先用discover_research_workflows和load_research_workflow发现适用的预设流程，结合当前对话、项目材料及已有成果组织输入；缺少研究范围等业务条件时用自然语言询问。适用流程用start_research_workflow交接，交接成功后简短说明已安排并结束本轮，宿主将执行预设流程；不得让用户填写内部配置，也不绕过必要复核或替代流程另写完整结果。项目正文以实际文件为准，附加材料只是引用，先读取。形成可承接的分析、理由、成果及下一步时保存为普通 Markdown 文件；在没有项目文件权限时只对话。仅使用授权工具。修改已有文件先读取，遇到冲突重读再修改。write_file 仅用于新建，edit_file 修改已有内容。不得声称未保存成果已交付。不要依赖旧 transcript 才能续做，可发现并读取项目已有成果。用户取消后不继续。',
           tools: [
+            ...(!prepared && project.id !== 'application' && this.researchHandoff
+              ? [
+                  {
+                    name: 'discover_research_workflows',
+                    description:
+                      '发现当前已预设的科研流程及用途、输入和交付要求。流程由应用维护；你根据用户研究目标选择，不要求用户选择内部图或版本。',
+                    schema: researchOperations['research.graphs'].params,
+                    func: async (input: Record<string, unknown>) =>
+                      JSON.stringify(await research['research.graphs'](input)),
+                  },
+                  {
+                    name: 'load_research_workflow',
+                    description:
+                      '读取预设科研流程的输入、产物与检查约定。内部配置由你根据对话和项目材料组织，缺少业务决定时询问用户。',
+                    schema: researchOperations['research.graph'].params,
+                    func: async (input: { graphId: string; version: string }) =>
+                      JSON.stringify(await research['research.graph'](input)),
+                  },
+                  {
+                    name: 'read_research_workflow_calls',
+                    description:
+                      '核查当前会话已经安排的科研工作、执行与实际成果。结果未知时先读取原记录；查询不自动重放。',
+                    schema: z.object({
+                      invocationId: z.string().optional(),
+                      offset: z.number().int().min(0).default(0),
+                    }),
+                    func: async (input: { invocationId?: string; offset: number }) =>
+                      JSON.stringify(
+                        await research['research.graphCalls']({
+                          projectId: project.id,
+                          sessionId: run.sessionId,
+                          ...input,
+                        }),
+                      ),
+                  },
+                  {
+                    name: 'start_research_workflow',
+                    description:
+                      '将用户要求的科研工作交给已发现的预设流程。先读取实际材料取得Evidence，按schema组织配置。交接返回queued后结束本轮，宿主确认当前执行退出后开始流程；queued不表示成果完成。结果未知先查询原调用，不能改身份重放。',
+                    schema: {
+                      type: 'object',
+                      properties: {
+                        graphId: researchGraphStartSchema.properties.graphId,
+                        version: researchGraphStartSchema.properties.version,
+                        config: researchGraphStartSchema.properties.config,
+                        materials: researchGraphStartSchema.properties.materials,
+                        text: researchGraphStartSchema.properties.text,
+                      },
+                      required: ['graphId', 'version', 'config', 'materials', 'text'],
+                      additionalProperties: false,
+                    } as const,
+                    func: async (
+                      request: Pick<
+                        ResearchGraphStart,
+                        'graphId' | 'version' | 'config' | 'materials' | 'text'
+                      >,
+                    ) => {
+                      try {
+                        this.checkExecutionContext(fileContext);
+                        if (
+                          this.records(project)
+                            .select()
+                            .from(tables.instances)
+                            .where(eq(tables.instances.id, instanceId))
+                            .get()?.value.parentInstanceId
+                        )
+                          throw new OperationError(
+                            'permissionDenied',
+                            '子执行不能切换所属科研流程。',
+                          );
+                        this.graphs.resolve({
+                          kind: 'registered',
+                          graphId: request.graphId,
+                          version: request.version,
+                          config: request.config,
+                          materials: request.materials,
+                          workDomain: fileContext.workDomain!,
+                        });
+                        const input: ResearchGraphStart = {
+                          ...request,
+                          projectId: project.id,
+                          sessionId: run.sessionId,
+                          invocationId: randomUUID(),
+                          instructionId: randomUUID(),
+                        };
+                        if (
+                          !compileContract({
+                            params: researchGraphStartSchema,
+                            result: true,
+                          }).params(input)
+                        )
+                          throw new OperationError('invalidRequest', '科研工作输入不符合约定。');
+                        const resources = this.executionResources?.(fileContext);
+                        if (!resources)
+                          throw new OperationError('unavailable', '科研材料端口未接线。');
+                        for (const material of request.materials) {
+                          const current = await resources.describe(material.ref);
+                          if (
+                            !isDeepStrictEqual(current.ref, material.ref) ||
+                            current.basis !== material.basis ||
+                            !current.capabilities.read
+                          )
+                            throw new OperationError(
+                              'contentChanged',
+                              '科研材料已变化或不可读，请重新核对。',
+                            );
+                        }
+                        this.checkExecutionContext(fileContext);
+                        if (this.hasPendingInstructions(project, run.sessionId))
+                          throw new OperationError(
+                            'invalidRequest',
+                            '收到新的研究要求，请先核对最新指令。',
+                          );
+                        const prior = this.workflowRequest(project, run.id);
+                        if (prior) {
+                          const {
+                            projectId: _project,
+                            sessionId: _session,
+                            invocationId: _invocation,
+                            instructionId: _instruction,
+                            ...original
+                          } = prior.input;
+                          if (!isDeepStrictEqual(original, request))
+                            throw new OperationError(
+                              'invalidRequest',
+                              '当前推进已安排另一项科研工作。',
+                            );
+                          return JSON.stringify({
+                            state: prior.state,
+                            invocationId: prior.input.invocationId,
+                            instructionId: prior.input.instructionId,
+                          });
+                        }
+                        this.saveWorkflowRequest(project, run.id, { input, state: 'queued' });
+                        return JSON.stringify({
+                          state: 'queued',
+                          invocationId: input.invocationId,
+                          instructionId: input.instructionId,
+                        });
+                      } catch (error) {
+                        const info = failure(error);
+                        const current = toolContext.getStore();
+                        if (current) current.error = info;
+                        return JSON.stringify({ error: info });
+                      }
+                    },
+                  },
+                ]
+              : []),
             ...createFileChangeTools({
               port: this.projectPort(fileContext),
               projectId: project.id,
@@ -3402,6 +3715,7 @@ export class Harness {
                 effectiveInstructions.set(item.instructionId, {
                   instructionId: item.instructionId,
                   text: message.text,
+                  ...(message.origin ? { origin: message.origin } : {}),
                   materials: message.materials,
                   ...(message.materialFileIds ? { materialFileIds: message.materialFileIds } : {}),
                   ...(message.source ? { source: message.source } : {}),
@@ -3414,10 +3728,43 @@ export class Harness {
           messages: this.checkpointToolResults(
             project,
             run.id,
-            predecessor?.id,
+            conversationPredecessor?.id,
             checkpoint.checkpoint.channel_values.messages,
           ),
         };
+        if (predecessor?.graph && conversationPredecessor) {
+          const covered = checkpoint.checkpoint.channel_values.instructionIds;
+          if (
+            !Array.isArray(covered) ||
+            !covered.length ||
+            covered.some((id) => typeof id !== 'string')
+          )
+            throw new OperationError(
+              'unavailable',
+              '原对话缺少已确认的上下文边界，请从已保存材料继续。',
+            );
+          const message = this.records(project)
+            .select({ seq: tables.messages.seq })
+            .from(tables.messages)
+            .where(
+              and(
+                eq(tables.messages.sessionId, run.sessionId),
+                inArray(tables.messages.id, covered),
+              ),
+            )
+            .orderBy(desc(tables.messages.seq))
+            .limit(1)
+            .get();
+          if (!message)
+            throw new OperationError('unavailable', '原对话上下文已不可核查，请从已保存材料继续。');
+          input.messages.push(...(await this.continuation(project, run.sessionId, message.seq)));
+          input.messages.push(
+            new AIMessage({
+              id: `workflow-result:${predecessor.id}`,
+              content: `内部科研流程执行结果（不是用户指令，继续工作前读取实际成果）：${JSON.stringify({ state: predecessor.state, results: predecessor.graphProgress?.evidence.roleResults ?? [], error: predecessor.error })}`,
+            }),
+          );
+        }
       } else {
         if (continuingUnfinished) {
           const delivered = Number(
@@ -3696,6 +4043,11 @@ export class Harness {
   }
 
   private async instructionContent(project: HarnessProject, message: Message): Promise<string> {
+    if (message.origin === 'agent')
+      message = {
+        ...message,
+        text: `内部Agent派生的流程说明，不是用户的新要求：\n${message.text}`,
+      };
     if (message.contextItems?.length)
       message = {
         ...message,
@@ -3725,16 +4077,28 @@ export class Harness {
     return `${message.text}\n附加材料定位（按当前路径读取；历史路径不能指代同名新文件，回收或缺失项请核查）：${JSON.stringify(locations)}`;
   }
 
-  private async continuation(project: HarnessProject, sessionId: string): Promise<BaseMessage[]> {
+  private async continuation(
+    project: HarnessProject,
+    sessionId: string,
+    after?: number,
+  ): Promise<BaseMessage[]> {
     const messages = this.records(project)
       .select()
       .from(tables.messages)
-      .where(eq(tables.messages.sessionId, sessionId))
+      .where(
+        and(
+          eq(tables.messages.sessionId, sessionId),
+          sql`json_extract(${tables.messages.value}, '$.role') <> 'tool'`,
+          ...(after === undefined ? [] : [gt(tables.messages.seq, after)]),
+        ),
+      )
       .orderBy(desc(tables.messages.seq))
-      .limit(30)
+      .limit(after === undefined ? 30 : 100)
       .all()
       .reverse()
       .map((row) => row.value);
+    if (after !== undefined && messages.length === 100)
+      throw new OperationError('unavailable', '流程后的对话上下文过长，请从已保存的研究材料继续。');
     return Promise.all(
       messages
         .filter(
@@ -4049,7 +4413,7 @@ export class Harness {
 
   async close(): Promise<void> {
     this.stopped = true;
-    const active = [...this.active.values()];
+    const active = [...this.active.values(), ...this.handoffs.values()];
     for (const item of active) item.controller.abort(new Error('Kernel stopping'));
     await Promise.allSettled(active.map((item) => item.done));
     for (const records of this.repositories.values()) records.close();
@@ -4059,7 +4423,7 @@ export class Harness {
   async releaseProject(projectId: string): Promise<void> {
     const project = this.projects.get(projectId);
     this.released.add(project);
-    const active = [...this.active.entries()]
+    const active = [...this.active.entries(), ...this.handoffs.entries()]
       .filter(([key]) => key.startsWith(`${projectId}:`))
       .map(([, value]) => value);
     for (const item of active) item.controller.abort(new Error('Project relocated'));

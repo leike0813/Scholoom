@@ -82,11 +82,7 @@ export function CatalogOriginalActions({
   const relevant = () =>
     active.current && current.current === basis && basis.readable && basis.single;
   const problem = (reason: unknown) =>
-    reason instanceof KernelClientError
-      ? `${reason.code}：${reason.message}`
-      : reason instanceof Error
-        ? reason.message
-        : '操作结果未确认，请核查原操作。';
+    reason instanceof Error ? reason.message : '操作结果未确认，请核查原操作。';
   const store = (next: Intent) => writeDraft(key, JSON.stringify(next));
   const settle = (requestId: string, receipt: Receipt) => {
     if (receipt.requestId !== requestId) return;
@@ -103,10 +99,10 @@ export function CatalogOriginalActions({
       setOutput('');
       setNotice(
         receipt.state === 'committed'
-          ? '原值题名已保存，CSL草稿保留。'
+          ? '原值题名已保存，题录草稿保留。'
           : '原值更正被拒绝，输入保留。',
       );
-      setError(receipt.error ? `${receipt.error.code}：${receipt.error.message}` : '');
+      setError(receipt.error?.message ?? '');
       if (receipt.state === 'committed') onCommitted();
     }
   };
@@ -236,9 +232,7 @@ export function CatalogOriginalActions({
           </p>
           {intent.pending && (
             <>
-              <p>
-                待核查操作 {intent.pending.requestId} · 原值题名 {intent.pending.title}
-              </p>
+              <p>原值题名更正待核查 · {intent.pending.title}</p>
               <button type="button" className="btn" onClick={() => void query()}>
                 核查原值更正结果
               </button>
@@ -246,35 +240,12 @@ export function CatalogOriginalActions({
           )}
           {inspection && (
             <>
-              <p>
-                修订号 {inspection.revision} · 来源 {inspection.original.identity.instanceId} /{' '}
-                {inspection.original.identity.libraryLocator} /{' '}
-                {inspection.original.identity.objectKey}
-              </p>
+              <p>文献库题名：{inspection.csl.title}</p>
+              <p>所选来源题名：{String(inspection.original.fields.title ?? '未提供')}</p>
               <p>
                 题名{inspection.comparison.title === 'equal' ? '相同' : '不同'}；其他属性无法比较。
               </p>
-              {!fresh && <p role="status">修订已变化，请重新核对；原输入及CSL草稿保留。</p>}
-              <label>
-                已保存 CSL 核对
-                <textarea
-                  className="composer-input"
-                  aria-label="已保存 CSL 核对"
-                  rows={4}
-                  readOnly
-                  value={JSON.stringify(inspection.csl, null, 2)}
-                />
-              </label>
-              <label>
-                所选原值核对
-                <textarea
-                  className="composer-input"
-                  aria-label="所选原值核对"
-                  rows={4}
-                  readOnly
-                  value={JSON.stringify(inspection.original, null, 2)}
-                />
-              </label>
+              {!fresh && <p role="status">修订已变化，请重新核对；原输入及题录草稿保留。</p>}
               <label>
                 原值题名更正
                 <input
@@ -307,7 +278,7 @@ export function CatalogOriginalActions({
                 <fieldset aria-label="原值题名更正预览">
                   <p>原题名：{String(inspection.original.fields.title)}</p>
                   <p>新题名：{title}</p>
-                  <p>仅更正所示来源的题名；未保存CSL草稿保留。</p>
+                  <p>仅更正所示来源的题名；未保存的题录草稿保留。</p>
                   <button
                     type="button"
                     className="btn"

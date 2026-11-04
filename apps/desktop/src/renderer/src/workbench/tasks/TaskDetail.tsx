@@ -1,6 +1,6 @@
 import type { ContextItem } from '@scholoom/protocol';
 import type { TaskLink, TaskPort, TaskRead, TaskRef } from '@scholoom/protocol/projects';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useContextContribution } from '../context-contributions';
 import type { ResourceTarget } from '../resource-controller';
 import type { WorkbenchSession } from '../session';
@@ -14,7 +14,6 @@ export interface TaskDetailProps {
   onOpenResource: (target: ResourceTarget) => void;
   onAppendContext?: (item: ContextItem) => void;
   onAssociate?: (entry: TaskRead) => void | Promise<void>;
-  renderGraphAction?: (entry: TaskRead, workItemId?: string) => ReactNode;
   revision?: number;
   viewId?: string;
 }
@@ -38,7 +37,6 @@ function ProjectTaskDetail({
   onOpenResource,
   onAppendContext,
   onAssociate,
-  renderGraphAction,
   revision = 0,
   viewId,
 }: TaskDetailProps) {
@@ -116,9 +114,16 @@ function ProjectTaskDetail({
   }, [viewId, selection, contributeSelection]);
   const entry: ResourceTarget = {
     locator: { source: 'project', projectId, fileId },
-    name: read?.path ?? `${taskId}.task.md`,
+    name: read?.path ?? '任务入口',
     openMode: 'permanent',
   };
+  const linkName = (link: TaskLink) =>
+    link.note?.trim() ||
+    (link.target.kind === 'project-file'
+      ? '项目材料'
+      : link.target.kind === 'library-source'
+        ? '文献库题录'
+        : '文献库材料');
   const open = async (target: ResourceTarget, linkId?: string) => {
     const current = generation.current;
     setActionError('');
@@ -166,7 +171,7 @@ function ProjectTaskDetail({
                 attachmentId: target.attachmentId,
                 materialVersionId: target.materialVersionId,
               },
-        name: link.id,
+        name: linkName(link),
         openMode: 'permanent',
       },
       link.id,
@@ -219,7 +224,6 @@ function ProjectTaskDetail({
           </button>
         ) : null}
       </div>
-      {read ? renderGraphAction?.(read, workItemId) : null}
       {busy ? <p role="status">正在读取任务入口…</p> : null}
       {error ? (
         <p className="task-error" role="alert">
@@ -237,7 +241,6 @@ function ProjectTaskDetail({
           <header className="task-heading">
             <h2>{read.metadata.title}</h2>
             <TaskStatusBadge status={read.metadata.status} />
-            <p className="task-muted">{read.path}</p>
           </header>
           <section aria-label="任务正文">
             <h3>当前概览</h3>
@@ -269,7 +272,8 @@ function ProjectTaskDetail({
                       ) : null}
                       {item.dependsOn?.length ? (
                         <p className="task-muted">
-                          依赖：{item.dependsOn.map((id) => names.get(id) ?? id).join('、')}
+                          依赖：
+                          {item.dependsOn.map((id) => names.get(id) ?? '未知工作项').join('、')}
                         </p>
                       ) : null}
                     </li>
@@ -279,7 +283,10 @@ function ProjectTaskDetail({
             </nav>
           ) : null}
           <section className="task-section" aria-label="任务关联材料">
-            <h3>关联材料{workItemId ? ` · ${names.get(workItemId) ?? workItemId}` : ''}</h3>
+            <h3>
+              关联材料
+              {workItemId ? ` · ${names.get(workItemId) ?? '未知工作项'}` : ''}
+            </h3>
             {workItemId ? (
               <button type="button" className="btn" onClick={() => setWorkItemId(undefined)}>
                 显示全部材料
@@ -305,17 +312,16 @@ function ProjectTaskDetail({
                     </div>
                     <p className="task-muted task-reference">
                       {link.target.kind === 'project-file'
-                        ? '项目材料'
+                        ? '项目材料（文件名未记录）'
                         : link.target.kind === 'library-source'
-                          ? '文献库题录'
-                          : '文献库材料'}
+                          ? '文献库题录（题名未读取）'
+                          : '文献库材料（题名未读取）'}
                     </p>
                     {catalogs[link.id] ? (
                       <section aria-label="来源题录详情">
                         <p>{catalogs[link.id]?.metadata.title}</p>
                         <p className="task-muted task-reference">
-                          {catalogs[link.id]?.id} · {catalogs[link.id]?.version} · 修订{' '}
-                          {catalogs[link.id]?.revision}
+                          版本 {catalogs[link.id]?.version} · 更新于 {catalogs[link.id]?.updatedAt}
                         </p>
                         <p>
                           {catalogs[link.id]?.attachmentState === 'unavailable'

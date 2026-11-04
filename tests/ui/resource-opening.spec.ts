@@ -56,6 +56,21 @@ test('project documents and library text share opening while project sessions an
     const entry = (await client.call('library.batch', { batchId: batch.id })).entries[0];
     assert(entry?.attachmentId && entry.sourceId);
     const sourceId = entry.sourceId;
+    const initialRecord = await client.call('library.get', { sourceId });
+    const preparedAbstract = 'Prepared catalog metadata';
+    const draftAbstract = 'Typed metadata draft';
+    const libraryRecord = await client.call('library.update', {
+      sourceId,
+      revision: initialRecord.revision,
+      metadata: {
+        ...initialRecord.metadata,
+        abstract: preparedAbstract,
+        extension: { nested: ['Preserved across auxiliary and project switches'] },
+      },
+      tags: initialRecord.tags,
+      collectionIds: initialRecord.collectionIds,
+      relatedIds: initialRecord.relatedIds,
+    });
     await installRpcGate(uiPage);
     await uiPage.goto(rendererUrl);
     await expect(uiPage.getByRole('status', { name: '连接状态' })).toContainText('已连接');
@@ -134,31 +149,34 @@ test('project documents and library text share opening while project sessions an
     await detailsTab.click();
     const detail = uiPage.getByRole('region', { name: '题录详情', exact: true });
     const json = detail.getByLabel('题录 CSL JSON', { exact: true });
-    const libraryRecord = await client.call('library.get', { sourceId });
+    const abstract = detail.getByLabel('题录摘要', { exact: true });
     const metadataDraft = {
       ...libraryRecord.metadata,
-      extension: { nested: ['Preserved across auxiliary and project switches'] },
+      abstract: draftAbstract,
     };
+    await detail.getByText('CSL JSON 导出（交换格式）', { exact: true }).click();
+    await expect(abstract).toHaveValue(preparedAbstract);
+    await expect(json).toHaveAttribute('readonly', '');
     await expect
       .poll(async () => JSON.parse(await json.inputValue()))
       .toEqual(libraryRecord.metadata);
-    await json.fill(JSON.stringify(metadataDraft));
+    await abstract.fill(draftAbstract);
     await uiPage.getByRole('button', { name: '折叠右区', exact: true }).click();
     await expect(uiPage.getByRole('complementary', { name: '辅助区（已折叠）' })).toBeVisible();
     await expand.click();
     await expect(detailsTab).toHaveAttribute('aria-selected', 'true');
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(metadataDraft);
+    await expect(abstract).toHaveValue(draftAbstract);
     const auxiliary = uiPage.getByRole('complementary', { name: '辅助面板', exact: true });
     await auxiliary.getByRole('tab', { name: '任务', exact: true }).click();
     await expect(auxiliary.getByRole('region', { name: '任务', exact: true })).toBeVisible();
     await auxiliary.getByRole('tab', { name: '文件', exact: true }).click();
     await expect(auxiliary.getByRole('region', { name: '文件', exact: true })).toBeVisible();
     await detailsTab.click();
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(metadataDraft);
+    await expect(abstract).toHaveValue(draftAbstract);
     await uiPage.getByRole('button', { name: '项目程序运行', exact: true }).first().click();
     await expect(uiPage.getByRole('region', { name: '项目程序运行', exact: true })).toBeVisible();
     await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(metadataDraft);
+    await expect(abstract).toHaveValue(draftAbstract);
     expect((await client.call('library.get', { sourceId })).metadata).toEqual(
       libraryRecord.metadata,
     );
@@ -222,11 +240,12 @@ test('project documents and library text share opening while project sessions an
     await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
     if (await expand.isVisible()) await expand.click();
     await detailsTab.click();
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(metadataDraft);
+    await expect(abstract).toHaveValue(draftAbstract);
     await detail.getByRole('button', { name: '保存题录更正', exact: true }).click();
     await expect
       .poll(async () => (await client.call('library.get', { sourceId })).metadata)
       .toEqual(metadataDraft);
+    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(metadataDraft);
     await expect(alphaSession).toHaveAttribute('aria-pressed', 'true');
     await uiPage.getByRole('tab', { name: /note\.md/ }).click();
     await expect(source).toContainText('Project unsaved draft');

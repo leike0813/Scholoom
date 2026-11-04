@@ -192,9 +192,6 @@ export function NamedModelProfiles({
               if (model && validEffort && draft.name.trim()) void mutate(false);
             }}
           >
-            <p>
-              配置身份：{draft.id} · 修订 {draft.expectedRevision}
-            </p>
             <label>
               配置名称
               <input

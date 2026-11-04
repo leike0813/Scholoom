@@ -2,22 +2,23 @@
  * 条目详情面板 Sidenav
  * 导航到条目详情的对应分区。
  */
-import { useCallback } from 'react';
+import { type ReactNode, useCallback } from 'react';
+import { IconEdit, IconLink, IconPaperclip, IconReader, IconTag } from '../shell/icons';
 
 export type SidenavSection = 'metadata' | 'attachments' | 'reading' | 'tags' | 'related';
 
 interface SidenavItem {
   id: SidenavSection;
   label: string;
-  icon: string;
+  icon: ReactNode;
 }
 
 const SIDENAV_ITEMS: SidenavItem[] = [
-  { id: 'metadata', label: '题录', icon: '📝' },
-  { id: 'attachments', label: '附件', icon: '📎' },
-  { id: 'reading', label: '阅读', icon: '📄' },
-  { id: 'tags', label: '标签', icon: '🏷' },
-  { id: 'related', label: '关联', icon: '🔗' },
+  { id: 'metadata', label: '题录', icon: <IconEdit /> },
+  { id: 'attachments', label: '附件', icon: <IconPaperclip /> },
+  { id: 'reading', label: '阅读', icon: <IconReader /> },
+  { id: 'tags', label: '标签', icon: <IconTag /> },
+  { id: 'related', label: '关联', icon: <IconLink /> },
 ];
 
 interface CatalogItemSidenavProps {
@@ -48,7 +49,7 @@ export function CatalogItemSidenav({ activeSection, onSectionChange }: CatalogIt
             title={item.label}
             onClick={() => handleClick(item.id)}
           >
-            <span className="sidenav-icon">{item.icon}</span>
+            {item.icon}
           </button>
         );
       })}

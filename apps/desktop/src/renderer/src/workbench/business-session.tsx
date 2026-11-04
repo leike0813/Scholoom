@@ -66,15 +66,6 @@ export function useBusinessSession(
   const snapshot = received?.selection === selection ? received.value : undefined;
   const refreshRequest = useRef(0);
   const taskState = useTasks(client, phase, selection.projectId, snapshot?.fileRevision ?? 0);
-  const taskGraphs = useMemo<WorkbenchSession['taskGraphs']>(() => {
-    if (!client || phase !== 'connected') return undefined;
-    return {
-      list: (input) => client.call('tasks.graphs', input),
-      run: (input) => client.call('tasks.runGraph', input),
-      readInput: ({ ref, basis }) =>
-        client.call('resources.read', { ref, basis, encoding: 'utf8', limit: 262144 }),
-    };
-  }, [client, phase]);
   const [error, setError] = useState('');
   const [materials, setMaterials] = useState<string[]>([]);
   const [materialFileIds, setMaterialFileIds] = useState<Record<string, string>>({});
@@ -782,7 +773,6 @@ export function useBusinessSession(
       ? {
           taskPort: taskState.port,
           ...(taskState.catalog ? { taskCatalog: taskState.catalog } : {}),
-          ...(taskGraphs ? { taskGraphs } : {}),
           taskRevision: taskState.revision,
           taskWatchError: taskState.error,
           taskDraftKey: storedDraftKey(directory, selection.projectId, 'task-create'),

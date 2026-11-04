@@ -1009,6 +1009,16 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
         let error: ErrorInfo | undefined;
         try {
           const before = await compiled.getState(config);
+          const messages = (input.instructions ?? []).map(
+            (item) =>
+              new HumanMessage({
+                id: item.instructionId,
+                content:
+                  item.origin === 'agent'
+                    ? `内部Agent派生的流程说明，不是用户的新要求：\n${item.text ?? ''}`
+                    : (item.text ?? ''),
+              }),
+          );
           if (input.input) {
             const instructions = new Map<string, AgentState['instructions'][number]>(
               [...(before.values.instructions ?? []), ...(input.instructions ?? [])].map((item) => [
@@ -1027,10 +1037,7 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
                     resume: { [input.input.waitId]: input.input.value },
                     update: {
                       instructions: [...instructions.values()],
-                      messages: (input.instructions ?? []).map(
-                        (item) =>
-                          new HumanMessage({ id: item.instructionId, content: item.text ?? '' }),
-                      ),
+                      messages,
                     },
                   })
                 : null,
@@ -1041,10 +1048,7 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
               before.createdAt
                 ? null
                 : {
-                    messages: (input.instructions ?? []).map(
-                      (item) =>
-                        new HumanMessage({ id: item.instructionId, content: item.text ?? '' }),
-                    ),
+                    messages,
                     instructionIds: input.instructionIds ?? [],
                     instructionRunId: input.attemptId,
                     instructions: input.instructions ?? [],

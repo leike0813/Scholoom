@@ -138,7 +138,9 @@ export function toThreadMessages(
     list.push(artifact);
     attached.set(id, list);
   }
-  const projected = messages.map((message) => toThreadMessage(message, attached.get(message.id)));
+  const projected = messages
+    .filter((message) => message.origin !== 'agent')
+    .map((message) => toThreadMessage(message, attached.get(message.id)));
   const run = current?.run;
   if (run?.graph && run.sessionId === current?.sessionId) {
     const wait =
@@ -156,7 +158,7 @@ export function toThreadMessages(
         wait?.waitId,
       ]),
       role: 'assistant',
-      content: `科研图 · ${graphStateLabel(run)}`,
+      content: `研究进展 · ${graphStateLabel(run)}`,
       metadata: { custom: { graphRun: run } },
       status: { type: 'complete', reason: 'stop' },
     });

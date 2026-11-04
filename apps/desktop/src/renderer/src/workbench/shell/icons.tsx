@@ -283,6 +283,36 @@ export function IconSearch() {
   );
 }
 
+export function IconTag() {
+  return (
+    <Svg>
+      <path
+        d="M2 2h6l6 6-6 6-6-6z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <circle cx="5" cy="5" r="1" fill="currentColor" />
+    </Svg>
+  );
+}
+
+export function IconLink() {
+  return (
+    <Svg>
+      <path
+        d="m6 5 2-2a3 3 0 0 1 4 4l-2 2M6 7 4 9a3 3 0 0 0 4 4l2-2M5.5 10.5l5-5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 export function IconFolderOpen() {
   return (
     <Svg>

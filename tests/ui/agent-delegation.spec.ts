@@ -68,7 +68,7 @@ for (const cancel of [false, true]) {
       await expect(composer).toHaveValue('');
       await composer.fill('Retained user draft');
       await uiPage.getByRole('button', { name: '展开 Agent 会话', exact: true }).click();
-      const tool = uiPage.locator('details.tool-call').filter({ hasText: 'Ran delegate_agent' });
+      const tool = uiPage.locator('details.tool-call').filter({ hasText: '委派研究任务' });
       const setupStartedAt = Date.now();
       let toolObservedAt: number | undefined;
       let assertionStartedAt: number | undefined;
@@ -169,6 +169,8 @@ for (const cancel of [false, true]) {
       }
       await tool.locator(':scope > summary').click();
       const details = tool.getByRole('region', { name: '委派详情' });
+      await expect(details).toContainText('研究执行者');
+      await expect(details).toContainText('CHILD_DELEGATION Check the original material.');
       if (cancel) {
         await expect.poll(() => model.hold).toBe(true);
         await details.getByRole('button', { name: '取消委派', exact: true }).click();

@@ -1,0 +1,1 @@
+$ tsc -p tsconfig.json && node --input-type=module -e "import {cpSync} from 'node:fs'; cpSync('src/storage/migrations', 'dist/storage/migrations', {recursive:true}); cpSync('../../architecture.json','dist/architecture.json');"

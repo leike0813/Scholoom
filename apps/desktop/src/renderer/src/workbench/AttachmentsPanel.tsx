@@ -44,12 +44,14 @@ export function AttachmentImport({
   writable,
   sourceId,
   onBatch,
+  onError,
 }: {
   client: KernelClient;
   enabled: boolean;
   writable: boolean;
   sourceId?: string;
   onBatch: (batch: LibraryBatch) => void;
+  onError?: (message: string) => void;
 }) {
   const [paths, setPaths] = useState('');
   const [purpose, setPurpose] = useState<string>(PURPOSES[0]);
@@ -62,7 +64,7 @@ export function AttachmentImport({
 
   const submit = () => {
     const submitted = paths;
-    setError('');
+    (onError ?? setError)('');
     setBusy(true);
     void (async () => {
       const list = pathsOf(submitted);
@@ -81,7 +83,7 @@ export function AttachmentImport({
       // 迟到回执只清空未再编辑的输入，等待期间的新输入保留。
       if (latestPaths.current === submitted) setPaths('');
     })()
-      .catch((reason: unknown) => setError(messageOf(reason)))
+      .catch((reason: unknown) => (onError ?? setError)(messageOf(reason)))
       .finally(() => setBusy(false));
   };
 
