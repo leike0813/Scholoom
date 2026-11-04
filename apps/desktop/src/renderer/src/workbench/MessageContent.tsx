@@ -24,13 +24,13 @@ export function GraphRunContent({ run }: { run: Run }) {
     run.error ??
     (run.graphProgress?.kind === 'graph.failed' ? run.graphProgress.error.message : undefined);
   return (
-    <section aria-label="科研图状态">
-      <strong>科研图 · {graphStateLabel(run)}</strong>
+    <section aria-label="研究进展">
+      <strong>研究进展 · {graphStateLabel(run)}</strong>
       {prompt !== undefined ? <p className="message-user-text">{prompt}</p> : null}
       {failure ? <p>{failure}</p> : null}
       {rows.length ? (
-        <section aria-label="科研图成果">
-          <p>已记录成果及操作 {rows.length} 项；保存与关联状态分别列出。</p>
+        <section aria-label="研究成果">
+          <p>研究成果</p>
           {rows.slice(currentPage * 25, (currentPage + 1) * 25).map((row) => {
             const resource =
               row.result?.resource ??
@@ -68,22 +68,19 @@ export function GraphRunContent({ run }: { run: Run }) {
                   <span>
                     {creation
                       ? {
-                          complete: '创建已确认',
-                          prepared: '创建待核查',
-                          unknown: '创建结果未知',
-                          failed: '创建失败',
+                          complete: '已保存',
+                          prepared: '待确认保存',
+                          unknown: '保存结果待确认',
+                          failed: '保存失败',
                         }[creation.state]
                       : row.result?.editId
-                        ? '保存有回执'
-                        : '已记录资源，保存待核查'}
-                    {' · '}
-                    {association
-                      ? {
-                          confirmed: '执行关联已确认',
-                          pending: '执行关联待核查',
-                          unknown: '执行关联结果未知',
-                        }[association.state]
-                      : '执行关联未确认'}
+                        ? '已保存'
+                        : '待确认保存'}
+                    {association?.state === 'confirmed'
+                      ? ''
+                      : association?.state === 'pending'
+                        ? ' · 成果记录待更新'
+                        : ' · 成果记录待确认'}
                   </span>
                 </div>
                 {resource ? (
@@ -104,24 +101,11 @@ export function GraphRunContent({ run }: { run: Run }) {
                     >
                       打开当前成果
                     </button>
-                    <span className="artifact-card__note">
-                      打开当前版本；未核对与图保存时版本是否一致。
-                    </span>
-                    <details className="artifact-card__note">
-                      <summary>保存时资源依据</summary>
-                      <p className="message-user-text">
-                        {JSON.stringify(resource.ref)} · {resource.basis}
-                      </p>
-                      {row.result?.editId ? <p>保存编号：{row.result.editId}</p> : null}
-                      {association ? <p>关联编号：{association.operationId}</p> : null}
-                    </details>
+                    <span className="artifact-card__note">打开的是文件当前版本。</span>
                     {resource.unavailableReason ? (
                       <p className="artifact-card__note">{resource.unavailableReason}</p>
                     ) : null}
                   </>
-                ) : null}
-                {creation ? (
-                  <span className="artifact-card__note">创建编号：{creation.operationId}</span>
                 ) : null}
                 {creationError ? (
                   <p className="artifact-card__note">{creationError.message}</p>
@@ -130,7 +114,7 @@ export function GraphRunContent({ run }: { run: Run }) {
             );
           })}
           {rows.length > 25 ? (
-            <nav aria-label="科研图成果分页">
+            <nav aria-label="研究成果分页">
               <button
                 type="button"
                 disabled={currentPage === 0}
@@ -263,7 +247,7 @@ export function MessageFacts() {
   return (
     <footer className="message-facts">
       {source.role === 'user' ? (
-        <span>{source.state === 'accepted' ? '已受理' : '已消费'}</span>
+        <span>{source.state === 'accepted' ? '已受理' : '已采用'}</span>
       ) : null}
       <button
         type="button"
@@ -299,11 +283,15 @@ export function MessageFacts() {
                   ? item.kind === 'text'
                     ? '草稿摘录'
                     : '草稿对象'
-                  : item.kind}
+                  : item.kind === 'text'
+                    ? '摘录'
+                    : item.kind === 'object'
+                      ? '选中内容'
+                      : item.kind === 'region'
+                        ? '区域选区'
+                        : '材料'}
               </span>
-              <span>
-                {resourceSourceLabels[item.ref.source]} · {item.basis}
-              </span>
+              <span>{resourceSourceLabels[item.ref.source]}</span>
               {item.ref.source === 'render' ? (
                 <button
                   type="button"

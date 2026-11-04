@@ -5,6 +5,7 @@ import type { CallArguments } from './core.js';
 import { cslMetadataSchema } from './library-metadata.js';
 import { libraryOrganizationOperations } from './library-organization.js';
 import { libraryRecordOperations } from './library-records.js';
+import { libraryTrashOperations } from './library-trash.js';
 import { array, count, flag, id, object, page, text } from './schema.js';
 
 export * from './catalog-selection.js';
@@ -26,6 +27,7 @@ export {
   validateOrganization,
 } from './library-organization.js';
 export * from './library-records.js';
+export * from './library-trash.js';
 
 export const strings = { type: 'array', items: id, maxItems: 100, uniqueItems: true } as const;
 
@@ -520,6 +522,7 @@ export const libraryImportProjectFilesSchema = object(
 export const librarySchemas = {
   ...libraryRecordOperations,
   ...libraryOrganizationOperations,
+  ...libraryTrashOperations,
   'library.attachment': {
     semantics: { effect: 'read', returns: 'result', waitMs: 5000 },
     params: object({ attachmentId: id }, ['attachmentId']),
@@ -752,6 +755,10 @@ export type LibraryModuleOutputs = {
   >;
 };
 export const libraryToolMethods = [
+  'library.changeTrash',
+  'library.trash',
+  'library.trashHistory',
+  'library.trashResult',
   'library.list',
   'library.get',
   'library.ingest',

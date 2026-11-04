@@ -8,6 +8,7 @@ import { createKernelClient } from '../../packages/client/dist/index.js';
 import { runningKernel } from '../kernel-fixture.js';
 import { createSession, expect, test } from './fixture.js';
 import { rendererUrl } from './renderer-url.js';
+import { armRpcGate, installRpcGate, releaseRpcGate } from './rpc-gate.js';
 
 type Call = { method: string; params: Record<string, unknown> };
 
@@ -53,6 +54,7 @@ async function openLibrary(page: Page, client: KernelClient): Promise<Locator> {
   await page.getByRole('textbox', { name: '研究指令' }).fill(DRAFT);
   await page.getByRole('button', { name: '文献库', exact: true }).click();
   const panel = page.getByRole('region', { name: '文献库', exact: true });
+  await panel.getByRole('button', { name: '文献库管理', exact: true }).click();
   await panel.getByText('文献库授权与备份', { exact: true }).click();
   await panel.getByLabel('读取库', { exact: true }).check();
   await panel.getByLabel('写入库', { exact: true }).check();
@@ -106,11 +108,21 @@ test('用户摄取本机材料、添加多用途附件、分页查看并下载�
 
     await client.connect();
     await recordCalls(uiPage);
+    await installRpcGate(uiPage);
     const panel = await openLibrary(uiPage, client);
     const composer = uiPage.getByRole('textbox', { name: '研究指令' });
 
     const manage = formOf(panel, '本地材料摄取');
     await manage.getByText('本地材料摄取', { exact: true }).click();
+    const management = panel.getByRole('button', { name: '文献库管理', exact: true });
+    await armRpcGate(uiPage, 'library.importFiles');
+    await importMaterials(manage, '导入文件批次', [articlePath], '正文', '托管副本（复制入库）');
+    await management.click();
+    await releaseRpcGate(uiPage, true);
+    await expect(panel.getByRole('alert')).toContainText('Synthetic rejection');
+    await expect(management).toHaveAttribute('aria-expanded', 'false');
+    await management.click();
+    await expect(manage.getByLabel('本机文件路径', { exact: true })).toHaveValue(articlePath);
     await importMaterials(
       manage,
       '导入文件批次',
@@ -121,6 +133,10 @@ test('用户摄取本机材料、添加多用途附件、分页查看并下载�
     await expect(panel.getByRole('status', { name: '批次进度' })).toContainText('已处理 2/2');
     await expect(panel.getByRole('status', { name: '批次进度' })).toContainText('失败 1');
     await expect(panel.getByText(`第 2 条`, { exact: false })).toContainText(`缺失-${suffix}.pdf`);
+    await management.click();
+    await expect(panel.getByRole('status', { name: '批次进度' })).toContainText('失败 1');
+    await expect(panel.getByRole('alert')).toHaveCount(0);
+    await management.click();
     await manage.getByText('本地材料摄取', { exact: true }).click();
 
     await expect
@@ -156,8 +172,8 @@ test('用户摄取本机材料、添加多用途附件、分页查看并下载�
     await expect(detail.getByRole('listitem')).toContainText('可读');
     await expect(detail.getByRole('listitem')).toContainText('托管副本');
 
-    const json = detail.getByLabel('题录 CSL JSON', { exact: true });
-    await json.fill(JSON.stringify({ title: articleName, abstract: `未保存草稿-${suffix}` }));
+    const abstract = detail.getByLabel('题录摘要', { exact: true });
+    await abstract.fill(`未保存草稿-${suffix}`);
 
     // 浏览与分页不加载材料原文；下载只在用户点击后逐段读取。
     expect(
@@ -224,7 +240,7 @@ test('用户摄取本机材料、添加多用途附件、分页查看并下载�
         (call) => call.params.sourceId === source.id && Number(call.params.limit) <= 100,
       ),
     ).toBe(true);
-    await expect(json).toHaveValue(new RegExp(`未保存草稿-${suffix}`));
+    await expect(abstract).toHaveValue(`未保存草稿-${suffix}`);
     await expect(composer).toHaveValue(DRAFT);
     await uiPage.screenshot({ path: info.outputPath('library-attachments.png') });
   } finally {

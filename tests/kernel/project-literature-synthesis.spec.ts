@@ -1,12 +1,22 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { KernelApplication } from '../../apps/kernel/dist/application.js';
 import type { SynthesisConfig } from '../../apps/kernel/dist/research-graphs/config.js';
+import {
+  HarnessRecords,
+  InstructionSaver,
+  openCheckpoint,
+} from '../../packages/harness/dist/node.js';
+import { OperationError } from '../../packages/protocol/dist/core.js';
 import type { TaskMetadata } from '../../packages/protocol/dist/projects.js';
-import type { ResourceEvidence } from '../../packages/protocol/dist/resources.js';
+import type {
+  ResourceEvidence,
+  ResourceSaveResult,
+} from '../../packages/protocol/dist/resources.js';
 import { synthesisModelResponse } from '../fixtures/project-literature-synthesis-model.js';
 import type { ModelServerOptions } from '../model-server.js';
 import { createModelServer } from '../model-server.js';
@@ -14,6 +24,9 @@ import { PAGE_ONE_TEXT, syntheticPdf } from '../pdf-fixture.js';
 
 const evidenceRoot =
   '/home/joshua/.cache/scholoom-closeout-execution-20261030/workers/research-graph-runtime/synthesis';
+const Database = createRequire(new URL('../../packages/harness/package.json', import.meta.url))(
+  'better-sqlite3',
+);
 
 async function fixture(respond: ModelServerOptions['respond']) {
   await mkdir(evidenceRoot, { recursive: true });
@@ -79,7 +92,7 @@ test('production synthesis consumes bounded text and saves process before synthe
   let app: KernelApplication;
   let projectPath = '';
   let observedProcessBeforeReport = false;
-  const respond = synthesisModelResponse(() => [material]);
+  const respond = synthesisModelResponse(() => [material], true);
   const f = await fixture(async (input) => {
     if (input.calls.includes('read_context_resource'))
       observedProcessBeforeReport ||= (
@@ -153,8 +166,385 @@ test('production synthesis consumes bounded text and saves process before synthe
     ).toEqual(['process', 'report']);
     expect(JSON.stringify(f.model.requests[0]?.messages)).toContain(f.input.text);
     expect(f.model.requests).toHaveLength(4);
+    expect(f.model.requests[0]?.tool_choice).toEqual({ type: 'auto' });
+    expect(JSON.stringify(f.model.requests[2]?.messages).split('形成比较维度').length - 1).toBe(2);
   } finally {
     await app.close();
+    await f.model.close();
+  }
+});
+
+test('a plain summary is corrected once with newly confirmed user instructions before any role is saved', async () => {
+  let material: ResourceEvidence;
+  let corrected = false;
+  let checkedCorrection = false;
+  let consumed = false;
+  const supplementId = randomUUID();
+  const marker = 'Additional independent condition 6328 must precede the correction request.';
+  const respond = synthesisModelResponse(() => [material], true);
+  const f = await fixture(async (input) => {
+    if (!corrected && input.calls.includes('read_context_resource')) {
+      corrected = true;
+      await f.app.call('session.send', {
+        ...f.scope,
+        instructionId: supplementId,
+        text: marker,
+        materials: [],
+      });
+      return { text: '普通说明，尚未提交节点结果。' };
+    }
+    if (corrected && !checkedCorrection) {
+      expect(input.user).toContain(marker);
+      expect(consumed).toBe(true);
+      checkedCorrection = true;
+    }
+    return respond(input);
+  });
+  const confirm = HarnessRecords.prototype.confirmConsumption;
+  HarnessRecords.prototype.confirmConsumption = function (...args) {
+    const result = confirm.apply(this, args);
+    if (args[2].checkpointNamespace && args[2].instructionIds.includes(supplementId))
+      consumed = true;
+    return result;
+  };
+  try {
+    await f.app.call('files.save', {
+      projectId: f.project.id,
+      path: 'source.txt',
+      content: 'Synthetic A=42 B=17.',
+    });
+    const source = await f.app.call('resources.describe', {
+      locator: { source: 'project', projectId: f.project.id, path: 'source.txt' },
+    });
+    material = { ref: source.ref, basis: source.basis };
+    f.input.materials = [material];
+    await f.start();
+    await f.wait('completed');
+    expect(checkedCorrection).toBe(true);
+    expect(f.model.requests).toHaveLength(5);
+    expect(await readFile(join(f.project.path, 'report.md'), 'utf8')).toContain('相差25');
+    expect(await readFile(join(f.project.path, 'process.md'), 'utf8')).not.toContain(
+      '普通说明，尚未提交节点结果',
+    );
+  } finally {
+    HarnessRecords.prototype.confirmConsumption = confirm;
+    await f.app.close();
+    await f.model.close();
+  }
+});
+
+test('a truncated structured submission cannot save a role and resumes only after an explicit message', async () => {
+  test.setTimeout(90000);
+  let material: ResourceEvidence;
+  let truncate = true;
+  const respond = synthesisModelResponse(() => [material], true);
+  const f = await fixture(async (input) => {
+    const answer = await respond(input);
+    return truncate &&
+      answer &&
+      'tool' in answer &&
+      answer.tool.name === 'submit_literature_synthesis'
+      ? { ...answer, stopReason: 'max_tokens' }
+      : answer;
+  });
+  let app = f.app;
+  try {
+    await f.app.call('files.save', {
+      projectId: f.project.id,
+      path: 'source.txt',
+      content: 'Synthetic A=42 B=17.',
+    });
+    const source = await f.app.call('resources.describe', {
+      locator: { source: 'project', projectId: f.project.id, path: 'source.txt' },
+    });
+    material = { ref: source.ref, basis: source.basis };
+    f.input.materials = [material];
+    await f.start();
+    await f.wait('failed');
+    const run = (await f.app.snapshot(f.scope)).run;
+    assert(run?.graphProgress?.kind === 'graph.failed');
+    expect(run.graphProgress.error.code).toBe('modelFailed');
+    expect(await readFile(join(f.project.path, 'process.md'), 'utf8')).not.toContain(
+      '形成比较维度',
+    );
+    await expect(readFile(join(f.project.path, 'report.md'), 'utf8')).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+    expect(f.model.requests).toHaveLength(2);
+    await app.close();
+    app = new KernelApplication(join(f.root, 'profile'), {
+      environment: { MINIMAX_CN_API_KEY: 'synthetic' },
+      modelEndpoint: f.model.url,
+    });
+    await app.initialize();
+    expect(f.model.requests).toHaveLength(2);
+    truncate = false;
+    const instructionId = randomUUID();
+    const marker = '精炼报告与本阶段增量，保留全部必要依据。';
+    await app.call('session.send', { ...f.scope, instructionId, text: marker, materials: [] });
+    await expect
+      .poll(async () => (await app.snapshot(f.scope)).run?.state, { timeout: 30000 })
+      .toBe('completed');
+    const after = await app.snapshot(f.scope);
+    expect(after.run?.id).toBe(run.id);
+    expect(after.messages.find((message) => message.id === instructionId)?.state).toBe('consumed');
+    expect(JSON.stringify(f.model.requests.at(-1))).toContain(marker);
+    expect(await readFile(join(f.project.path, 'report.md'), 'utf8')).toContain('相差25');
+  } finally {
+    await app.close();
+    await f.model.close();
+  }
+});
+
+test('synthesis accepts one fenced result and excludes output reads regardless of reference key order', async () => {
+  let material: ResourceEvidence;
+  const respond = synthesisModelResponse(() => [material]);
+  const f = await fixture(async (input) => {
+    if (input.calls.filter((name) => name === 'read_context_resource').length === 1) {
+      const descriptor = await f.app.call('resources.describe', {
+        locator: { source: 'project', projectId: f.project.id, path: 'process.md' },
+      });
+      return {
+        tool: {
+          name: 'read_context_resource',
+          input: {
+            ref: Object.fromEntries(Object.entries(descriptor.ref).reverse()),
+            basis: descriptor.basis,
+            encoding: 'utf8',
+            offset: 0,
+            limit: 4096,
+          },
+        },
+      };
+    }
+    const answer = await respond(input);
+    if (answer && 'text' in answer) {
+      const output = JSON.parse(answer.text);
+      output.report ??= null;
+      return { text: `已完成本阶段核查。\n\n\`\`\`json\n${JSON.stringify(output)}\n\`\`\`` };
+    }
+    return answer;
+  });
+  try {
+    await f.app.call('files.save', {
+      projectId: f.project.id,
+      path: 'source.txt',
+      content: '合成来源：样本A=42；样本B=17。两组各n=1。',
+    });
+    const descriptor = await f.app.call('resources.describe', {
+      locator: { source: 'project', projectId: f.project.id, path: 'source.txt' },
+    });
+    material = { ref: descriptor.ref, basis: descriptor.basis };
+    f.input.materials = [material];
+    await f.start();
+    await f.wait('completed');
+    const progress = (await f.app.snapshot(f.scope)).run?.graphProgress;
+    expect(progress?.evidence.inputs).toEqual([material]);
+    expect(progress?.evidence.contentReads?.map((read) => read.resource)).toEqual([material]);
+    expect(await readFile(join(f.project.path, 'report.md'), 'utf8')).toContain('相差25');
+    expect(f.model.requests).toHaveLength(5);
+  } finally {
+    await f.app.close();
+    await f.model.close();
+  }
+});
+
+for (const [kind, output] of [
+  ['truncated', '{"process":"candidate","next":"deliver"'],
+  [
+    'ambiguous',
+    '```json\n{"process":"one","next":"deliver"}\n```\n```json\n{"process":"two","next":"deliver"}\n```',
+  ],
+  [
+    'indented second fence',
+    '```json\n{"process":"one","next":"deliver"}\n```\n   ```json\n   {"process":"two","next":"deliver"}\n   ```',
+  ],
+  [
+    'tilde second fence',
+    '```json\n{"process":"one","next":"deliver"}\n```\n~~~json\n{"process":"two","next":"deliver"}\n~~~',
+  ],
+] as const) {
+  test(`synthesis pauses on ${kind} node output without saving a candidate`, async () => {
+    const f = await fixture(() => ({ text: output }));
+    try {
+      await f.app.call('files.save', {
+        projectId: f.project.id,
+        path: 'source.txt',
+        content: '合成来源：仅用于节点输出拒绝场景。',
+      });
+      const source = await f.app.call('resources.describe', {
+        locator: { source: 'project', projectId: f.project.id, path: 'source.txt' },
+      });
+      f.input.materials = [{ ref: source.ref, basis: source.basis }];
+      await f.start();
+      await f.wait('waiting');
+      const progress = (await f.app.snapshot(f.scope)).run?.graphProgress;
+      assert(progress?.kind === 'graph.waiting');
+      expect(progress.wait.nodeKey).toBe('delivery-wait');
+      expect(await readFile(join(f.project.path, 'process.md'), 'utf8')).not.toContain('candidate');
+      await expect(readFile(join(f.project.path, 'report.md'), 'utf8')).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+      expect(f.model.requests).toHaveLength(2);
+    } finally {
+      await f.app.close();
+      await f.model.close();
+    }
+  });
+}
+
+test('ordinary continuation cleans an output misclassified as a source in an older checkpoint', async () => {
+  let material: ResourceEvidence;
+  let reject = true;
+  const respond = synthesisModelResponse(() => [material]);
+  const f = await fixture((input) => {
+    if (reject) {
+      reject = false;
+      return { text: JSON.stringify({ process: '保留原过程，等待明确接续。', next: 'wait' }) };
+    }
+    return respond(input);
+  });
+  let app = f.app;
+  try {
+    await app.call('files.save', {
+      projectId: f.project.id,
+      path: 'source.txt',
+      content: 'Synthetic A=42 B=17.',
+    });
+    const source = await app.call('resources.describe', {
+      locator: { source: 'project', projectId: f.project.id, path: 'source.txt' },
+    });
+    material = { ref: source.ref, basis: source.basis };
+    f.input.materials = [material];
+    await f.start();
+    await f.wait('waiting');
+    const before = (await app.snapshot(f.scope)).run;
+    assert(before);
+    const internal = app.projects.get(f.project.id).internal;
+    await app.close();
+    const opened = await openCheckpoint(internal, before.id);
+    try {
+      const saver = new InstructionSaver(opened.database, async () => {});
+      const tuple = await saver.getTuple({ configurable: { thread_id: before.id } });
+      assert(tuple);
+      assert(tuple.metadata);
+      const values = tuple.checkpoint.channel_values;
+      const roles = values.roleResults as { role: string; result: ResourceSaveResult }[];
+      const process = roles.find((item) => item.role === 'process');
+      assert(process);
+      // Emulate the old field-order bug without replaying the original model request or save.
+      await saver.put(
+        tuple.config,
+        {
+          ...tuple.checkpoint,
+          channel_values: { ...values, sources: [material, process.result.resource] },
+        },
+        tuple.metadata,
+      );
+    } finally {
+      opened.database.close();
+    }
+    app = new KernelApplication(join(f.root, 'profile'), {
+      environment: { MINIMAX_CN_API_KEY: 'synthetic' },
+      modelEndpoint: f.model.url,
+    });
+    await app.initialize();
+    await app.call('session.send', {
+      ...f.scope,
+      instructionId: randomUUID(),
+      text: '继续核查：已修复输出身份比较，按原保存依据接续。',
+      materials: [],
+    });
+    await expect
+      .poll(async () => (await app.snapshot(f.scope)).run?.state, { timeout: 30000 })
+      .toBe('completed');
+    const after = (await app.snapshot(f.scope)).run;
+    expect(after?.id).toBe(before.id);
+    expect(after?.graphProgress?.evidence.inputs).toEqual([material]);
+    expect(await readFile(join(f.project.path, 'report.md'), 'utf8')).toContain('相差25');
+  } finally {
+    await app.close();
+    await f.model.close();
+  }
+});
+
+test('a large prior process survives multiple phases with cumulative source reads', async () => {
+  test.setTimeout(90000);
+  let material: ResourceEvidence;
+  let answers = 0;
+  let corrected = false;
+  const source = 'x'.repeat(25 * 4096);
+  const prior = 'Preserved prior research.\n'.padEnd(239000, '.');
+  const f = await fixture(({ calls }) => {
+    const reads = calls.filter((name) => name === 'read_context_resource').length;
+    if (reads < 25)
+      return {
+        tool: {
+          name: 'read_context_resource',
+          input: { ...material, encoding: 'utf8', offset: reads * 4096, limit: 4096 },
+        },
+      };
+    if (!corrected) {
+      corrected = true;
+      return { text: 'The source has been read; a structured result is still required.' };
+    }
+    answers++;
+    return {
+      text: JSON.stringify({
+        process: `Research phase ${answers}; retain the prior analysis and source evidence.`,
+        ...(answers === 2 ? { report: '# Synthetic report\nSource has been read.' } : {}),
+        next: answers === 1 ? 'synthesize' : answers === 2 ? 'review' : 'deliver',
+      }),
+    };
+  });
+  try {
+    for (const [path, content] of [
+      ['source.txt', source],
+      ['process.md', prior],
+    ] as const)
+      await f.app.call('files.save', { projectId: f.project.id, path, content });
+    const describe = (path: string) =>
+      f.app.call('resources.describe', {
+        locator: { source: 'project', projectId: f.project.id, path },
+      });
+    const input = await describe('source.txt');
+    material = { ref: input.ref, basis: input.basis };
+    const process = await describe('process.md');
+    f.input.materials = [material];
+    f.input.config.processTarget = {
+      kind: 'update',
+      resource: { ref: process.ref, basis: process.basis },
+    };
+    await f.start();
+    await f.wait('completed');
+    const after = await readFile(join(f.project.path, 'process.md'), 'utf8');
+    expect(after.startsWith(prior)).toBe(true);
+    expect(after).toContain('Research phase 3');
+    assert(material.ref.source === 'project');
+    expect(after).toContain(material.ref.fileId);
+    const recorded = [...after.matchAll(/\[[^\]]*\]/g)].flatMap(([value]) => {
+      try {
+        const entries = JSON.parse(value);
+        return Array.isArray(entries)
+          ? entries.filter((entry) => entry.content?.kind === 'text')
+          : [];
+      } catch {
+        return [];
+      }
+    });
+    expect(recorded.map((entry) => entry.content.offset)).toEqual(
+      Array.from({ length: 25 }, (_, index) => index * 4096),
+    );
+    const calls = await f.app.call('research.graphCalls', {
+      ...f.scope,
+      invocationId: f.input.invocationId,
+    });
+    expect(calls.calls[0]?.executions[0]?.check.delivery).toBe('usable');
+    expect(calls.calls[0]?.executions[0]?.run.graphProgress?.evidence.contentReads).toHaveLength(
+      25,
+    );
+  } finally {
+    await f.app.close();
     await f.model.close();
   }
 });
@@ -423,6 +813,52 @@ test('missing reports and an explicit independent review remain incomplete with 
   }
 });
 
+for (const document of [false, true])
+  test(`a malformed read is corrected without declaring a broken source, document=${document}`, async () => {
+    let material: ResourceEvidence;
+    const respond = synthesisModelResponse(() => [material]);
+    const f = await fixture((input) => {
+      if (!input.calls.length)
+        return {
+          tool: document
+            ? {
+                name: 'read_context_document',
+                input: {
+                  ...material,
+                  request: { method: 'documentInfo', input: { offset: '0', limit: '100' } },
+                },
+              }
+            : {
+                name: 'read_context_resource',
+                input: { ...material, encoding: 'utf8', offset: '0', limit: 4096 },
+              },
+        };
+      return respond({ ...input, calls: input.calls.slice(1) });
+    });
+    try {
+      await f.app.call('files.save', {
+        projectId: f.project.id,
+        path: 'source.txt',
+        content: 'Synthetic source A=42 and B=17.',
+      });
+      const descriptor = await f.app.call('resources.describe', {
+        locator: { source: 'project', projectId: f.project.id, path: 'source.txt' },
+      });
+      material = { ref: descriptor.ref, basis: descriptor.basis };
+      f.input.materials = [material];
+      await f.start();
+      await f.wait('completed');
+      const progress = (await f.app.snapshot(f.scope)).run?.graphProgress;
+      expect(progress?.evidence.inputs).toEqual([material]);
+      expect(progress?.evidence.contentReads).toHaveLength(1);
+      expect(progress?.evidence.reads).toEqual([material]);
+      expect(JSON.stringify(f.model.requests)).toContain('invalidRequest');
+    } finally {
+      await f.app.close();
+      await f.model.close();
+    }
+  });
+
 test('oversized actual tool text is rejected before consumption and a narrower range is retained', async () => {
   let material: ResourceEvidence;
   let answers = 0;
@@ -483,78 +919,137 @@ test('oversized actual tool text is rejected before consumption and a narrower r
   }
 });
 
-test('a source tool error is persisted, waits for its explicit ordinary decision and keeps the original identity', async () => {
-  let material: ResourceEvidence;
-  let chosen = false;
-  let answers = 0;
-  const f = await fixture(({ calls }) => {
-    const reads = calls.filter((name) => name === 'read_context_resource').length;
-    if (!reads || (chosen && reads < 2))
-      return {
-        tool: {
-          name: 'read_context_resource',
-          input: {
-            ref: material.ref,
-            basis: reads ? material.basis : 'synthetic-wrong-basis',
-            encoding: 'utf8',
-            limit: 4096,
+for (const loseProjection of [false, true]) {
+  test(`a source tool error resumes its explicit ordinary decision with ${loseProjection ? 'a lost wait projection after restart' : 'the published wait'}`, async () => {
+    test.setTimeout(90000);
+    let material: ResourceEvidence;
+    let chosen = false;
+    let answers = 0;
+    const f = await fixture(({ calls }) => {
+      const reads = calls.filter((name) => name === 'read_context_resource').length;
+      if (!reads || (chosen && reads < 2))
+        return {
+          tool: {
+            name: 'read_context_resource',
+            input: {
+              ref: material.ref,
+              basis: reads ? material.basis : 'synthetic-wrong-basis',
+              encoding: 'utf8',
+              limit: 4096,
+            },
           },
-        },
+        };
+      if (!chosen)
+        return { text: JSON.stringify({ process: '来源失败，必须等待。', next: 'wait' }) };
+      answers++;
+      return {
+        text: JSON.stringify({
+          process: '按明确普通消息重新使用原身份核查并保留失败历史。',
+          ...(answers === 2 ? { report: '# 核查后报告\n原来源42，保留样本局限。' } : {}),
+          next: answers === 1 ? 'synthesize' : answers === 2 ? 'review' : 'deliver',
+        }),
       };
-    if (!chosen) return { text: JSON.stringify({ process: '来源失败，必须等待。', next: 'wait' }) };
-    answers++;
-    return {
-      text: JSON.stringify({
-        process: '按明确普通消息重新使用原身份核查并保留失败历史。',
-        ...(answers === 2 ? { report: '# 核查后报告\n原来源42，保留样本局限。' } : {}),
-        next: answers === 1 ? 'synthesize' : answers === 2 ? 'review' : 'deliver',
-      }),
-    };
+    });
+    let app = f.app;
+    try {
+      await f.app.call('files.save', {
+        projectId: f.project.id,
+        path: 'source.txt',
+        content: 'Original source42.',
+      });
+      const d = await f.app.call('resources.describe', {
+        locator: { source: 'project', projectId: f.project.id, path: 'source.txt' },
+      });
+      material = { ref: d.ref, basis: d.basis };
+      f.input.materials = [material];
+      await f.start();
+      await f.wait('waiting');
+      const before = (await app.snapshot(f.scope)).run;
+      assert(before);
+      if (loseProjection) {
+        const opened = await openCheckpoint(app.projects.get(f.project.id).internal, before.id);
+        try {
+          const tuple = await new InstructionSaver(opened.database, async () => {}).getTuple({
+            configurable: { thread_id: before.id },
+          });
+          expect(tuple?.checkpoint.channel_values.graphWait).toMatchObject({
+            attemptId: before.id,
+            nodeKey: 'source-wait',
+          });
+          expect(tuple?.pendingWrites?.some(([, channel]) => channel === '__interrupt__')).toBe(
+            true,
+          );
+        } finally {
+          opened.database.close();
+        }
+        const databasePath = app.projects.get(f.project.id).database.name;
+        await app.close();
+        assert(before.graph);
+        const { wait: _wait, ...binding } = before.graph;
+        const { graphProgress: _progress, ...record } = before;
+        const db = new Database(databasePath, { fileMustExist: true });
+        try {
+          // Simulate shutdown before publishing the wait; retain the real checkpoint unchanged.
+          db.prepare('UPDATE runs SET value = ? WHERE id = ?').run(
+            JSON.stringify({ ...record, state: 'interrupted', graph: binding }),
+            before.id,
+          );
+        } finally {
+          db.close();
+        }
+        app = new KernelApplication(join(f.root, 'profile'), {
+          environment: { MINIMAX_CN_API_KEY: 'synthetic' },
+          modelEndpoint: f.model.url,
+        });
+        await app.initialize();
+      } else {
+        expect(before.graphProgress).toMatchObject({
+          kind: 'graph.waiting',
+          wait: { nodeKey: 'source-wait' },
+        });
+      }
+      expect(await readFile(join(f.project.path, 'process.md'), 'utf8')).toContain(
+        'contentChanged',
+      );
+      const requests = f.model.requests.length;
+      if (!loseProjection) {
+        await app.call('session.send', {
+          ...f.scope,
+          instructionId: randomUUID(),
+          text: '继续',
+          materials: [],
+        });
+        await f.wait('waiting');
+        expect(f.model.requests).toHaveLength(requests);
+      }
+      chosen = true;
+      assert(material.ref.source === 'project');
+      const instructionId = randomUUID();
+      await app.call('session.send', {
+        ...f.scope,
+        instructionId,
+        text: `重试来源 project:${material.ref.projectId}:${material.ref.fileId}：使用已确认的原始依据，保留失败记录`,
+        materials: [],
+      });
+      await expect
+        .poll(async () => (await app.snapshot(f.scope)).run?.state, { timeout: 30000 })
+        .toBe('completed');
+      expect((await app.snapshot(f.scope)).run?.id).toBe(before.id);
+      expect(
+        app.projects
+          .get(f.project.id)
+          .database.prepare('SELECT consumed FROM instructions WHERE id = ?')
+          .get(instructionId),
+      ).toEqual({ consumed: 1 });
+      const process = await readFile(join(f.project.path, 'process.md'), 'utf8');
+      expect(process).toContain('contentChanged');
+      expect(process).toContain('使用已确认的原始依据');
+    } finally {
+      await app.close();
+      await f.model.close();
+    }
   });
-  try {
-    await f.app.call('files.save', {
-      projectId: f.project.id,
-      path: 'source.txt',
-      content: 'Original source42.',
-    });
-    const d = await f.app.call('resources.describe', {
-      locator: { source: 'project', projectId: f.project.id, path: 'source.txt' },
-    });
-    material = { ref: d.ref, basis: d.basis };
-    f.input.materials = [material];
-    await f.start();
-    await f.wait('waiting');
-    expect((await f.app.snapshot(f.scope)).run?.graphProgress).toMatchObject({
-      kind: 'graph.waiting',
-      wait: { nodeKey: 'source-wait' },
-    });
-    expect(await readFile(join(f.project.path, 'process.md'), 'utf8')).toContain('contentChanged');
-    const requests = f.model.requests.length;
-    await f.app.call('session.send', {
-      ...f.scope,
-      instructionId: randomUUID(),
-      text: '继续',
-      materials: [],
-    });
-    await f.wait('waiting');
-    expect(f.model.requests).toHaveLength(requests);
-    chosen = true;
-    assert(material.ref.source === 'project');
-    await f.app.call('session.send', {
-      ...f.scope,
-      instructionId: randomUUID(),
-      text: `重试来源 project:${material.ref.projectId}:${material.ref.fileId}：使用已确认的原始依据，保留失败记录`,
-      materials: [],
-    });
-    await f.wait('completed');
-    const process = await readFile(join(f.project.path, 'process.md'), 'utf8');
-    expect(process).toContain('contentChanged');
-    expect(process).toContain('使用已确认的原始依据');
-  } finally {
-    await f.app.close();
-    await f.model.close();
-  }
-});
+}
 
 test('the actual shared model budget ends an unfinished graph while retaining saved process and consumed ranges', async () => {
   let material: ResourceEvidence;
@@ -573,14 +1068,14 @@ test('the actual shared model budget ends an unfinished graph while retaining sa
     material = { ref: d.ref, basis: d.basis };
     f.input.materials = [material];
     await f.start();
-    await f.wait('waiting');
+    await f.wait('failed');
     const view = await f.app.call('research.graphCalls', {
       ...f.scope,
       invocationId: f.input.invocationId,
     });
     const execution = view.calls[0]?.executions[0];
     expect(execution?.check.delivery).toBe('incomplete');
-    expect(execution?.run.graphProgress).toMatchObject({ kind: 'graph.waiting' });
+    expect(execution?.run.graphProgress).toMatchObject({ kind: 'graph.failed' });
     expect(execution?.run.graphProgress?.evidence.contentReads?.length).toBeGreaterThan(0);
     expect(f.model.requests).toHaveLength(32);
     expect(await readFile(join(f.project.path, 'process.md'), 'utf8')).toContain('本次文献综合');
@@ -948,6 +1443,565 @@ test('an unknown creation is checked by its original operation before any resear
     await f.model.close();
   }
 });
+
+for (const mode of ['current', 'human-change', 'stale-read'])
+  test(`prior output reads follow this graph's save receipts: ${mode}`, async () => {
+    const humanChange = mode === 'human-change';
+    let f: Awaited<ReturnType<typeof fixture>>;
+    let prior: ResourceEvidence;
+    let material: ResourceEvidence;
+    const readBases = new Set<string>();
+    let sourceRead = false;
+    let answers = 0;
+    let staleAttempted = false;
+    f = await fixture(async () => {
+      const system = f.model.requests.at(-1)?.system as { text?: string }[];
+      const settingsText = system.map((block) => block.text ?? '').join('\n');
+      const line = /本次目标及明确旧成果：([^\n]+)/.exec(settingsText);
+      assert(line?.[1]);
+      const settings = JSON.parse(line[1]) as SynthesisConfig;
+      const current = settings.prior?.[0];
+      assert(current);
+      if (mode === 'stale-read' && current.basis !== prior.basis && !staleAttempted) {
+        staleAttempted = true;
+        return {
+          tool: {
+            name: 'read_context_resource',
+            input: { ...prior, encoding: 'utf8', limit: 4096 },
+          },
+        };
+      }
+      if (!readBases.has(current.basis)) {
+        readBases.add(current.basis);
+        if (humanChange)
+          await f.app.call('resources.save', {
+            ref: current.ref,
+            basis: (await f.app.call('resources.describe', { locator: current.ref })).basis,
+            content: 'Prior research must survive. Human changed this output.',
+          });
+        return {
+          tool: {
+            name: 'read_context_resource',
+            input: { ...current, encoding: 'utf8', limit: 4096 },
+          },
+        };
+      }
+      if (!sourceRead) {
+        sourceRead = true;
+        return {
+          tool: {
+            name: 'read_context_resource',
+            input: { ...material, encoding: 'utf8', limit: 4096 },
+          },
+        };
+      }
+      answers++;
+      return {
+        tool: {
+          name: 'submit_literature_synthesis',
+          input: {
+            process: '实际读取旧过程并保留研究范围，合成样本42不能推广。',
+            ...(answers === 2 ? { report: '# 合成报告\n样本42，不能推广。' } : {}),
+            next: answers === 1 ? 'synthesize' : answers === 2 ? 'review' : 'deliver',
+          },
+        },
+      };
+    });
+    try {
+      for (const [path, content] of [
+        ['source.txt', 'Synthetic sample42.'],
+        ['prior-process.md', 'Prior research must survive.'],
+      ] as const)
+        await f.app.call('files.save', { projectId: f.project.id, path, content });
+      const describe = (path: string) =>
+        f.app.call('resources.describe', {
+          locator: { source: 'project', projectId: f.project.id, path },
+        });
+      const p = await describe('prior-process.md');
+      const s = await describe('source.txt');
+      prior = { ref: p.ref, basis: p.basis };
+      material = { ref: s.ref, basis: s.basis };
+      f.input.materials = [material];
+      f.input.config.prior = [prior];
+      f.input.config.processTarget = { kind: 'update', resource: prior };
+      await f.start();
+      await f.wait(humanChange ? 'waiting' : 'completed');
+      const text = await readFile(join(f.project.path, 'prior-process.md'), 'utf8');
+      expect(text).toContain('Prior research must survive.');
+      if (humanChange) {
+        expect(text).toBe('Prior research must survive. Human changed this output.');
+        expect((await f.app.snapshot(f.scope)).run?.graphProgress?.kind).toBe('graph.waiting');
+      } else {
+        expect(readBases.has(prior.basis)).toBe(true);
+        expect(readBases.size).toBe(3);
+        const run = (await f.app.snapshot(f.scope)).run;
+        expect(run?.graphProgress?.evidence.inputs).toEqual([material]);
+        expect(
+          run?.graphProgress?.evidence.contentReads?.every(
+            (item) => item.resource.basis === material.basis,
+          ),
+        ).toBe(true);
+      }
+    } finally {
+      await f.app.close();
+      await f.model.close();
+    }
+  });
+
+test('continuing after a prior preparation conflict preserves the unread process state', async () => {
+  const f = await fixture(() => undefined);
+  try {
+    for (const [path, content] of [
+      ['source.txt', 'Original source42.'],
+      ['process.md', 'Prior research must survive.'],
+      ['other-prior.md', 'Original prior17.'],
+    ] as const)
+      await f.app.call('files.save', { projectId: f.project.id, path, content });
+    const describe = (path: string) =>
+      f.app.call('resources.describe', {
+        locator: { source: 'project', projectId: f.project.id, path },
+      });
+    const source = await describe('source.txt');
+    const process = await describe('process.md');
+    const other = await describe('other-prior.md');
+    f.input.materials = [{ ref: source.ref, basis: source.basis }];
+    f.input.config.prior = [process, other].map(({ ref, basis }) => ({ ref, basis }));
+    f.input.config.processTarget = {
+      kind: 'update',
+      resource: { ref: process.ref, basis: process.basis },
+    };
+    const resources = f.app.executionResources.bind(f.app);
+    let changed = false;
+    f.app.executionResources = (context) => {
+      const port = resources(context);
+      return {
+        ...port,
+        describe: async (locator) => {
+          if (
+            !changed &&
+            locator.source === 'project' &&
+            other.ref.source === 'project' &&
+            locator.fileId === other.ref.fileId
+          ) {
+            changed = true;
+            for (const resource of [source, other])
+              await f.app.call('resources.save', {
+                ref: resource.ref,
+                basis: resource.basis,
+                content: 'Human changed this input.',
+              });
+          }
+          return port.describe(locator);
+        },
+      };
+    };
+    await f.start();
+    await f.wait('waiting');
+    const originalWait = (await f.app.snapshot(f.scope)).run?.graphProgress;
+    assert(originalWait?.kind === 'graph.waiting');
+    await f.app.call('session.send', {
+      ...f.scope,
+      instructionId: randomUUID(),
+      materials: [],
+      text: '继续核查：保留旧过程，核查另一份旧成果冲突。',
+    });
+    await expect
+      .poll(
+        async () => {
+          const progress = (await f.app.snapshot(f.scope)).run?.graphProgress;
+          return (
+            progress?.kind === 'graph.waiting' && progress.wait.waitId !== originalWait.wait.waitId
+          );
+        },
+        { timeout: 30000 },
+      )
+      .toBe(true);
+    expect(await readFile(join(f.project.path, 'process.md'), 'utf8')).toContain(
+      'Prior research must survive.',
+    );
+    expect(f.model.requests).toHaveLength(0);
+  } finally {
+    await f.app.close();
+    await f.model.close();
+  }
+});
+
+test('a preparation source race accepts explicit exclusion and rechecks targets without losing prior process', async () => {
+  let first: ResourceEvidence;
+  const f = await fixture(synthesisModelResponse(() => [first]));
+  try {
+    for (const [path, content] of [
+      ['first.txt', 'Healthy A=42 and comparison17.'],
+      ['second.txt', 'Original B=17.'],
+      ['prior-process.md', 'Prior research must survive.'],
+    ] as const)
+      await f.app.call('files.save', { projectId: f.project.id, path, content });
+    const describe = (path: string) =>
+      f.app.call('resources.describe', {
+        locator: { source: 'project', projectId: f.project.id, path },
+      });
+    const a = await describe('first.txt');
+    const b = await describe('second.txt');
+    assert(b.ref.source === 'project');
+    const failedFileId = b.ref.fileId;
+    const prior = await describe('prior-process.md');
+    f.input.config.prior = [{ ref: prior.ref, basis: prior.basis }];
+    first = { ref: a.ref, basis: a.basis };
+    f.input.materials = [first, { ref: b.ref, basis: b.basis }];
+    f.input.config.processTarget = {
+      kind: 'update',
+      resource: { ref: prior.ref, basis: prior.basis },
+    };
+    const resources = f.app.executionResources.bind(f.app);
+    let changed = false;
+    f.app.executionResources = (context) => {
+      const port = resources(context);
+      return {
+        ...port,
+        describe: async (locator) => {
+          if (!changed && locator.source === 'project' && locator.fileId === failedFileId) {
+            changed = true;
+            await f.app.call('resources.save', {
+              ref: b.ref,
+              basis: b.basis,
+              content: 'Human changed B after admission.',
+            });
+          }
+          return port.describe(locator);
+        },
+      };
+    };
+    await f.start();
+    await f.wait('waiting');
+    const run = (await f.app.snapshot(f.scope)).run;
+    expect(run?.graphProgress).toMatchObject({
+      kind: 'graph.waiting',
+      wait: { nodeKey: 'source-wait' },
+    });
+    expect(f.model.requests).toHaveLength(0);
+    expect(await readFile(join(f.project.path, 'prior-process.md'), 'utf8')).toContain(
+      'Prior research must survive.',
+    );
+    assert(b.ref.source === 'project');
+    await f.app.call('session.send', {
+      ...f.scope,
+      instructionId: randomUUID(),
+      text: `忽略来源 project:${f.project.id}:${b.ref.fileId}：B已变基且未读，仅采用A并保留覆盖局限`,
+      materials: [],
+    });
+    await f.wait('completed');
+    const after = (await f.app.snapshot(f.scope)).run;
+    expect(after?.id).toBe(run?.id);
+    expect(after?.graphProgress?.evidence.inputs).toEqual([first]);
+    const process = await readFile(join(f.project.path, 'prior-process.md'), 'utf8');
+    expect(process).toContain('Prior research must survive.');
+    expect(process).toContain('B已变基且未读');
+  } finally {
+    await f.app.close();
+    await f.model.close();
+  }
+});
+
+test('a committed child-consumption receipt loss preserves its task and complete context across restart', async () => {
+  let material: ResourceEvidence;
+  let sendSupplement: (() => Promise<unknown>) | undefined;
+  const marker = 'Additional independent condition 7329 must survive recovery.';
+  const supplementId = randomUUID();
+  const respond = synthesisModelResponse(() => [material]);
+  const f = await fixture(async (input) => {
+    const send = sendSupplement;
+    sendSupplement = undefined;
+    await send?.();
+    return respond(input);
+  });
+  let app = f.app;
+  const confirm = HarnessRecords.prototype.confirmConsumption;
+  let injected = false;
+  HarnessRecords.prototype.confirmConsumption = function (...args) {
+    const result = confirm.apply(this, args);
+    if (!injected && args[2].checkpointNamespace && args[2].instructionIds.includes(supplementId)) {
+      injected = true;
+      throw new Error('Synthetic lost receipt after real consumption transaction');
+    }
+    return result;
+  };
+  try {
+    await app.call('files.save', {
+      projectId: f.project.id,
+      path: 'source.txt',
+      content: 'Synthetic A=42 and B=17.',
+    });
+    const d = await app.call('resources.describe', {
+      locator: { source: 'project', projectId: f.project.id, path: 'source.txt' },
+    });
+    material = { ref: d.ref, basis: d.basis };
+    f.input.materials = [material];
+    sendSupplement = () =>
+      app.call('session.send', {
+        ...f.scope,
+        instructionId: supplementId,
+        text: marker,
+        materials: [],
+      });
+    await f.start();
+    await expect
+      .poll(async () => (await app.snapshot(f.scope)).run?.state, { timeout: 30000 })
+      .toBe('failed');
+    const before = (await app.snapshot(f.scope)).run;
+    expect(injected).toBe(true);
+    const requests = f.model.requests.length;
+    await app.close();
+    app = new KernelApplication(join(f.root, 'profile'), {
+      environment: { MINIMAX_CN_API_KEY: 'synthetic' },
+      modelEndpoint: f.model.url,
+    });
+    await app.initialize();
+    await app.call('session.send', {
+      ...f.scope,
+      instructionId: randomUUID(),
+      text: '继续核查：恢复原执行及完整补充条件。',
+      materials: [],
+    });
+    await expect
+      .poll(async () => (await app.snapshot(f.scope)).run?.state, { timeout: 30000 })
+      .toBe('completed');
+    expect((await app.snapshot(f.scope)).run?.id).toBe(before?.id);
+    expect(f.model.requests.length).toBeGreaterThan(requests);
+    expect(JSON.stringify(f.model.requests.at(-1))).toContain(marker);
+  } finally {
+    HarnessRecords.prototype.confirmConsumption = confirm;
+    await app.close();
+    await f.model.close();
+  }
+});
+
+for (const changed of [false, true]) {
+  test(`a rejected save retains its original candidate and ${changed ? 'protects a later edit' : 'retries only that update'}`, async () => {
+    let material: ResourceEvidence;
+    const f = await fixture(synthesisModelResponse(() => [material]));
+    let rejected: { before: ResourceEvidence; content: string } | undefined;
+    const saved: { before: ResourceEvidence; content: string }[] = [];
+    try {
+      await f.app.call('files.save', {
+        projectId: f.project.id,
+        path: 'source.txt',
+        content: 'Synthetic A=42 B=17.',
+      });
+      const d = await f.app.call('resources.describe', {
+        locator: { source: 'project', projectId: f.project.id, path: 'source.txt' },
+      });
+      material = { ref: d.ref, basis: d.basis };
+      f.input.materials = [material];
+      const resources = f.app.executionResources.bind(f.app);
+      f.app.executionResources = (context) => {
+        const port = resources(context);
+        return {
+          ...port,
+          save: async (input) => {
+            const attempt = {
+              before: { ref: input.ref, basis: input.basis },
+              content: input.content,
+            };
+            if (!rejected) {
+              rejected = attempt;
+              throw new OperationError('permissionDenied', 'Synthetic rejection before any write');
+            }
+            const result = await port.save(input);
+            saved.push(attempt);
+            return result;
+          },
+        };
+      };
+      await f.start();
+      await f.wait('waiting');
+      const run = (await f.app.snapshot(f.scope)).run;
+      assert(run && rejected);
+      const original = rejected;
+      expect(original.content).toContain('形成比较维度');
+      expect(saved).toHaveLength(0);
+      const requests = f.model.requests.length;
+      if (changed)
+        await f.app.call('resources.save', {
+          ...original.before,
+          content: 'Later human edit must survive.',
+        });
+      await f.app.call('session.send', {
+        ...f.scope,
+        instructionId: randomUUID(),
+        text: '继续核查：拒绝已解除，核原候选和原保存依据。',
+        materials: [],
+      });
+      await f.wait(changed ? 'waiting' : 'completed');
+      expect((await f.app.snapshot(f.scope)).run?.id).toBe(run.id);
+      if (changed) {
+        expect(saved).toHaveLength(0);
+        expect(f.model.requests).toHaveLength(requests);
+        expect(await readFile(join(f.project.path, 'process.md'), 'utf8')).toBe(
+          'Later human edit must survive.',
+        );
+        const opened = await openCheckpoint(f.app.projects.get(f.project.id).internal, run.id);
+        try {
+          const tuple = await new InstructionSaver(opened.database, async () => {}).getTuple({
+            configurable: { thread_id: run.id },
+          });
+          expect(tuple?.checkpoint.channel_values).toMatchObject({
+            unknownSave: true,
+            pendingSave: { kind: 'update', before: original.before, content: original.content },
+          });
+        } finally {
+          opened.database.close();
+        }
+      } else {
+        expect(saved[0]).toEqual(original);
+        expect(await readFile(join(f.project.path, 'process.md'), 'utf8')).toContain(
+          original.content,
+        );
+      }
+    } finally {
+      await f.app.close();
+      await f.model.close();
+    }
+  });
+}
+
+for (const loseReceipt of [false, true]) {
+  test(`a saved role survives a root persistence cut with ${loseReceipt ? 'unknown' : 'cached exact'} receipt`, async () => {
+    test.setTimeout(90000);
+    let material: ResourceEvidence;
+    const f = await fixture(synthesisModelResponse(() => [material], true));
+    let app = f.app;
+    let checkpointPath = '';
+    let armed = true;
+    const saves: { before: ResourceEvidence; result: ResourceSaveResult }[] = [];
+    const instrument = () => {
+      const resources = app.executionResources.bind(app);
+      app.executionResources = (context) => {
+        const port = resources(context);
+        return {
+          ...port,
+          save: async (input) => {
+            const result = await port.save(input);
+            saves.push({ before: { ref: input.ref, basis: input.basis }, result });
+            if (armed) {
+              armed = false;
+              const row = app.projects
+                .get(f.project.id)
+                .database.prepare('SELECT value FROM run_instances WHERE run_id = ?')
+                .get(context.runId) as { value: string };
+              checkpointPath = JSON.parse(row.value).checkpointPath;
+              const db = new Database(checkpointPath, { fileMustExist: true });
+              try {
+                if (loseReceipt)
+                  db.exec(
+                    "CREATE TRIGGER cut_role_writes BEFORE INSERT ON writes WHEN NEW.checkpoint_ns = '' BEGIN SELECT RAISE(ABORT, 'synthetic lost effect receipt'); END",
+                  );
+                db.exec(
+                  "CREATE TRIGGER cut_role_root BEFORE INSERT ON checkpoints WHEN NEW.checkpoint_ns = '' BEGIN SELECT RAISE(ABORT, 'synthetic root cut'); END",
+                );
+              } finally {
+                db.close();
+              }
+            }
+            return result;
+          },
+        };
+      };
+    };
+    try {
+      await app.call('files.save', {
+        projectId: f.project.id,
+        path: 'source.txt',
+        content: 'Synthetic A=42 B=17.',
+      });
+      const d = await app.call('resources.describe', {
+        locator: { source: 'project', projectId: f.project.id, path: 'source.txt' },
+      });
+      material = { ref: d.ref, basis: d.basis };
+      f.input.materials = [material];
+      instrument();
+      await f.start();
+      await f.wait('failed');
+      const before = (await app.snapshot(f.scope)).run;
+      assert(before);
+      expect(saves).toHaveLength(1);
+      const first = saves[0];
+      assert(first);
+      const opened = await openCheckpoint(app.projects.get(f.project.id).internal, before.id);
+      try {
+        const tuple = await new InstructionSaver(opened.database, async () => {}).getTuple({
+          configurable: { thread_id: before.id },
+        });
+        const intent = tuple?.checkpoint.channel_values.pendingSave as {
+          role: string;
+          kind: string;
+          before: ResourceEvidence;
+          content: string;
+        };
+        expect(intent).toMatchObject({ role: 'process', kind: 'update', before: first.before });
+        expect(intent.content).toBe(await readFile(join(f.project.path, 'process.md'), 'utf8'));
+      } finally {
+        opened.database.close();
+      }
+      const requests = f.model.requests.length;
+      const actualBefore = await readFile(join(f.project.path, 'process.md'), 'utf8');
+      await app.close();
+      const db = new Database(checkpointPath, { fileMustExist: true });
+      try {
+        if (loseReceipt) db.exec('DROP TRIGGER cut_role_writes');
+        db.exec('DROP TRIGGER cut_role_root');
+      } finally {
+        db.close();
+      }
+      app = new KernelApplication(join(f.root, 'profile'), {
+        environment: { MINIMAX_CN_API_KEY: 'synthetic' },
+        modelEndpoint: f.model.url,
+      });
+      await app.initialize();
+      instrument();
+      await app.call('session.send', {
+        ...f.scope,
+        instructionId: randomUUID(),
+        text: '继续核查：核原保存，不覆盖后续成果。',
+        materials: [],
+      });
+      await expect
+        .poll(async () => (await app.snapshot(f.scope)).run?.state, { timeout: 30000 })
+        .toBe(loseReceipt ? 'waiting' : 'completed');
+      const after = (await app.snapshot(f.scope)).run;
+      expect(after?.id).toBe(before.id);
+      expect(saves.filter((item) => item.before.basis === first.before.basis)).toHaveLength(1);
+      if (loseReceipt) {
+        expect(saves).toHaveLength(1);
+        expect(f.model.requests).toHaveLength(requests);
+        expect(after?.graphProgress).toMatchObject({ kind: 'graph.waiting' });
+        expect(
+          after?.graphProgress?.evidence.roleResults?.some((item) => item.role === 'process'),
+        ).toBe(false);
+        expect(await readFile(join(f.project.path, 'process.md'), 'utf8')).toBe(actualBefore);
+        await app.call('session.send', {
+          ...f.scope,
+          instructionId: randomUUID(),
+          text: '继续核查：保留未知候选，不重放写入。',
+          materials: [],
+        });
+        await expect
+          .poll(async () => (await app.snapshot(f.scope)).run?.state, { timeout: 30000 })
+          .toBe('waiting');
+        expect(saves).toHaveLength(1);
+        expect(f.model.requests).toHaveLength(requests);
+      } else {
+        expect(saves[1]?.before).toEqual({
+          ref: first.result.resource.ref,
+          basis: first.result.resource.basis,
+        });
+        expect(await readFile(join(f.project.path, 'process.md'), 'utf8')).toContain(actualBefore);
+      }
+    } finally {
+      await app.close();
+      await f.model.close();
+    }
+  });
+}
 
 test('an ordinary explicit exclusion removes an unread failed source from the trusted next-node scope', async () => {
   let first: ResourceEvidence;

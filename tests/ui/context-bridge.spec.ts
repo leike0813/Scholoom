@@ -65,6 +65,7 @@ test('catalog product ingestion correction and multiselection reach the original
       await uiPage.getByRole('tab', { name: '文献详情', exact: true }).click();
     };
     await openDetails();
+    await panel.getByRole('button', { name: '文献库管理', exact: true }).click();
     // Numeric endpoints/circa follow CSL date_TextFormFulldateYearRange/date_Uncertain;
     // title and unknown nested extension are synthetic isolation/preservation markers.
     const imported = {
@@ -113,15 +114,11 @@ test('catalog product ingestion correction and multiselection reach the original
     const source = (await client.call('library.list', { query: imported.title })).sources[0];
     assert(source);
     await panel.getByRole('option', { name: `查看题录 ${imported.title}`, exact: true }).click();
-    await detail.getByText('类型化题录', { exact: true }).click();
     await detail.getByLabel('题录出版者', { exact: true }).fill(corrected.publisher);
     await detail.getByLabel('题录发表日期结束日', { exact: true }).fill('24');
     await detail.getByLabel('题录发表日期约略标记', { exact: true }).selectOption('false');
-    await expect
-      .poll(async () =>
-        JSON.parse(await detail.getByLabel('题录 CSL JSON', { exact: true }).inputValue()),
-      )
-      .toEqual(corrected);
+    await expect(detail.getByLabel('题录出版者', { exact: true })).toHaveValue(corrected.publisher);
+    await expect(detail.getByLabel('题录发表日期结束日', { exact: true })).toHaveValue('24');
     const collectionName = `${prefix}-collection`;
     await panel.getByText('集合', { exact: true }).first().click();
     await panel.getByLabel('集合名称', { exact: true }).fill(collectionName);
@@ -173,15 +170,20 @@ test('catalog product ingestion correction and multiselection reach the original
       await expect(panel.getByLabel('作者列', { exact: true })).not.toBeChecked();
       await expect(panel.getByLabel('题名列宽度', { exact: true })).toHaveValue('48');
       await panel.getByText('表格列设置', { exact: true }).click();
+      const row = panel.getByRole('option', {
+        name: `查看题录 ${source.metadata.title}`,
+        exact: true,
+      });
+      await expect(row).toBeVisible();
       await panel.getByRole('listbox', { name: '题录列表' }).press('Home');
+      await expect(row).toHaveAttribute('aria-selected', 'true');
       await expect
         .poll(() => publications.at(-1)?.catalogSelection?.primarySourceId)
         .toBe(source.id);
-      await expect
-        .poll(async () =>
-          JSON.parse(await detail.getByLabel('题录 CSL JSON', { exact: true }).inputValue()),
-        )
-        .toEqual(corrected);
+      await expect(detail.getByLabel('题录出版者', { exact: true })).toHaveValue(
+        corrected.publisher,
+      );
+      await expect(detail.getByLabel('题录发表日期结束日', { exact: true })).toHaveValue('24');
     };
     stage = 'manual-restart';
     await restart();
@@ -664,17 +666,13 @@ test('annotated project text sends without a main instruction and persists after
     expect(JSON.stringify(model.requests.at(-1)?.messages)).toContain(comment);
 
     await uiPage.getByRole('button', { name: '展开 Agent 会话' }).click();
-    const current = uiPage
-      .locator('details.tool-call')
-      .filter({ hasText: 'read_workbench_context' });
-    await current.locator('summary').click();
-    await expect(current).toContainText('"state":"available"');
-    await expect(current).toContainText(EXCERPT);
-    const resource = uiPage
-      .locator('details.tool-call')
-      .filter({ hasText: 'read_context_resource' });
-    await resource.locator('summary').click();
-    await expect(resource).toContainText(EXCERPT);
+    const current = overlay.locator('.tool-line').filter({ hasText: '查看工作台材料' });
+    const resource = overlay.locator('.tool-line').filter({ hasText: '读取材料' });
+    await expect(current).toContainText('完成');
+    await expect(resource).toContainText('完成');
+    await expect(overlay.locator('details.tool-call')).toHaveCount(0);
+    await expect(overlay).not.toContainText('read_workbench_context');
+    await expect(overlay).not.toContainText('read_context_resource');
     const reply = uiPage.getByRole('article', { name: 'Agent 回复' }).last();
     await reply.scrollIntoViewIfNeeded();
     await expect(reply).toContainText('已查询当前选择并重新读取明确附加摘录。');
@@ -685,6 +683,23 @@ test('annotated project text sends without a main instruction and persists after
     await expect(user).toContainText(comment);
 
     const completed = await client.call('workbench.snapshot', scope);
+    const receiptNames = ['read_workbench_context', 'read_context_resource'];
+    const receipts = completed.messages.filter(
+      (message) => message.role === 'tool' && receiptNames.includes(message.tool?.name ?? ''),
+    );
+    expect(receipts.map((message) => message.tool?.name).sort()).toEqual([...receiptNames].sort());
+    for (const receipt of receipts)
+      expect(receipt).toMatchObject({ sessionId: scope.sessionId, state: 'complete' });
+    const contextOutput = JSON.parse(
+      receipts.find((message) => message.tool?.name === 'read_workbench_context')?.tool?.output ??
+        '{}',
+    );
+    expect(contextOutput).toMatchObject({ state: 'available', snapshot: { receiver: scope } });
+    const resourceOutput = JSON.parse(
+      receipts.find((message) => message.tool?.name === 'read_context_resource')?.tool?.output ??
+        '{}',
+    );
+    expect(resourceOutput).toMatchObject({ data: expect.stringContaining(EXCERPT) });
     expect(
       completed.messages.find((message) => message.role === 'user' && message.text === instruction)
         ?.contextItems,

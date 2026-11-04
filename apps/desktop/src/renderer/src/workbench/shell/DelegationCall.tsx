@@ -19,6 +19,10 @@ const results: Record<DelegationRecord['resultState'], string> = {
   missing: '无成果',
   unknown: '成果待核查',
 };
+const roles: Record<string, string> = {
+  worker: '研究执行者',
+  'evidence-reviewer': '证据复核者',
+};
 const messageOf = (reason: unknown) =>
   reason instanceof Error ? reason.message : '委派操作失败。';
 
@@ -111,21 +115,17 @@ export function DelegationCall({ delegationId }: { delegationId: string }) {
       {!record && !error ? <p role="status">正在读取委派详情…</p> : null}
       {record ? (
         <>
+          <p>角色：{roles[record.role.id] ?? '研究角色'}</p>
+          <div className="tool-call__label">任务目标</div>
+          <p>{record.request.workPackage.objective}</p>
           <p>
-            角色：{record.role.id} · {record.role.version}
-          </p>
-          <p>
-            实际模型：{record.modelConfig.model}
+            执行模型：{record.modelConfig.model}
             {record.modelConfig.effort ? ` · ${record.modelConfig.effort}` : ''}
           </p>
           <p role="status">
             {states[record.state]} · {results[record.resultState]}
           </p>
-          {record.error ? (
-            <p role="alert">
-              {record.error.code}：{record.error.message}
-            </p>
-          ) : null}
+          {record.error ? <p role="alert">{record.error.message}</p> : null}
           {record.report?.blockers ? (
             <>
               <div className="tool-call__label">障碍</div>

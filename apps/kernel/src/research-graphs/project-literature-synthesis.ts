@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
-import { HumanMessage, isAIMessage } from '@langchain/core/messages';
+import { isDeepStrictEqual } from 'node:util';
+import { HumanMessage } from '@langchain/core/messages';
 import {
   Annotation,
   Command,
@@ -8,8 +9,10 @@ import {
   MessagesAnnotation,
   START,
   StateGraph,
+  task,
 } from '@langchain/langgraph';
-import { type AgentState, callExecutionControl, type GraphFactory } from '@scholoom/harness/node';
+import type { AgentState, GraphFactory } from '@scholoom/harness/node';
+import { callExecutionControl, readStructuredResult } from '@scholoom/harness/worker';
 import { failure } from '@scholoom/platform/node';
 import { compileContract, type ErrorInfo, OperationError } from '@scholoom/protocol/core';
 import type {
@@ -77,13 +80,21 @@ export const projectLiteratureSynthesis: ResearchGraph = {
 const nodeOutput = z
   .object({
     process: z.string().trim().min(1).max(196608),
-    report: z.string().trim().min(1).max(196608).optional(),
+    report: z.string().trim().min(1).max(196608).nullish(),
     next: z.enum(['acquire', 'synthesize', 'review', 'deliver', 'wait']),
     prompt: z.string().max(4096).optional(),
   })
   .strict();
+const nodeOutputName = 'submit_literature_synthesis';
 type Phase = keyof typeof nodeGuidance;
-type PendingSave = { role: 'report' | 'process'; content: string; kind: 'create' | 'update' };
+type PendingSave = {
+  role: 'report' | 'process';
+  content: string;
+  previousResult?: ResourceSaveResult;
+} & (
+  | { kind: 'create'; operationId: string; path: string }
+  | { kind: 'update'; before: ResourceEvidence }
+);
 const snapshotContract = compileContract({ params: taskGraphInputSnapshotSchema, result: true });
 const bodyRead = (read: GraphContentRead) =>
   (read.content.kind === 'text' ||
@@ -158,6 +169,7 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
       snapshot: Annotation<TaskGraphInputSnapshot | undefined>(),
       sources: Annotation<ResourceEvidence[]>(),
       contentReads: Annotation<GraphContentRead[]>(),
+      processReads: Annotation<GraphContentRead[]>(),
       roleResults: Annotation<GraphRoleResult[]>(),
       creations: Annotation<ResourceCreationOutputs['resources.create'][]>(),
       processText: Annotation<string>(),
@@ -171,12 +183,17 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
       route: Annotation<string>(),
       turns: Annotation<number>(),
       reviewed: Annotation<boolean>(),
+      outputCorrection: Annotation<boolean>(),
       error: Annotation<ErrorInfo | undefined>(),
       prompt: Annotation<string>(),
       waitKind: Annotation<string>(),
+      sourceResume: Annotation<'prepare' | 'acquire'>(),
       navigationOnly: Annotation<boolean>(),
       unknownSave: Annotation<boolean>(),
       pendingSave: Annotation<PendingSave | undefined>(),
+      saveQueue: Annotation<PendingSave[]>(),
+      afterSave: Annotation<string>(),
+      saveWait: Annotation<{ waitKind: string; prompt: string; error?: ErrorInfo } | undefined>(),
     });
     type Value = typeof state.State;
     const read = (resource: ResourceEvidence) =>
@@ -232,90 +249,172 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
         creations: current.creations ?? [],
       };
     };
-    const save = async (
-      value: Value,
-      role: 'report' | 'process',
-      content: string,
-    ): Promise<Partial<Value>> => {
-      const existing = value.roleResults.find((item) => item.role === role)?.result;
-      const target = role === 'report' ? settings.reportTarget : settings.processTarget;
-      let result: ResourceSaveResult;
-      let creations = value.creations;
-      if (existing || target.kind === 'update') {
-        const resource =
-          existing?.resource ?? (target.kind === 'update' ? target.resource : undefined);
-        if (!resource) throw new OperationError('invalidRequest', '缺少原保存依据。');
-        const before = await read(resource);
-        if (!completeTextRead(before)) throw new OperationError('tooLarge', '更新目标未完整读回。');
-        if (before.data === content && existing) return {};
-        observed.pendingSave = { role, content, kind: 'update' };
-        result = await callExecutionControl(peer, 'resources.save', {
-          ref: resource.ref,
-          basis: resource.basis,
-          content,
-        });
-      } else {
-        const operationId = graphArtifactOperation(origin, role);
-        observed.pendingSave = { role, content, kind: 'create' };
-        let creation: ResourceCreationOutputs['resources.create'];
+    const saveEffect = task(
+      { name: 'save-synthesis-role', retry: { maxAttempts: 1 } },
+      async (pending: PendingSave) => {
+        let creation: ResourceCreationOutputs['resources.create'] | undefined;
         try {
-          creation = await callExecutionControl(peer, 'resources.creation', {
-            projectId,
-            operationId,
-          });
+          const { content } = pending;
+          let result: ResourceSaveResult;
+          if (pending.kind === 'update') {
+            let before: Awaited<ReturnType<typeof read>>;
+            try {
+              before = await read(pending.before);
+            } catch (error) {
+              if (failure(error).code === 'contentChanged')
+                throw new OperationError(
+                  'outcomeUnknown',
+                  '原保存依据已变化，需核查本次候选及原写入，不能重放。',
+                );
+              throw error;
+            }
+            if (!completeTextRead(before))
+              throw new OperationError('tooLarge', '更新目标未完整读回。');
+            if (before.data === content && pending.previousResult)
+              return { result: pending.previousResult };
+            result = await callExecutionControl(peer, 'resources.save', {
+              ref: pending.before.ref,
+              basis: pending.before.basis,
+              content,
+            });
+          } else {
+            const { operationId } = pending;
+            try {
+              creation = await callExecutionControl(peer, 'resources.creation', {
+                projectId,
+                operationId,
+              });
+            } catch (error) {
+              if (failure(error).code !== 'notFound') throw error;
+              creation = await callExecutionControl(peer, 'resources.create', {
+                projectId,
+                operationId,
+                path: pending.path,
+                content,
+              });
+            }
+            if (creation.state !== 'complete')
+              throw new OperationError('outcomeUnknown', '原创建操作需要核查，不能重放。');
+            result = {
+              resource: creation.resource,
+              ...(creation.editId ? { editId: creation.editId } : {}),
+              ...(creation.association ? { association: creation.association } : {}),
+            };
+            const saved = await read(result.resource);
+            if (!completeTextRead(saved) || saved.data !== content)
+              throw new OperationError(
+                'outcomeUnknown',
+                '原创建已存在，内容与本次候选不同，需核查。',
+              );
+          }
+          return { result, ...(creation ? { creation } : {}) };
         } catch (error) {
-          if (failure(error).code !== 'notFound') throw error;
-          creation = await callExecutionControl(peer, 'resources.create', {
-            projectId,
-            operationId,
-            path: target.path,
-            content,
-          });
+          signal.throwIfAborted();
+          return { error: failure(error), ...(creation ? { creation } : {}) };
         }
-        creations = [...creations.filter((item) => item.operationId !== operationId), creation];
-        observed.creations = creations;
-        if (creation.state !== 'complete')
-          throw new OperationError('outcomeUnknown', '原创建操作需要核查，不能重放。');
-        result = {
-          resource: creation.resource,
-          ...(creation.editId ? { editId: creation.editId } : {}),
-          ...(creation.association ? { association: creation.association } : {}),
-        };
-        const saved = await read(result.resource);
-        if (!completeTextRead(saved) || saved.data !== content)
-          throw new OperationError('outcomeUnknown', '原创建已存在，内容与本次候选不同，需核查。');
-      }
+      },
+    );
+    const acceptSave = (
+      value: Value,
+      result: ResourceSaveResult,
+      creation?: ResourceCreationOutputs['resources.create'],
+    ): Partial<Value> => {
+      const pending = value.pendingSave;
+      if (!pending) throw new OperationError('invalidRequest', '缺少持久保存意图。');
+      const { role, content } = pending;
       const roleResults = [
         ...value.roleResults.filter((item) => item.role !== role),
         { role, result },
       ];
+      const creations = creation
+        ? [...value.creations.filter((item) => item.operationId !== creation.operationId), creation]
+        : value.creations;
       observed.roleResults = roleResults;
-      observed.pendingSave = undefined;
+      observed.creations = creations;
       return {
         roleResults,
         creations,
-        pendingSave: undefined,
+        pendingSave: value.saveQueue[0],
+        saveQueue: value.saveQueue.slice(1),
+        unknownSave: false,
+        route: value.saveQueue.length ? 'save' : value.afterSave,
+        ...(value.saveQueue.length
+          ? {}
+          : {
+              ...(value.afterSave === 'wait' ? value.saveWait : { error: undefined }),
+              saveWait: undefined,
+            }),
         ...(role === 'process' ? { processText: content } : { reportText: content }),
       };
     };
-    const persistProcess = async (value: Value, addition: string) => {
+    const queueSaves = (
+      value: Value,
+      outputs: { role: 'report' | 'process'; content: string }[],
+      afterSave: string,
+    ): Partial<Value> => {
+      const pending = outputs.map(({ role, content }): PendingSave => {
+        const previousResult = value.roleResults.find((item) => item.role === role)?.result;
+        const target = role === 'report' ? settings.reportTarget : settings.processTarget;
+        const before =
+          previousResult?.resource ?? (target.kind === 'update' ? target.resource : undefined);
+        return {
+          role,
+          content,
+          ...(previousResult ? { previousResult } : {}),
+          ...(before
+            ? { kind: 'update', before }
+            : {
+                kind: 'create',
+                operationId: graphArtifactOperation(origin, role),
+                path: target.kind === 'create' ? target.path : '',
+              }),
+        };
+      });
+      const roleResults = value.roleResults.filter(
+        (item) => !outputs.some(({ role }) => role === item.role),
+      );
+      observed.roleResults = roleResults;
+      return {
+        pendingSave: pending[0],
+        saveQueue: pending.slice(1),
+        roleResults,
+        afterSave,
+        saveWait: undefined,
+        route: 'save',
+      };
+    };
+    const unrecordedReads = (value: Value, reads: GraphContentRead[]) =>
+      reads.filter(
+        (item) =>
+          !(value.processReads ?? []).some(
+            (previous) =>
+              sameEvidence(previous.resource, item.resource) &&
+              isDeepStrictEqual(previous.content, item.content),
+          ),
+      );
+    const processContent = (value: Value, addition: string) => {
       const content = [value.processText, addition].filter(Boolean).join('\n\n');
       if (content.length > 262144)
         throw new OperationError('tooLarge', '过程文件已到容量，请保留当前成果并新建后续调用。');
-      return save(value, 'process', content);
+      return content;
     };
-    const pauseSource = async (value: Value): Promise<Partial<Value>> => {
+    const pauseSource = async (
+      value: Value,
+      sourceResume: 'prepare' | 'acquire' = 'acquire',
+    ): Promise<Partial<Value>> => {
       const failed = value.failures[0];
       if (!failed) throw new OperationError('invalidRequest', '缺少实际来源错误。');
-      const saved = await persistProcess(
+      const newReads = unrecordedReads(value, value.contentReads);
+      const content = processContent(
         value,
-        `## 来源读取受阻\n\n${JSON.stringify(value.failures)}\n暂停依赖来源的工作，等待用户明确处理；已读范围：${JSON.stringify(value.contentReads)}。`,
+        `## 来源读取受阻\n\n${JSON.stringify(value.failures)}\n暂停依赖来源的工作，等待用户明确处理；新增已读范围：${JSON.stringify(newReads)}。`,
       );
       return {
         ...value,
-        ...saved,
-        route: 'wait',
+        processReads: [...(value.processReads ?? []), ...newReads],
+        ...queueSaves(value, [{ role: 'process', content }], 'wait'),
         waitKind: 'source-wait',
+        sourceResume,
         error: failed.error,
         prompt: `来源 ${sourceKey(failed.resource)} 读取失败：${failed.error.message}。依赖该来源的工作已暂停。请发送“重试来源 ${sourceKey(failed.resource)}：处理理由”或“忽略来源 ${sourceKey(failed.resource)}：排除理由”；含糊继续不会改变范围。`,
       };
@@ -333,26 +432,38 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
         prompt: `当前工作未完成：${info.message}。保留已保存文件；请核查原操作后发送“继续核查：具体处理说明”。`,
       };
     };
-    const excludedOutput = (value: Value, resource: ResourceEvidence) => {
-      if (resource.role === 'task-input') return true;
+    const isOutput = (value: Value, resource: ResourceEvidence) => {
       const targets = [settings.reportTarget, settings.processTarget];
       return (
-        input.graph.materials.some(
-          (item) => item.role === 'task-input' && sameEvidence(item, resource),
-        ) ||
-        value.roleResults.some(
-          (item) => JSON.stringify(item.result.resource.ref) === JSON.stringify(resource.ref),
+        value.roleResults.some((item) =>
+          isDeepStrictEqual(item.result.resource.ref, resource.ref),
         ) ||
         targets.some(
           (target) =>
-            target.kind === 'update' &&
-            JSON.stringify(target.resource.ref) === JSON.stringify(resource.ref),
+            target.kind === 'update' && isDeepStrictEqual(target.resource.ref, resource.ref),
         )
       );
+    };
+    const excludedOutput = (value: Value, resource: ResourceEvidence) =>
+      resource.role === 'task-input' ||
+      input.graph.materials.some(
+        (item) => item.role === 'task-input' && sameEvidence(item, resource),
+      ) ||
+      isOutput(value, resource);
+    const currentResource = (value: Value, resource: ResourceEvidence): ResourceEvidence => {
+      const saved = value.roleResults.find((item) =>
+        isDeepStrictEqual(item.result.resource.ref, resource.ref),
+      )?.result.resource;
+      return saved ? { ...resource, basis: saved.basis } : resource;
     };
 
     const graph = new StateGraph(state)
       .addNode('prepare', async (value): Promise<Partial<Value>> => {
+        value = {
+          ...value,
+          sources: value.sources.filter((source) => !excludedOutput(value, source)),
+        };
+        observed.sources = value.sources;
         try {
           const snapshots = input.graph.materials.filter((item) => item.role === 'task-input');
           if (snapshots.length > 1)
@@ -382,45 +493,62 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
                 throw new OperationError('permissionDenied', '快照材料不属于原受理范围。');
             await custom('read_research_task', { task: snapshot.task });
           }
-          const catalog = await readCatalog(snapshot);
-          for (const source of value.sources) {
-            const descriptor = await callExecutionControl(peer, 'resources.describe', {
-              locator: source.ref,
-            });
-            if (!sameEvidence(descriptor, source))
-              throw new OperationError('contentChanged', '原材料已变化。');
-          }
           let processText = value.processText;
           for (const target of [settings.processTarget, settings.reportTarget])
             if (target.kind === 'update') {
-              const role = target === settings.processTarget ? 'process' : 'report';
-              const before = await read(
-                value.roleResults.find((item) => item.role === role)?.result.resource ??
-                  target.resource,
-              );
+              const before = await read(currentResource(value, target.resource));
               if (!completeTextRead(before))
                 throw new OperationError('tooLarge', '更新目标需要完整读取。');
               if (target === settings.processTarget) processText = before.data;
             }
+          const catalog = await readCatalog(snapshot);
           for (const prior of settings.prior ?? []) {
             if (prior.ref.source !== 'project' || prior.ref.projectId !== projectId)
               throw new OperationError('permissionDenied', '既有成果必须属于当前项目。');
             const descriptor = await callExecutionControl(peer, 'resources.describe', {
               locator: prior.ref,
             });
-            if (!sameEvidence(descriptor, prior))
+            if (!sameEvidence(descriptor, currentResource(value, prior)))
               throw new OperationError('contentChanged', '指定既有成果已变化。');
           }
+          for (const source of value.sources) {
+            try {
+              const descriptor = await callExecutionControl(peer, 'resources.describe', {
+                locator: source.ref,
+              });
+              if (!sameEvidence(descriptor, source))
+                throw new OperationError('contentChanged', '原材料已变化。');
+            } catch (error) {
+              return await pauseSource(
+                {
+                  ...value,
+                  processText,
+                  ...(snapshot ? { snapshot } : {}),
+                  catalog,
+                  failures: [{ resource: source, error: failure(error) }],
+                },
+                'prepare',
+              );
+            }
+          }
           const prepared = { ...value, processText, ...(snapshot ? { snapshot } : {}), catalog };
-          const saved = await persistProcess(
+          const content = processContent(
             prepared,
             `# 本次文献综合\n\n研究问题：${settings.question}\n约束：${settings.constraints ?? '无附加约束'}\n原指令：${origin}\n来源范围：${JSON.stringify(value.sources)}\n题录条件：${JSON.stringify(catalog)}\n下一步：按原身份实际取材、比较，独立复核要求：${settings.requireIndependentReview}。`,
           );
+          const processTarget = settings.processTarget;
+          // Let the first consumer read the exact prior before appending to that file.
+          const preservePrior =
+            processTarget.kind === 'update' &&
+            settings.prior?.some((prior) => sameEvidence(prior, processTarget.resource)) &&
+            !value.roleResults.some((item) => item.role === 'process');
           return {
-            ...saved,
+            ...(preservePrior
+              ? { processText: content, route: 'acquire' }
+              : queueSaves(prepared, [{ role: 'process', content }], 'acquire')),
+            sources: value.sources,
             ...(snapshot ? { snapshot } : {}),
             catalog,
-            route: 'acquire',
             error: undefined,
           };
         } catch (error) {
@@ -430,6 +558,35 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
       .addNode('acquire', (value, config) => runAgent(value, config, 'acquire'))
       .addNode('synthesize', (value, config) => runAgent(value, config, 'synthesize'))
       .addNode('review', (value, config) => runAgent(value, config, 'review'))
+      .addNode('save', async (value): Promise<Partial<Value>> => {
+        try {
+          if (!value.pendingSave) throw new OperationError('invalidRequest', '缺少持久保存意图。');
+          const saved = await saveEffect(value.pendingSave);
+          if ('error' in saved) {
+            const creation = saved.creation;
+            if (creation)
+              observed.creations = [
+                ...value.creations.filter((item) => item.operationId !== creation.operationId),
+                creation,
+              ];
+            throw new OperationError(saved.error.code, saved.error.message);
+          }
+          return acceptSave(value, saved.result, saved.creation);
+        } catch (error) {
+          return {
+            ...pause(error),
+            ...(value.afterSave === 'wait'
+              ? {
+                  saveWait: value.saveWait ?? {
+                    waitKind: value.waitKind,
+                    prompt: value.prompt,
+                    ...(value.error ? { error: value.error } : {}),
+                  },
+                }
+              : {}),
+          };
+        }
+      })
       .addNode('deliver', async (value): Promise<Partial<Value>> => {
         try {
           await readCatalog(value.snapshot);
@@ -506,7 +663,7 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
             };
           try {
             const pending = value.pendingSave;
-            const operationId = graphArtifactOperation(origin, pending.role);
+            const operationId = pending.operationId;
             const creation = await callExecutionControl(peer, 'resources.creation', {
               projectId,
               operationId,
@@ -530,57 +687,26 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
               editId: creation.editId,
               association: creation.association,
             };
-            let recovered: Value = {
-              ...value,
-              creations,
-              roleResults: [
-                ...value.roleResults.filter((item) => item.role !== pending.role),
-                { role: pending.role, result },
-              ],
-              ...(pending.role === 'process'
-                ? { processText: pending.content }
-                : { reportText: pending.content }),
-              unknownSave: false,
-              pendingSave: undefined,
-              error: undefined,
-            };
-            observed.roleResults = recovered.roleResults;
-            observed.pendingSave = undefined;
-            if (!value.turns) return { ...recovered, route: 'prepare' };
-            if (value.failures.length) return pauseSource(recovered);
-            const last = [...value.messages].reverse().find(isAIMessage);
-            const text =
-              typeof last?.content === 'string'
-                ? last.content
-                : (last?.content
-                    .filter((block) => block.type === 'text')
-                    .map((block) => block.text)
-                    .join('') ?? '');
-            const output = nodeOutput.parse(
-              JSON.parse(text.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')),
-            );
-            if (pending.role === 'process' && output.report)
-              recovered = { ...recovered, ...(await save(recovered, 'report', output.report)) };
-            recovered = {
-              ...recovered,
-              ...(await persistProcess(
-                recovered,
-                `原创建核查已确认：${operationId}。用户普通消息：${JSON.stringify(choice)}。保留原保存和研究结果，不重新研究。`,
-              )),
-            };
-            const route =
-              output.next === 'wait'
-                ? 'wait'
-                : value.phase === 'acquire' && ['review', 'deliver'].includes(output.next)
-                  ? 'synthesize'
-                  : value.phase === 'synthesize' && output.next === 'deliver'
-                    ? 'review'
-                    : output.next;
-            return { ...recovered, route, prompt: output.prompt ?? value.prompt };
+            return acceptSave(value, result, creation);
           } catch (error) {
             return pause(error);
           }
         }
+        if (value.pendingSave)
+          return {
+            route:
+              choice.action === 'continue' &&
+              value.error &&
+              [
+                'permissionDenied',
+                'invalidRequest',
+                'notFound',
+                'tooLarge',
+                'contentChanged',
+              ].includes(value.error.code)
+                ? 'save'
+                : 'wait',
+          };
         const pending = value.failures.find((item) => sourceKey(item.resource) === choice.source);
         if (
           value.waitKind === 'source-wait' &&
@@ -589,7 +715,17 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
           return { route: 'wait' };
         const decision = `用户普通消息决定：${JSON.stringify(choice)}\n适用原错误：${JSON.stringify(pending ?? value.error)}\n研究影响：${choice.action === 'exclude' ? '明确缩小本次依据范围，该来源不再支撑当前结论，需重新核查比较和覆盖局限。' : '核查原身份后继续，不替换来源或盲重放保存。'}`;
         try {
-          const saved = await persistProcess(value, decision);
+          const processResource =
+            value.roleResults.find((item) => item.role === 'process')?.result.resource ??
+            (settings.processTarget.kind === 'update'
+              ? settings.processTarget.resource
+              : undefined);
+          if (processResource) {
+            const actual = await read(processResource);
+            if (!completeTextRead(actual))
+              throw new OperationError('tooLarge', '继续前需要完整读取原过程。');
+            value = { ...value, processText: actual.data };
+          }
           const excluded =
             choice.action === 'exclude' && choice.source
               ? [...value.excluded, choice.source]
@@ -602,7 +738,15 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
             (item) => !excluded.includes(sourceKey(item.resource)),
           );
           return {
-            ...saved,
+            ...queueSaves(
+              value,
+              [{ role: 'process', content: processContent(value, decision) }],
+              value.navigationOnly
+                ? 'deliver'
+                : value.waitKind === 'source-wait'
+                  ? value.sourceResume
+                  : 'prepare',
+            ),
             excluded,
             sources,
             contentReads,
@@ -612,15 +756,10 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
               ...value.handledFailures,
               ...value.failures
                 .filter((item) => sourceKey(item.resource) === choice.source)
-                .map((item) => item.toolCallId),
+                .flatMap((item) => (item.toolCallId ? [item.toolCallId] : [])),
             ],
             error: undefined,
             reviewed: value.navigationOnly ? value.reviewed : false,
-            route: value.navigationOnly
-              ? 'deliver'
-              : value.waitKind === 'source-wait'
-                ? 'acquire'
-                : 'prepare',
           };
         } catch (error) {
           return pause(error);
@@ -633,16 +772,25 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
       'acquire',
       'synthesize',
       'review',
+      'save',
       'deliver',
       'wait',
       'done',
     ] as const;
-    for (const node of ['prepare', 'acquire', 'synthesize', 'review', 'deliver', 'wait'] as const)
+    for (const node of [
+      'prepare',
+      'acquire',
+      'synthesize',
+      'review',
+      'save',
+      'deliver',
+      'wait',
+    ] as const)
       graph.addConditionalEdges(
         node,
         (value) =>
           value.route === 'done' ? END : (value.route as Exclude<(typeof allowed)[number], 'done'>),
-        ['prepare', 'acquire', 'synthesize', 'review', 'deliver', 'wait', END],
+        ['prepare', 'acquire', 'synthesize', 'review', 'save', 'deliver', 'wait', END],
       );
     const compiled = graph.compile({ checkpointer });
     const config = {
@@ -663,17 +811,37 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
           route: 'done',
           error: { code: 'resourceLimit', message: '已到12次业务节点迭代上限，保留部分成果。' },
         };
+      value = {
+        ...value,
+        sources: value.sources.filter((source) => !excludedOutput(value, source)),
+      };
       let current = value;
+      let consumerPending = false;
       try {
         const catalog = await readCatalog(value.snapshot);
+        const target = (target: typeof settings.processTarget) =>
+          target.kind === 'update'
+            ? { ...target, resource: currentResource(value, target.resource) }
+            : target;
+        const currentSettings = {
+          ...settings,
+          reportTarget: target(settings.reportTarget),
+          processTarget: target(settings.processTarget),
+          prior: settings.prior?.map((prior) => currentResource(value, prior)),
+        };
         let calls = collectContentReads(value.messages).toolCalls;
+        consumerPending = true;
         const actual = await agent.invoke(value, nodeConfig, {
           tools: synthesisTools,
+          responseFormat: {
+            name: nodeOutputName,
+            schema: z.toJSONSchema(nodeOutput, { target: 'draft-7' }),
+          },
           materials: [
             ...value.sources,
             ...input.graph.materials.filter((item) => item.role === 'task-input'),
           ],
-          systemPrompt: `${nodeGuidance[phase]}\n本次目标及明确旧成果：${JSON.stringify(settings)}\n当前有效来源：${JSON.stringify(value.sources)}\n题录及附件条件：${JSON.stringify(catalog)}\n已保存角色：${JSON.stringify(value.roleResults)}\n明确用户决定：${JSON.stringify(value.decisions)}\n当前职责：${phase}`,
+          systemPrompt: `${nodeGuidance[phase]}\n本次目标及明确旧成果：${JSON.stringify(currentSettings)}\n成果引用仅随本图实际保存回执推进；按此处当前ref与basis读取，不重用历史消息中的旧basis。\n当前有效来源：${JSON.stringify(value.sources)}\n题录及附件条件：${JSON.stringify(catalog)}\n已保存角色：${JSON.stringify(value.roleResults)}\n明确用户决定：${JSON.stringify(value.decisions)}\n当前职责：${phase}`,
           prepareToolResult(name, args, result) {
             if (++calls > 96)
               throw new OperationError(
@@ -683,6 +851,7 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
             return prepareSynthesisToolResult(name, args, result);
           },
         });
+        consumerPending = false;
         const collected = collectContentReads(actual.messages);
         const contentReads = collected.contentReads.filter(
           (item) =>
@@ -703,46 +872,72 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
           reviewed: phase === 'review',
           failures: collected.failures.filter(
             (item) =>
+              !isOutput(value, item.resource) &&
               !value.excluded.includes(sourceKey(item.resource)) &&
-              !value.handledFailures.includes(item.toolCallId),
+              (!item.toolCallId || !value.handledFailures.includes(item.toolCallId)),
           ),
         };
         Object.assign(observed, { contentReads, sources });
         if (current.failures.length) {
           return await pauseSource(current);
         }
-        const last = [...actual.messages].reverse().find(isAIMessage);
-        const text =
-          typeof last?.content === 'string'
-            ? last.content
-            : (last?.content
-                .filter((block) => block.type === 'text')
-                .map((block) => block.text)
-                .join('') ?? '');
-        const parsed = nodeOutput.safeParse(
-          JSON.parse(text.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')),
-        );
-        if (!parsed.success)
-          throw new OperationError('invalidRequest', '节点没有返回可保存的研究过程和明确下一步。');
-        const savedProcess = await persistProcess(
+        let output: unknown;
+        try {
+          output = readStructuredResult(actual, nodeOutputName);
+        } catch {
+          // An incomplete response is corrected through a new consumer with normal instruction ACKs.
+        }
+        const parsed = nodeOutput.safeParse(output);
+        if (!parsed.success) {
+          if (value.outputCorrection)
+            throw new OperationError(
+              'invalidRequest',
+              '节点没有返回可保存的研究过程和明确下一步。',
+            );
+          return {
+            ...current,
+            outputCorrection: true,
+            route: phase,
+            messages: [
+              ...actual.messages,
+              new HumanMessage({
+                name: 'ScholoomStructuredOutput',
+                content: `系统格式校验：本职责尚未交付符合schema的结果。这是执行器的格式反馈，不是新的用户指令或决定。请调用${nodeOutputName}提交完整结构化结果；不得以普通总结代替，不重放已经完成的领域操作。`,
+              }),
+            ],
+          };
+        }
+        const newReads = unrecordedReads(value, contentReads);
+        const content = processContent(
           current,
-          `## ${phase}\n\n${parsed.data.process}\n\n实际读取范围：${JSON.stringify(contentReads)}${current.failures.length ? `\n来源错误：${JSON.stringify(current.failures)}` : ''}`,
+          `## ${phase}\n\n${parsed.data.process}${newReads.length ? `\n\n新增读取范围：${JSON.stringify(newReads)}` : ''}${current.failures.length ? `\n来源错误：${JSON.stringify(current.failures)}` : ''}`,
         );
-        current = { ...current, ...savedProcess };
-        if (parsed.data.report)
-          current = { ...current, ...(await save(current, 'report', parsed.data.report)) };
         let route: string = parsed.data.next;
         if (phase === 'acquire' && ['review', 'deliver'].includes(route)) route = 'synthesize';
         if (phase === 'synthesize' && route === 'deliver') route = 'review';
-        if (route === 'wait')
-          return {
-            ...current,
+        return {
+          ...current,
+          processReads: [...(value.processReads ?? []), ...newReads],
+          outputCorrection: false,
+          ...queueSaves(
+            current,
+            [
+              { role: 'process', content },
+              ...(parsed.data.report
+                ? [{ role: 'report' as const, content: parsed.data.report }]
+                : []),
+            ],
             route,
-            waitKind: 'decision-wait',
-            prompt:
-              parsed.data.prompt ?? '请明确本次研究目标或材料范围后发送“继续核查：具体决定”。',
-          };
-        return { ...current, route, error: undefined };
+          ),
+          ...(route === 'wait'
+            ? {
+                waitKind: 'decision-wait',
+                prompt:
+                  parsed.data.prompt ?? '请明确本次研究目标或材料范围后发送“继续核查：具体决定”。',
+              }
+            : {}),
+          error: undefined,
+        };
       } catch (error) {
         if (
           ['resourceLimit', 'contentChanged', 'permissionDenied', 'unavailable'].includes(
@@ -772,15 +967,37 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
               sources,
               failures: collected.failures.filter(
                 (item) =>
+                  !isOutput(value, item.resource) &&
                   !value.excluded.includes(sourceKey(item.resource)) &&
-                  !value.handledFailures.includes(item.toolCallId),
+                  (!item.toolCallId || !value.handledFailures.includes(item.toolCallId)),
               ),
             };
-            if (current.failures.length) return pauseSource(current);
+            if (current.failures.length) {
+              if (consumerPending) {
+                const channels = child?.checkpoint.channel_values;
+                if (
+                  channels?.instructionRunId !== input.attemptId ||
+                  !Array.isArray(channels.instructionIds) ||
+                  !Array.isArray(channels.instructions)
+                )
+                  throw error;
+                await checkpointer?.confirmLatest(nodeConfig);
+                current = {
+                  ...current,
+                  messages,
+                  instructionRunId: channels.instructionRunId,
+                  instructionIds: channels.instructionIds as string[],
+                  instructions: channels.instructions as AgentState['instructions'],
+                };
+              }
+              return pauseSource(current);
+            }
           }
-          if (failure(error).code === 'resourceLimit')
+          if (!consumerPending && failure(error).code === 'resourceLimit')
             return { ...current, ...observed, route: 'done', error: failure(error) };
         }
+        // Preserve the original task/root until the shared consumer returns complete channels.
+        if (consumerPending) throw error;
         return { ...current, ...pause(error) };
       }
     }
@@ -792,6 +1009,16 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
         let error: ErrorInfo | undefined;
         try {
           const before = await compiled.getState(config);
+          const messages = (input.instructions ?? []).map(
+            (item) =>
+              new HumanMessage({
+                id: item.instructionId,
+                content:
+                  item.origin === 'agent'
+                    ? `内部Agent派生的流程说明，不是用户的新要求：\n${item.text ?? ''}`
+                    : (item.text ?? ''),
+              }),
+          );
           if (input.input) {
             const instructions = new Map<string, AgentState['instructions'][number]>(
               [...(before.values.instructions ?? []), ...(input.instructions ?? [])].map((item) => [
@@ -810,10 +1037,7 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
                     resume: { [input.input.waitId]: input.input.value },
                     update: {
                       instructions: [...instructions.values()],
-                      messages: (input.instructions ?? []).map(
-                        (item) =>
-                          new HumanMessage({ id: item.instructionId, content: item.text ?? '' }),
-                      ),
+                      messages,
                     },
                   })
                 : null,
@@ -824,15 +1048,13 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
               before.createdAt
                 ? null
                 : {
-                    messages: (input.instructions ?? []).map(
-                      (item) =>
-                        new HumanMessage({ id: item.instructionId, content: item.text ?? '' }),
-                    ),
+                    messages,
                     instructionIds: input.instructionIds ?? [],
                     instructionRunId: input.attemptId,
                     instructions: input.instructions ?? [],
                     sources: input.graph.materials.filter((item) => item.role !== 'task-input'),
                     contentReads: [],
+                    processReads: [],
                     roleResults: [],
                     creations: [],
                     processText: '',
@@ -848,6 +1070,7 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
                     route: 'prepare',
                     navigationOnly: false,
                     unknownSave: false,
+                    saveQueue: [],
                   },
               config,
             );

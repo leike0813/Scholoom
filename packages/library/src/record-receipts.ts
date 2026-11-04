@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { OperationError } from '@scholoom/protocol/core';
 import type { OrganizationReceipt, RecordReceipt } from '@scholoom/protocol/library';
@@ -12,6 +13,20 @@ type Receipts = {
   'organization-history': OrganizationReceipt;
 };
 export type RecordKind = keyof Receipts;
+
+/** Retain replay identity after explicitly purging the request's business content. */
+export const requestFingerprint = (value: unknown): string =>
+  createHash('sha256')
+    .update(
+      JSON.stringify(value, (_key, item) =>
+        item && typeof item === 'object' && !Array.isArray(item)
+          ? Object.fromEntries(
+              Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+            )
+          : item,
+      ),
+    )
+    .digest('hex');
 
 /** One request namespace and durable outcome for both record and organization edits. */
 export class RecordReceipts {
@@ -30,7 +45,10 @@ export class RecordReceipts {
     if (!row) return undefined;
     if (
       row.kind !== kind ||
-      (request !== undefined && !isDeepStrictEqual(JSON.parse(row.request), request))
+      (request !== undefined &&
+        (row.requestHash
+          ? row.requestHash !== requestFingerprint(request)
+          : !isDeepStrictEqual(JSON.parse(row.request), request)))
     )
       throw new OperationError('invalidRequest', '请求身份已用于其他操作或内容。');
     return row.value as Receipts[K];

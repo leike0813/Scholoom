@@ -129,6 +129,26 @@ test('graph delivery needs actual complete reads, current saved results and conf
     expect.objectContaining({ code: 'artifactMissing' }),
   );
   expect(
+    assessGraphDelivery(
+      graph,
+      [input],
+      {
+        ...progress,
+        evidence: {
+          ...progress.evidence,
+          roleResults: [
+            { role: 'report', result },
+            { role: 'digest', result },
+          ],
+        },
+      },
+      {
+        reads: [read],
+        artifacts: [{ ...artifact, save: { saved: 'confirmed', associated: true } }],
+      },
+    ).issues,
+  ).toContainEqual({ code: 'artifactMissing', role: 'digest' });
+  expect(
     check({
       artifacts: [
         {

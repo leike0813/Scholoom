@@ -8,8 +8,6 @@ import type {
   LibrarySource,
   ModelOption,
   ResourceDescriptor,
-  TaskGraphInputs,
-  TaskGraphOutputs,
   TaskLink,
   TaskPort,
   TaskRead,
@@ -129,13 +127,6 @@ export interface WorkbenchSession {
       nextOffset?: number;
     }>;
     read: (input: { libraryId: string; sourceId: string }) => Promise<LibrarySource>;
-  };
-  taskGraphs?: {
-    readInput: (
-      input: import('@scholoom/protocol').ResourceEvidence,
-    ) => Promise<import('@scholoom/protocol').ResourceOutputs['resources.read']>;
-    list: (input: TaskGraphInputs['tasks.graphs']) => Promise<TaskGraphOutputs['tasks.graphs']>;
-    run: (input: TaskGraphInputs['tasks.runGraph']) => Promise<TaskGraphOutputs['tasks.runGraph']>;
   };
   taskRevision?: number;
   taskWatchError?: string;

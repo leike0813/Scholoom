@@ -1,0 +1,27 @@
+[WebServer] (node:3372166) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+(node:3372120) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 12 tests using 1 worker
+
+(node:3373148) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3373148) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓   1 [ui-browser] › tests/ui/harness.spec.ts:150:1 › user configures, edits safely and receives a real persisted Agent result (38.0s)
+  ✓   2 [ui-browser] › tests/ui/library.spec.ts:12:1 › native CSL fields and ordered host names preserve raw authority across type changes (16.6s)
+  ✓   3 [ui-browser] › tests/ui/program-runs.spec.ts:6:1 › manual program and task tabs preserve real resources, runs and project drafts (19.4s)
+  ✓   4 [ui-browser] › tests/ui/project-literature-synthesis.spec.ts:20:1 › project literature synthesis starts from conversation and continues with new evidence in a new session (52.8s)
+  ✓   5 [ui-browser] › tests/ui/task-graph-launch.spec.ts:23:1 › a natural request hands off to the real calibration worker and preserves the report (25.0s)
+  ✓   6 [ui-browser] › tests/ui/task-graphs.spec.ts:55:1 › task details preserve entry drafts and appended context without launching a research graph in both hosts (14.9s)
+(node:3387945) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3387945) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓   7 [ui-electron] › tests/ui/harness.spec.ts:150:1 › user configures, edits safely and receives a real persisted Agent result (36.5s)
+  ✓   8 [ui-electron] › tests/ui/library.spec.ts:12:1 › native CSL fields and ordered host names preserve raw authority across type changes (18.6s)
+  ✓   9 [ui-electron] › tests/ui/program-runs.spec.ts:6:1 › manual program and task tabs preserve real resources, runs and project drafts (22.5s)
+  ✓  10 [ui-electron] › tests/ui/project-literature-synthesis.spec.ts:20:1 › project literature synthesis starts from conversation and continues with new evidence in a new session (57.8s)
+  ✓  11 [ui-electron] › tests/ui/task-graph-launch.spec.ts:23:1 › a natural request hands off to the real calibration worker and preserves the report (25.7s)
+  ✓  12 [ui-electron] › tests/ui/task-graphs.spec.ts:55:1 › task details preserve entry drafts and appended context without launching a research graph in both hosts (18.0s)
+
+  12 passed (6.1m)

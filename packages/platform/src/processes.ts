@@ -175,6 +175,7 @@ export class ManagedNode extends EventEmitter {
       } else if (message.type === 'stopped') {
         this.confirmed = true;
         confirm();
+        if (this.controller.connected) this.controller.disconnect();
       } else if (message.type === 'frame') this.emit('message', message.value);
       else if (message.type === 'failure') {
         this.failureReason ??= message.reason?.slice(0, 64) ?? 'controllerFailure';

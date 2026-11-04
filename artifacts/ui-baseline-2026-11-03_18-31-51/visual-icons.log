@@ -1,0 +1,13 @@
+[WebServer] (node:2439222) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+(node:2439185) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 1 test using 1 worker
+
+(node:2439332) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2439332) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  1 [visual-browser] › ../../../../.cache/scholoom-ui-baseline-nRlT0v/visual/baseline.spec.ts:8:1 › capture real library and task graph form in light dark and narrow views (12.2s)
+
+  1 passed (21.6s)

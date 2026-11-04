@@ -8,6 +8,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import { AttachmentsSection } from './AttachmentsSection';
 import { CatalogItemSidenav, type SidenavSection } from './CatalogItemSidenav';
 import { ReadingSection } from './ReadingSection';
+import { TrashActions } from './TrashActions';
 
 interface CatalogItemPaneProps {
   entry: LibrarySource | null;
@@ -15,6 +16,7 @@ interface CatalogItemPaneProps {
   enabled: boolean;
   readable: boolean;
   writable: boolean;
+  libraryId?: string | undefined;
   tick: number;
   metadata: ReactNode;
   onBatch: (batch: LibraryBatch) => void;
@@ -27,6 +29,7 @@ export function CatalogItemPane({
   enabled,
   readable,
   writable,
+  libraryId,
   tick,
   metadata,
   onBatch,
@@ -59,6 +62,22 @@ export function CatalogItemPane({
     <section className="catalog-item-pane" aria-label="题录详情">
       <CatalogItemSidenav activeSection={activeSection} onSectionChange={handleSectionChange} />
       <div className="catalog-item-pane-content" ref={contentRef}>
+        {libraryId ? (
+          <div className="catalog-section">
+            <div className="catalog-section-header">
+              <span>{entry.metadata.title}</span>
+            </div>
+            <TrashActions
+              key={`${libraryId}:${entry.id}:${entry.revision}`}
+              client={client}
+              libraryId={libraryId}
+              target={{ kind: 'source', id: entry.id }}
+              revision={entry.revision}
+              title={entry.metadata.title}
+              writable={enabled && writable && readable}
+            />
+          </div>
+        ) : null}
         {metadata}
         <p role="status" aria-label="附件登记状态">
           {entry.attachmentState === 'recorded' ? '已有附件登记' : '附件未取得'}

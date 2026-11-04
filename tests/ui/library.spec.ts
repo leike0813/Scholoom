@@ -28,6 +28,7 @@ test('native CSL fields and ordered host names preserve raw authority across typ
     await openLibraryDetails(uiPage);
     const panel = uiPage.getByRole('region', { name: '文献库', exact: true });
     const detail = uiPage.getByRole('region', { name: '题录详情', exact: true });
+    await panel.getByRole('button', { name: '文献库管理', exact: true }).click();
     await panel.getByRole('button', { name: '新建题录', exact: true }).click();
     await panel.getByLabel('题名', { exact: true }).fill(title);
     await panel.getByLabel('类型', { exact: true }).selectOption('motion_picture');
@@ -111,7 +112,6 @@ test('native CSL fields and ordered host names preserve raw authority across typ
     ).toMatchObject({ state: 'committed' });
     await panel.getByLabel('查找题录', { exact: true }).fill(title);
     await panel.getByRole('option', { name: `查看题录 ${title}`, exact: true }).click();
-    await detail.getByText('类型化题录', { exact: true }).click();
     await detail.getByText('创建者', { exact: true }).click();
     await detail.getByRole('button', { name: '题录主持人2上移', exact: true }).click();
     await expect(detail.getByLabel('题录发表日期年', { exact: true })).toHaveValue('2024');
@@ -143,8 +143,12 @@ test('native CSL fields and ordered host names preserve raw authority across typ
       'title-short': 'Changed short',
       host: [single, organization],
     };
-    const json = detail.getByLabel('题录 CSL JSON', { exact: true });
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(expected);
+    await expect(detail.getByLabel('题录体裁／类别说明', { exact: true })).toHaveValue(
+      'TypeScript',
+    );
+    await expect(detail.getByLabel('题录载体／系统', { exact: true })).toHaveValue('Linux');
+    await expect(detail.getByLabel('题录索引编号', { exact: true })).toHaveValue('US12/123456');
+    await expect(detail.getByLabel('题录短题名', { exact: true })).toHaveValue('Changed short');
     await detail.getByRole('button', { name: '保存题录更正', exact: true }).click();
     await expect
       .poll(async () => (await client.call('library.get', { sourceId: created.id })).metadata)
@@ -158,14 +162,21 @@ test('native CSL fields and ordered host names preserve raw authority across typ
     await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
     await openLibraryDetails(uiPage);
     await panel.getByRole('option', { name: `查看题录 ${title}`, exact: true }).click();
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(expected);
+    await expect(detail.getByLabel('题录题名', { exact: true })).toHaveValue(title);
+    await expect(detail.getByLabel('题录体裁／类别说明', { exact: true })).toHaveValue(
+      'TypeScript',
+    );
     expect(await client.call('library.record', { libraryId, sourceId: created.id })).toEqual(
       authority,
     );
     await detail.getByText('原值与导出', { exact: true }).click();
     await detail.getByRole('button', { name: '核对所选原值', exact: true }).click();
-    await expect(detail.getByRole('alert')).toContainText('unavailable');
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(expected);
+    await expect(detail.getByRole('alert')).toBeVisible();
+    expect(await client.call('library.record', { libraryId, sourceId: created.id })).toEqual(
+      authority,
+    );
+    await expect(detail.getByLabel('题录题名', { exact: true })).toHaveValue(title);
+    await expect(detail.getByLabel('题录短题名', { exact: true })).toHaveValue('Changed short');
   } finally {
     client.dispose();
   }
@@ -190,6 +201,7 @@ test('manual typed fields, creators and calendar parts preserve library original
     await openLibraryDetails(uiPage);
     const panel = uiPage.getByRole('region', { name: '文献库', exact: true });
     const detail = uiPage.getByRole('region', { name: '题录详情', exact: true });
+    await panel.getByRole('button', { name: '文献库管理', exact: true }).click();
     await panel.getByRole('button', { name: '新建题录', exact: true }).click();
     await panel.getByLabel('题名', { exact: true }).fill(title);
     await panel.getByLabel('类型', { exact: true }).selectOption('book');
@@ -282,12 +294,14 @@ test('manual typed fields, creators and calendar parts preserve library original
     ).toMatchObject({ state: 'committed' });
     await panel.getByLabel('查找题录', { exact: true }).fill(title);
     await panel.getByRole('option', { name: `查看题录 ${title}`, exact: true }).click();
-    await detail.getByText('类型化题录', { exact: true }).click();
-    const json = detail.getByLabel('题录 CSL JSON', { exact: true });
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(metadata);
-    await detail.getByLabel('题录发表日期结束月', { exact: true }).fill('13');
+    await expect(detail.getByLabel('题录发表日期年', { exact: true })).toHaveValue('2026');
+    await expect(detail.getByLabel('题录发表日期结束年', { exact: true })).toHaveValue('2027');
+    await expect(detail.getByLabel('题录原出版者', { exact: true })).toHaveValue('原版出版社');
+    await expect(detail.getByLabel('题录总页数', { exact: true })).toHaveValue('320');
+    const endMonth = detail.getByLabel('题录发表日期结束月', { exact: true });
+    await endMonth.fill('13');
     await expect(detail.getByRole('alert')).toContainText('保留');
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(metadata);
+    await expect(endMonth).toHaveValue('8');
     const yearInput = detail.getByLabel('题录发表日期年', { exact: true });
     await yearInput.evaluate((element) => {
       const input = element as HTMLInputElement;
@@ -301,11 +315,9 @@ test('manual typed fields, creators and calendar parts preserve library original
     expect(await yearInput.evaluate((element) => Reflect.get(element, '__dateBadInput'))).toContain(
       true,
     );
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(metadata);
+    await expect(yearInput).toHaveValue('2026');
     await detail.getByRole('button', { name: '题录移除发表日期结束日期', exact: true }).click();
-    await expect
-      .poll(async () => JSON.parse(await json.inputValue()))
-      .toEqual({ ...metadata, issued: { ...metadata.issued, 'date-parts': [[2026, 7, 23]] } });
+    await expect(detail.getByLabel('题录发表日期结束年', { exact: true })).toHaveValue('');
     await detail
       .getByRole('group', { name: '发表日期', exact: true })
       .getByText('结束日期', { exact: true })
@@ -331,7 +343,6 @@ test('manual typed fields, creators and calendar parts preserve library original
       'collection-editor': [],
       editor: [creator],
     };
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(expected);
     await detail.getByRole('button', { name: '保存题录更正', exact: true }).click();
     await expect
       .poll(async () => (await client.call('library.get', { sourceId: created.id })).metadata)
@@ -357,12 +368,12 @@ test('manual typed fields, creators and calendar parts preserve library original
     });
     await detail.getByRole('button', { name: '保存题录更正', exact: true }).click();
     await expect(detail.getByRole('alert')).toContainText('变化');
-    await expect(json).toHaveValue(/未保存/);
+    await expect(detail.getByLabel('题录题名', { exact: true })).toHaveValue(`${title}-未保存`);
     await uiPage.reload();
     await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
     await openLibraryDetails(uiPage);
     await panel.getByRole('option', { name: `查看题录 ${title}`, exact: true }).click();
-    await expect(json).toHaveValue(/未保存/);
+    await expect(detail.getByLabel('题录题名', { exact: true })).toHaveValue(`${title}-未保存`);
     expect((await client.call('library.get', { sourceId: created.id })).metadata).toEqual({
       ...expected,
       abstract: '外部更正',
@@ -416,7 +427,6 @@ test('typed CSL edits preserve unsupported values through save and reload', asyn
     const detail = uiPage.getByRole('region', { name: '题录详情', exact: true });
     await panel.getByLabel('查找题录', { exact: true }).fill(title);
     await panel.getByRole('option', { name: `查看题录 ${title}`, exact: true }).click();
-    await detail.getByText('类型化题录', { exact: true }).click();
     await detail.getByLabel('题录题名', { exact: true }).fill(`${title}-更正`);
     await detail.getByLabel('题录类型', { exact: true }).selectOption('book');
     await detail.getByLabel('题录访问日期原文', { exact: true }).fill('2026年秋');
@@ -437,11 +447,9 @@ test('typed CSL edits preserve unsupported values through save and reload', asyn
       author: [original.author[1]],
       translator: [{ ...original.author[0], given: '晓明' }],
     };
-    await expect
-      .poll(async () =>
-        JSON.parse(await detail.getByLabel('题录 CSL JSON', { exact: true }).inputValue()),
-      )
-      .toEqual(expected);
+    const exported = detail.getByLabel('题录 CSL JSON', { exact: true });
+    await expect(exported).toHaveAttribute('readonly', '');
+    await expect.poll(async () => JSON.parse(await exported.inputValue())).toEqual(expected);
     await detail.getByRole('button', { name: '保存题录更正', exact: true }).click();
     await expect
       .poll(async () => (await client.call('library.get', { sourceId: source.id })).metadata)
@@ -450,11 +458,8 @@ test('typed CSL edits preserve unsupported values through save and reload', asyn
     await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
     await openLibraryDetails(uiPage);
     await panel.getByRole('option', { name: `查看题录 ${title}-更正`, exact: true }).click();
-    await expect
-      .poll(async () =>
-        JSON.parse(await detail.getByLabel('题录 CSL JSON', { exact: true }).inputValue()),
-      )
-      .toEqual(expected);
+    await expect(detail.getByLabel('题录题名', { exact: true })).toHaveValue(`${title}-更正`);
+    await expect.poll(async () => JSON.parse(await exported.inputValue())).toEqual(expected);
   } finally {
     client.dispose();
   }
@@ -482,14 +487,27 @@ test('user imports, edits and groups real library metadata without losing the co
     await openLibraryDetails(uiPage);
     const panel = uiPage.getByRole('region', { name: '文献库', exact: true });
     const detail = uiPage.getByRole('region', { name: '题录详情', exact: true });
+    const management = panel.getByRole('button', { name: '文献库管理', exact: true });
+    await expect(management).toHaveAttribute('aria-expanded', 'false');
+    await expect(panel.getByRole('listbox', { name: '题录列表' })).toBeVisible();
+    await management.click();
+    await expect(management).toHaveAttribute('aria-expanded', 'true');
     await panel.getByText('文献库授权与备份', { exact: true }).click();
     await panel.getByLabel('读取库', { exact: true }).check();
     await panel.getByLabel('写入库', { exact: true }).check();
     await panel.getByRole('button', { name: '保存库授权', exact: true }).click();
     await expect.poll(async () => (await client.call('library.status', {})).write).toBe(true);
+    await management.click();
+    await expect(management).toHaveAttribute('aria-expanded', 'false');
     await panel.getByRole('button', { name: '新建题录', exact: true }).click();
-    await expect(panel.getByLabel('题名', { exact: true })).toBeFocused();
-    await panel.getByLabel('题名', { exact: true }).fill(title);
+    await expect(management).toHaveAttribute('aria-expanded', 'true');
+    const entryTitle = panel.getByLabel('题名', { exact: true });
+    await expect(entryTitle).toBeFocused();
+    await entryTitle.fill(title);
+    await management.click();
+    await expect(management).toHaveAttribute('aria-expanded', 'false');
+    await management.click();
+    await expect(entryTitle).toHaveValue(title);
     await panel.getByLabel('DOI', { exact: true }).fill(`10.1234/${suffix}`);
     await panel.getByRole('button', { name: '创建题录', exact: true }).click();
     await expect(
@@ -530,14 +548,12 @@ test('user imports, edits and groups real library metadata without losing the co
       (await client.call('library.list', { query: `文件研究-${suffix}` })).sources,
     ).toHaveLength(1);
     await expect(composer).toHaveValue('浏览题录时保留的指令草稿');
-    const json = detail.getByLabel('题录 CSL JSON', { exact: true });
-    await json.fill(JSON.stringify({ title, DOI: `10.1234/${suffix}`, abstract: '首次保存' }));
+    const abstract = detail.getByLabel('题录摘要', { exact: true });
+    await abstract.fill('首次保存');
     await armRpcGate(uiPage, 'library.update');
     await detail.getByRole('button', { name: '保存题录更正', exact: true }).click();
     await expect(detail.getByRole('button', { name: '重新读取题录', exact: true })).toBeDisabled();
-    await json.fill(
-      JSON.stringify({ title, DOI: `10.1234/${suffix}`, abstract: '保存期间的新编辑' }),
-    );
+    await abstract.fill('保存期间的新编辑');
     await releaseRpcGate(uiPage);
     await expect
       .poll(
@@ -545,7 +561,7 @@ test('user imports, edits and groups real library metadata without losing the co
           (await client.call('library.list', { query: title })).sources[0]?.metadata.abstract,
       )
       .toBe('首次保存');
-    await expect(json).toHaveValue(/保存期间的新编辑/);
+    await expect(abstract).toHaveValue('保存期间的新编辑');
     await detail.getByRole('button', { name: '保存题录更正', exact: true }).click();
     await expect
       .poll(
@@ -554,12 +570,13 @@ test('user imports, edits and groups real library metadata without losing the co
       )
       .toBe('保存期间的新编辑');
     await expect(detail.getByRole('button', { name: '保存题录更正', exact: true })).toBeEnabled();
-    await json.fill(JSON.stringify({ title, DOI: `10.1234/${suffix}`, abstract: '切换前提交' }));
+    await abstract.fill('切换前提交');
     await armRpcGate(uiPage, 'library.update');
     await detail.getByRole('button', { name: '保存题录更正', exact: true }).click();
-    await json.fill(JSON.stringify({ title, DOI: `10.1234/${suffix}`, abstract: '离屏后续编辑' }));
+    await abstract.fill('离屏后续编辑');
     await panel.getByRole('option', { name: `查看题录 文件研究-${suffix}`, exact: true }).click();
-    await json.fill(JSON.stringify({ title: `另一条目草稿-${suffix}` }));
+    const otherAbstract = detail.getByLabel('题录摘要', { exact: true });
+    await otherAbstract.fill('另一条目草稿');
     await releaseRpcGate(uiPage);
     await expect
       .poll(
@@ -567,9 +584,9 @@ test('user imports, edits and groups real library metadata without losing the co
           (await client.call('library.list', { query: title })).sources[0]?.metadata.abstract,
       )
       .toBe('切换前提交');
-    await expect(json).toHaveValue(new RegExp(`另一条目草稿-${suffix}`));
+    await expect(otherAbstract).toHaveValue('另一条目草稿');
     await panel.getByRole('option', { name: `查看题录 ${title}`, exact: true }).click();
-    await expect(json).toHaveValue(/离屏后续编辑/);
+    await expect(abstract).toHaveValue('离屏后续编辑');
     await detail.getByRole('button', { name: '保存题录更正', exact: true }).click();
     await expect
       .poll(
@@ -578,7 +595,7 @@ test('user imports, edits and groups real library metadata without losing the co
       )
       .toBe('离屏后续编辑');
     await expect(detail.getByRole('button', { name: '保存题录更正', exact: true })).toBeEnabled();
-    await json.fill(JSON.stringify({ title: `未保存草稿-${suffix}`, DOI: `10.1234/${suffix}` }));
+    await detail.getByLabel('题录题名', { exact: true }).fill(`未保存草稿-${suffix}`);
     const current = (await client.call('library.list', { query: title })).sources[0];
     if (!current) throw new Error('Created source missing');
     await client.call('library.update', {
@@ -589,7 +606,9 @@ test('user imports, edits and groups real library metadata without losing the co
       collectionIds: current.collectionIds,
       relatedIds: current.relatedIds,
     });
-    await expect(json).toHaveValue(new RegExp(`未保存草稿-${suffix}`));
+    await expect(detail.getByLabel('题录题名', { exact: true })).toHaveValue(
+      `未保存草稿-${suffix}`,
+    );
     await detail.getByRole('button', { name: '保存题录更正', exact: true }).click();
     await expect(detail.getByRole('alert')).toContainText('变化');
     expect((await client.call('library.get', { sourceId: current.id })).metadata.title).toBe(
@@ -617,8 +636,8 @@ test('user imports, edits and groups real library metadata without losing the co
     ).toBeVisible();
     await expect(composer).toHaveValue('浏览题录时保留的指令草稿');
     await panel.getByRole('option', { name: `查看题录 外部更正-${suffix}`, exact: true }).click();
-    await expect(detail.getByLabel('题录 CSL JSON', { exact: true })).toHaveValue(
-      new RegExp(`未保存草稿-${suffix}`),
+    await expect(detail.getByLabel('题录题名', { exact: true })).toHaveValue(
+      `未保存草稿-${suffix}`,
     );
     await detail.getByRole('button', { name: '保存题录更正', exact: true }).click();
     await expect(detail.getByRole('alert')).toContainText('变化');
@@ -749,17 +768,15 @@ test('library selection, collection navigation and columns survive bounded view 
       .getByRole('status', { name: '文献选择概况', exact: true });
     await expect(summary).toContainText(/已选\s*2\s*项/);
     await expect(summary).toContainText(`${second.metadata.title}`);
-    const json = uiPage
-      .getByRole('region', { name: '题录详情', exact: true })
-      .getByLabel('题录 CSL JSON', { exact: true });
-    const splitDraft = { ...second.metadata, abstract: '跨组唯一草稿' };
-    await json.fill(JSON.stringify(splitDraft));
+    const selectedDetail = uiPage.getByRole('region', { name: '题录详情', exact: true });
+    const selectedAbstract = selectedDetail.getByLabel('题录摘要', { exact: true });
+    await selectedAbstract.fill('跨组唯一草稿');
     await uiPage.getByRole('button', { name: '设置', exact: true }).click();
     await uiPage.getByRole('button', { name: '向右拆分', exact: true }).click();
     await uiPage.getByRole('tab', { name: /设置/ }).click();
     await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
     await expect(uiPage.getByRole('region', { name: '文献库', exact: true })).toHaveCount(1);
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(splitDraft);
+    await expect(selectedAbstract).toHaveValue('跨组唯一草稿');
     await expect(summary).toContainText(/已选\s*2\s*项/);
     await uiPage.getByRole('button', { name: '关闭 设置', exact: true }).click();
     const secondRow = panel.getByRole('option', {
@@ -898,11 +915,7 @@ test('library object drafts and selection survive organization across windows an
     if (!source) throw new Error('Missing draft sample');
     const libraryId = (await client.call('library.status', {})).id;
     const collection = await client.call('library.saveCollection', { name: `组织目标-${suffix}` });
-    const draft = {
-      ...source.metadata,
-      abstract: '原窗口草稿',
-      extension: { nested: ['未保存未知值', { retained: true }] },
-    };
+    const draftAbstract = '原窗口草稿';
     await installRpcGate(uiPage);
     await uiPage.goto(rendererUrl);
     const legacyImport = `scholoom.draft.v1:${process.env.SCHOOLOOM_UI_DATA_DIR}|library|import`;
@@ -914,6 +927,7 @@ test('library object drafts and selection survive organization across windows an
     await openLibraryDetails(uiPage);
     const panel = uiPage.getByRole('region', { name: '文献库', exact: true });
     const detail = uiPage.getByRole('region', { name: '题录详情', exact: true });
+    await panel.getByRole('button', { name: '文献库管理', exact: true }).click();
     await panel.getByText('CSL JSON 导入', { exact: true }).click();
     await panel.getByRole('button', { name: '恢复旧导入草稿', exact: true }).click();
     await expect(panel.getByLabel('CSL JSON 文本', { exact: true })).toHaveValue(
@@ -924,15 +938,15 @@ test('library object drafts and selection survive organization across windows an
     );
     await panel.getByLabel('查找题录', { exact: true }).fill(prefix);
     await panel.getByRole('option', { name: `查看题录 ${prefix}-甲`, exact: true }).click();
-    const json = detail.getByLabel('题录 CSL JSON', { exact: true });
-    await json.fill(JSON.stringify({ ...source.metadata, abstract: '跨卸载提交' }));
+    const abstract = detail.getByLabel('题录摘要', { exact: true });
+    await abstract.fill('跨卸载提交');
     await armRpcGate(uiPage, 'library.update');
     await detail.getByRole('button', { name: '保存题录更正', exact: true }).click();
     await uiPage.getByRole('button', { name: '关闭 文献库', exact: true }).click();
     await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
     await openLibraryDetails(uiPage);
     await expect(detail.getByRole('button', { name: '保存题录更正', exact: true })).toBeDisabled();
-    await json.fill(JSON.stringify(draft));
+    await abstract.fill(draftAbstract);
     await releaseRpcGate(uiPage);
     await expect
       .poll(
@@ -942,22 +956,22 @@ test('library object drafts and selection survive organization across windows an
     await uiPage.getByRole('button', { name: '关闭 文献库', exact: true }).click();
     await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
     await openLibraryDetails(uiPage);
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(draft);
+    await expect(abstract).toHaveValue(draftAbstract);
     other = await openWorkbenchWindow(uiPage);
     await other.goto(rendererUrl);
     await other.getByRole('button', { name: '文献库', exact: true }).click();
     await openLibraryDetails(other);
     const otherPanel = other.getByRole('region', { name: '文献库', exact: true });
     const otherDetail = other.getByRole('region', { name: '题录详情', exact: true });
-    const otherJson = otherDetail.getByLabel('题录 CSL JSON', { exact: true });
+    const otherAbstract = otherDetail.getByLabel('题录摘要', { exact: true });
     await otherPanel.getByLabel('查找题录', { exact: true }).fill(prefix);
     await otherPanel.getByRole('option', { name: `查看题录 ${prefix}-甲`, exact: true }).click();
-    await expect(otherJson).not.toHaveValue(/原窗口草稿/);
+    await expect(otherAbstract).not.toHaveValue(draftAbstract);
     await panel.getByRole('option', { name: `查看题录 ${prefix}-乙`, exact: true }).click();
     const primaryRow = panel.getByRole('option', { name: `查看题录 ${prefix}-甲`, exact: true });
     await primaryRow.click({ modifiers: ['ControlOrMeta'] });
     await expect(panel.getByRole('status', { name: '题录选择' })).toContainText('已选 2 项');
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(draft);
+    await expect(abstract).toHaveValue(draftAbstract);
     const latest = await client.call('library.get', { sourceId: source.id });
     const tags = [`已组织-${suffix}`];
     expect(
@@ -977,17 +991,11 @@ test('library object drafts and selection survive organization across windows an
       state: 'committed',
       results: [{ sourceId: source.id, status: 'applied', revision: latest.revision + 1 }],
     });
-    await expect(
-      detail.getByText(`稳定身份 ${source.id} · 修订号 ${latest.revision + 1}`, { exact: false }),
-    ).toBeVisible();
-    await expect(
-      otherDetail.getByText(`稳定身份 ${source.id} · 修订号 ${latest.revision + 1}`, {
-        exact: false,
-      }),
-    ).toBeVisible();
-    await expect
-      .poll(async () => JSON.parse(await otherJson.inputValue()))
-      .toEqual(latest.metadata);
+    await expect(detail).not.toContainText(source.id);
+    await expect(otherDetail).not.toContainText(source.id);
+    await expect(detail.getByText(/^版本 /)).toBeVisible();
+    await expect(otherDetail.getByText(/^版本 /)).toBeVisible();
+    await expect(otherAbstract).toHaveValue('跨卸载提交');
     await expect(primaryRow).toHaveAttribute('aria-selected', 'true');
     await expect(
       panel.getByRole('option', { name: `查看题录 ${prefix}-乙`, exact: true }),
@@ -996,7 +1004,7 @@ test('library object drafts and selection survive organization across windows an
     await expect(panel.getByRole('status', { name: '题录选择' })).toContainText(
       `主选 ${prefix}-甲`,
     );
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(draft);
+    await expect(abstract).toHaveValue(draftAbstract);
     const organized = await client.call('library.get', { sourceId: source.id });
     expect(organized).toMatchObject({
       id: source.id,
@@ -1008,26 +1016,27 @@ test('library object drafts and selection survive organization across windows an
     await armRpcGate(uiPage, 'library.update');
     await detail.getByRole('button', { name: '保存题录更正', exact: true }).click();
     await panel.getByRole('option', { name: `查看题录 ${prefix}-乙`, exact: true }).click();
-    await json.fill(JSON.stringify({ title: `${prefix}-乙`, abstract: '另一个对象草稿' }));
+    const secondAbstract = detail.getByLabel('题录摘要', { exact: true });
+    await secondAbstract.fill('另一个对象草稿');
     await releaseRpcGate(uiPage);
     await expect(detail.getByRole('button', { name: '保存题录更正', exact: true })).toBeEnabled();
-    await expect(json).toHaveValue(/另一个对象草稿/);
+    await expect(secondAbstract).toHaveValue('另一个对象草稿');
     await expect(detail.getByRole('alert')).toHaveCount(0);
     await panel.getByRole('option', { name: `查看题录 ${prefix}-甲`, exact: true }).click();
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(draft);
+    await expect(abstract).toHaveValue(draftAbstract);
     await expect(detail.getByRole('alert')).toContainText('变化');
     expect(await client.call('library.get', { sourceId: source.id })).toEqual(organized);
     await uiPage.getByRole('button', { name: '关闭 文献库', exact: true }).click();
     await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
     await openLibraryDetails(uiPage);
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(draft);
+    await expect(abstract).toHaveValue(draftAbstract);
     await detail.getByRole('button', { name: '重新读取题录', exact: true }).click();
     const confirm = detail.getByRole('alertdialog', { name: '确认丢弃题录草稿' });
     await confirm.getByRole('button', { name: '保留草稿', exact: true }).click();
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(draft);
+    await expect(abstract).toHaveValue(draftAbstract);
     await detail.getByRole('button', { name: '重新读取题录', exact: true }).click();
     await confirm.getByRole('button', { name: '丢弃并重新读取', exact: true }).click();
-    await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(latest.metadata);
+    await expect(abstract).toHaveValue('跨卸载提交');
     await expect(detail.getByLabel('题录标签', { exact: true })).toHaveValue(tags.join(', '));
     await expect(detail.getByLabel(`集合 ${collection.name}`, { exact: true })).toBeChecked();
     await expect(detail.getByRole('alert')).toHaveCount(0);

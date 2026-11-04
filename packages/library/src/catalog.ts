@@ -5,7 +5,7 @@ import { setImmediate as yieldTask } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { atomicPrivateFile, failure, privateDirectory } from '@scholoom/platform/node';
-import { OperationError } from '@scholoom/protocol/core';
+import { type CallContext, OperationError } from '@scholoom/protocol/core';
 import {
   type CslMetadata,
   type DocumentInputs,
@@ -39,8 +39,9 @@ import type { DocumentMethod, DocumentRequest } from './document-parser.js';
 import { MaterialFiles, type StoredMaterial } from './material-files.js';
 import { MaterialReading, type PdfRequest } from './material-reading.js';
 import { OrganizationEditor } from './organization.js';
-import { RecordReceipts } from './record-receipts.js';
+import { RecordReceipts, requestFingerprint } from './record-receipts.js';
 import * as tables from './schema.js';
+import { LibraryTrash } from './trash.js';
 
 type FileItem = { path: string; id: string; materialVersionId: string; sourceId: string };
 
@@ -84,6 +85,7 @@ export class LiteratureCatalog {
   private backingUp: Promise<LibraryBackup> | undefined;
   readonly directory: string;
   private readonly materials: MaterialFiles;
+  private readonly trashStore: LibraryTrash;
   private readonly organization = new OrganizationEditor({
     database: () => this.db,
     access: (libraryId, write) => this.recordAccess(libraryId, write),
@@ -109,6 +111,12 @@ export class LiteratureCatalog {
   ) {
     this.directory = join(profile, 'library');
     this.materials = new MaterialFiles(this.directory);
+    this.trashStore = new LibraryTrash({
+      database: () => this.db,
+      access: (id, write) => this.recordAccess(id, write),
+      changed: () => this.changed(),
+      materials: this.materials,
+    });
   }
   private get db() {
     if (!this.store) throw new OperationError('unavailable', '文献库尚未打开。');
@@ -141,8 +149,8 @@ export class LiteratureCatalog {
       database.pragma('busy_timeout = 1000');
       if (database.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('corrupt');
       const version = Number(database.pragma('user_version', { simple: true }));
-      if (version > 5) throw new Error('newer schema');
-      if (version < 5) {
+      if (version > 6) throw new Error('newer schema');
+      if (version < 6) {
         if (stats)
           await database.backup(
             join(
@@ -153,7 +161,7 @@ export class LiteratureCatalog {
         migrate(drizzle(database), {
           migrationsFolder: fileURLToPath(new URL('./migrations/', import.meta.url)),
         });
-        database.pragma('user_version = 5');
+        database.pragma('user_version = 6');
       }
       this.database = database;
       this.store = drizzle(database, { schema: tables });
@@ -513,6 +521,7 @@ export class LiteratureCatalog {
     if (!isCatalogSelectionInput(input))
       throw new OperationError('invalidRequest', '题录选择不符合契约。');
     const items = input.items.map((item) => {
+      this.trashStore.assertActive({ kind: 'source', id: item.sourceId });
       const row = this.db
         .select({ revision: sql<number>`json_extract(${tables.sources.value}, '$.revision')` })
         .from(tables.sources)
@@ -544,6 +553,7 @@ export class LiteratureCatalog {
     this.notify();
   }
   private source(id: string): LibrarySource {
+    this.trashStore.assertActive({ kind: 'source', id });
     const row = this.db.select().from(tables.sources).where(eq(tables.sources.id, id)).get();
     if (!row) throw new OperationError('notFound', '文献条目不存在。');
     return row.value;
@@ -556,7 +566,7 @@ export class LiteratureCatalog {
     const exists = this.db
       .select({ id: tables.attachments.id })
       .from(tables.attachments)
-      .where(eq(tables.attachments.sourceId, source.id))
+      .where(and(eq(tables.attachments.sourceId, source.id), eq(tables.attachments.active, true)))
       .limit(1)
       .get();
     return { ...source, attachmentState: exists ? 'recorded' : 'unavailable' };
@@ -570,6 +580,7 @@ export class LiteratureCatalog {
       .from(tables.sources)
       .where(
         and(
+          eq(tables.sources.active, true),
           input.query
             ? sql`instr(lower(json_extract(${tables.sources.value}, '$.metadata.title') || ' ' || coalesce(${tables.sources.doi},'')),lower(${input.query})) > 0`
             : undefined,
@@ -667,6 +678,7 @@ export class LiteratureCatalog {
                 and(
                   eq(tables.sources.doi, doiOf(input.metadata) ?? ''),
                   eq(tables.sources.version, before.version),
+                  eq(tables.sources.active, true),
                 ),
               )
               .get()
@@ -821,7 +833,6 @@ export class LiteratureCatalog {
   ): LibraryBatch {
     this.check('write');
     if (!input.purpose.trim()) throw new OperationError('invalidRequest', '附件用途不能为空。');
-    if (input.sourceId) this.source(input.sourceId);
     return this.accept(
       { kind: 'files', input, ...(agent !== undefined ? { agent } : {}) },
       paths.map(
@@ -843,10 +854,15 @@ export class LiteratureCatalog {
       .where(eq(tables.batches.id, input.batchId))
       .get();
     if (old) {
-      if (!isDeepStrictEqual(old.request, request))
+      if (
+        old.requestHash
+          ? old.requestHash !== requestFingerprint(request)
+          : !isDeepStrictEqual(old.request, request)
+      )
         throw new OperationError('invalidRequest', '批次身份已用于不同输入。');
       return old.value;
     }
+    if (request.kind === 'files' && request.input.sourceId) this.source(request.input.sourceId);
     if (!input.version.trim() || input.version.length > 200 || input.origin.length > 200)
       throw new OperationError('invalidRequest', '版本或来源无效。');
     this.validateCollections(input.collectionIds ?? []);
@@ -880,12 +896,14 @@ export class LiteratureCatalog {
     return value;
   }
   private material(id: string): StoredMaterial {
+    this.trashStore.assertActive({ kind: 'attachment', id });
     const row = this.db
       .select()
       .from(tables.attachments)
       .where(eq(tables.attachments.id, id))
       .get();
     if (!row) throw new OperationError('notFound', '附件不存在。');
+    this.source(row.sourceId);
     return this.localMaterial(row.value);
   }
   private localMaterial(record: StoredMaterial): StoredMaterial {
@@ -897,6 +915,7 @@ export class LiteratureCatalog {
     this.check('read');
     const result = await this.materials.status(this.material(attachmentId));
     this.check('read');
+    this.material(attachmentId);
     return result;
   }
   async attachments(
@@ -917,7 +936,9 @@ export class LiteratureCatalog {
     const rows = this.db
       .select()
       .from(tables.attachments)
-      .where(eq(tables.attachments.sourceId, input.sourceId))
+      .where(
+        and(eq(tables.attachments.sourceId, input.sourceId), eq(tables.attachments.active, true)),
+      )
       .orderBy(asc(tables.attachments.id))
       .limit(limit + 1)
       .offset(offset)
@@ -926,6 +947,8 @@ export class LiteratureCatalog {
       rows.slice(0, limit).map((row) => this.materials.status(this.localMaterial(row.value))),
     );
     this.check('read');
+    this.source(input.sourceId);
+    for (const attachment of attachments) this.material(attachment.id);
     return { attachments, ...(rows.length > limit ? { nextOffset: offset + limit } : {}) };
   }
   async readAttachment(
@@ -936,6 +959,7 @@ export class LiteratureCatalog {
       offset = input.offset ?? 0;
     const bytes = await this.materials.read(material, offset, input.limit ?? 65536);
     this.check('read');
+    this.material(input.attachmentId);
     return {
       attachmentId: material.value.id,
       materialVersionId: material.value.materialVersionId,
@@ -956,7 +980,7 @@ export class LiteratureCatalog {
     const material = this.material(attachmentId);
     if (material.value.materialVersionId !== materialVersionId)
       throw new OperationError('contentChanged', '材料版本不同。');
-    return this.reading.run<T>(
+    const result = await this.reading.run<T>(
       async (signal) => {
         this.check('read');
         return this.materials.snapshot(material, signal);
@@ -969,9 +993,14 @@ export class LiteratureCatalog {
           await this.materials.read(this.material(attachmentId), 0, 1, signal);
           signal.throwIfAborted();
           this.check('read');
+          this.material(attachmentId);
         },
       },
     );
+    this.check('read');
+    if (this.material(attachmentId).value.materialVersionId !== materialVersionId)
+      throw new OperationError('contentChanged', '材料版本已变化。');
+    return result;
   }
   async pdfInfo(
     input: LibraryInputs['library.pdfInfo'],
@@ -1063,7 +1092,10 @@ export class LiteratureCatalog {
       .where(eq(tables.attachments.id, record.value.id))
       .run();
     this.changed();
-    return this.materials.status(updated);
+    const result = await this.materials.status(updated);
+    this.check('read');
+    this.material(input.attachmentId);
+    return result;
   }
   readingRecord(id: string): ReadingRecord {
     this.check('read');
@@ -1073,6 +1105,7 @@ export class LiteratureCatalog {
       .where(eq(tables.readingRecords.id, id))
       .get();
     if (!row) throw new OperationError('notFound', '阅读记录不存在。');
+    this.material(row.attachmentId);
     return row.value;
   }
   readingRecords(
@@ -1227,6 +1260,8 @@ export class LiteratureCatalog {
     this.check('read');
     this.check('write');
     return this.db.transaction(() => {
+      if (this.material(input.attachmentId).value.materialVersionId !== input.materialVersionId)
+        throw new OperationError('contentChanged', '材料版本已变化。');
       const current = this.db
         .select()
         .from(tables.readingRecords)
@@ -1348,10 +1383,15 @@ export class LiteratureCatalog {
       batch,
       entries: rows.slice(0, limit).map((row) => ({
         ...row.value,
-        ...(batch.kind === 'files'
+        ...(batch.kind === 'files' &&
+        row.input &&
+        typeof row.input === 'object' &&
+        'path' in row.input
           ? { candidate: { filename: basename((row.input as FileItem).path) } }
           : {}),
         ...(batch.kind === 'metadata' &&
+        (!row.value.sourceId ||
+          this.trashStore.record({ kind: 'source', id: row.value.sourceId })?.state !== 'purged') &&
         row.input &&
         typeof row.input === 'object' &&
         !Array.isArray(row.input)
@@ -1546,6 +1586,7 @@ export class LiteratureCatalog {
     input: LibraryInputs['library.importFiles'] | LibraryInputs['library.importProjectFiles'],
     batch: LibraryBatch,
   ): LibraryEntry {
+    this.trashStore.assertActive({ kind: 'source', id: item.sourceId });
     if (input.sourceId) this.source(input.sourceId);
     else if (
       !this.db.select().from(tables.sources).where(eq(tables.sources.id, item.sourceId)).get()
@@ -1561,6 +1602,7 @@ export class LiteratureCatalog {
           eq(tables.attachments.purpose, record.value.purpose),
           eq(tables.attachments.storage, record.value.storage),
           eq(tables.attachments.hash, record.hash),
+          eq(tables.attachments.active, true),
         ),
       )
       .get();
@@ -1605,7 +1647,13 @@ export class LiteratureCatalog {
         ? this.db
             .select()
             .from(tables.sources)
-            .where(and(eq(tables.sources.doi, doi), eq(tables.sources.version, batch.version)))
+            .where(
+              and(
+                eq(tables.sources.doi, doi),
+                eq(tables.sources.version, batch.version),
+                eq(tables.sources.active, true),
+              ),
+            )
             .get()?.value
         : undefined;
     const conflicts: string[] = [];
@@ -1654,6 +1702,22 @@ export class LiteratureCatalog {
     };
     this.writeSource(source);
     return { index: 0, state: 'created', sourceId: source.id, conflicts };
+  }
+  async changeTrash(
+    input: LibraryInputs['library.changeTrash'],
+    actor: CallContext['principal'],
+    signal?: AbortSignal,
+  ) {
+    return this.trashStore.change(input, actor, signal);
+  }
+  trash(input: LibraryInputs['library.trash']) {
+    return this.trashStore.list(input);
+  }
+  trashHistory(input: LibraryInputs['library.trashHistory']) {
+    return this.trashStore.history(input);
+  }
+  trashResult(input: LibraryInputs['library.trashResult']) {
+    return this.trashStore.result(input);
   }
   backups(): Promise<LibraryBackup[]> {
     this.check('read');
@@ -1815,6 +1879,7 @@ export class LiteratureCatalog {
   }
   async close(): Promise<void> {
     this.stopping = true;
+    await this.trashStore.close();
     await this.reading.close();
     if (this.timer) clearInterval(this.timer);
     await Promise.allSettled([...this.active.values()]);

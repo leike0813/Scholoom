@@ -1,0 +1,386 @@
+{
+  "reports": [
+    "browser-results.json",
+    "electron-results.json",
+    "repair-results.json",
+    "workflow-final-results.json"
+  ],
+  "statuses": {
+    "passed": 60,
+    "skipped": 2
+  },
+  "cases": [
+    {
+      "file": "agent-delegation.spec.ts",
+      "title": "user observes actual delegation, opens its saved report and retains the conversation draft",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "agent-delegation.spec.ts",
+      "title": "user observes actual delegation, cancels its child and retains the conversation draft",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "attachments.spec.ts",
+      "title": "用户摄取本机材料、添加多用途附件、分页查看并下载原字节",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "attachments.spec.ts",
+      "title": "外链移动后显示缺失，人工重定位核对内容并保留材料版本",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "context-bridge.spec.ts",
+      "title": "catalog product ingestion correction and multiselection reach the original session tools and survive restart",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "context-bridge.spec.ts",
+      "title": "a global composer keeps explicit library material while the tool reads the changed selection and a trusted project",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "context-bridge.spec.ts",
+      "title": "annotated project text sends without a main instruction and persists after reload",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "context-bridge.spec.ts",
+      "title": "an accepted annotation with a held reply protects the next main draft until confirmation",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "context-bridge.spec.ts",
+      "title": "a late send receipt keeps context added or commented after the send",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "harness.spec.ts",
+      "title": "user invokes a declared research capability and opens its checked report",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "harness.spec.ts",
+      "title": "user configures, edits safely and receives a real persisted Agent result",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "harness.spec.ts",
+      "title": "late send failure restores its original conversation and storage failures keep the newest draft",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "harness.spec.ts",
+      "title": "busy conversation accepts additions, cancellation survives reload and continuation is explicit",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "library.spec.ts",
+      "title": "native CSL fields and ordered host names preserve raw authority across type changes",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "library.spec.ts",
+      "title": "manual typed fields, creators and calendar parts preserve library originals and conflict drafts",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "library.spec.ts",
+      "title": "typed CSL edits preserve unsupported values through save and reload",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "library.spec.ts",
+      "title": "user imports, edits and groups real library metadata without losing the conversation draft",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "library.spec.ts",
+      "title": "library selection, collection navigation and columns survive bounded view changes",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "library.spec.ts",
+      "title": "library object drafts and selection survive organization across windows and late failures",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "program-runs.spec.ts",
+      "title": "manual program and task tabs preserve real resources, runs and project drafts",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "project-literature-synthesis.spec.ts",
+      "title": "project literature synthesis starts from conversation and continues with new evidence in a new session",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "research-tasks.spec.ts",
+      "title": "research tasks share file authority, source navigation and project drafts in both hosts",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "research-tasks.spec.ts",
+      "title": "sent task context retains its original evidence and receiver after a real task save conflict",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "research-tasks.spec.ts",
+      "title": "unavailable task library source keeps its reference and existing materials across a fresh session",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "research-tasks.spec.ts",
+      "title": "late task creation keeps its original operation across project switch and reload",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "resource-opening.spec.ts",
+      "title": "project documents and library text share opening while project sessions and drafts stay independent",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "task-graph-launch.spec.ts",
+      "title": "a natural request hands off to the real calibration worker and preserves the report",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "task-graphs.spec.ts",
+      "title": "task details preserve entry drafts and appended context without launching a research graph in both hosts",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "task-graphs.spec.ts",
+      "title": "task details select real catalog candidates, reject stale revisions and expose sources without fake attachments in both hosts",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "task-graphs.spec.ts",
+      "title": "a static saved unknown request remains intact without an old graph form or replay",
+      "host": "ui-browser",
+      "status": "passed"
+    },
+    {
+      "file": "zotero-original.spec.ts",
+      "title": "single original actions use the real library and BBT, preserve CSL drafts, and query lost writes without replay",
+      "host": "ui-browser",
+      "status": "skipped"
+    },
+    {
+      "file": "agent-delegation.spec.ts",
+      "title": "user observes actual delegation, opens its saved report and retains the conversation draft",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "agent-delegation.spec.ts",
+      "title": "user observes actual delegation, cancels its child and retains the conversation draft",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "attachments.spec.ts",
+      "title": "用户摄取本机材料、添加多用途附件、分页查看并下载原字节",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "attachments.spec.ts",
+      "title": "外链移动后显示缺失，人工重定位核对内容并保留材料版本",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "context-bridge.spec.ts",
+      "title": "catalog product ingestion correction and multiselection reach the original session tools and survive restart",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "context-bridge.spec.ts",
+      "title": "a global composer keeps explicit library material while the tool reads the changed selection and a trusted project",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "context-bridge.spec.ts",
+      "title": "annotated project text sends without a main instruction and persists after reload",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "context-bridge.spec.ts",
+      "title": "an accepted annotation with a held reply protects the next main draft until confirmation",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "context-bridge.spec.ts",
+      "title": "a late send receipt keeps context added or commented after the send",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "harness.spec.ts",
+      "title": "user invokes a declared research capability and opens its checked report",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "harness.spec.ts",
+      "title": "user configures, edits safely and receives a real persisted Agent result",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "harness.spec.ts",
+      "title": "late send failure restores its original conversation and storage failures keep the newest draft",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "harness.spec.ts",
+      "title": "busy conversation accepts additions, cancellation survives reload and continuation is explicit",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "library.spec.ts",
+      "title": "native CSL fields and ordered host names preserve raw authority across type changes",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "library.spec.ts",
+      "title": "manual typed fields, creators and calendar parts preserve library originals and conflict drafts",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "library.spec.ts",
+      "title": "typed CSL edits preserve unsupported values through save and reload",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "library.spec.ts",
+      "title": "user imports, edits and groups real library metadata without losing the conversation draft",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "library.spec.ts",
+      "title": "library selection, collection navigation and columns survive bounded view changes",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "library.spec.ts",
+      "title": "library object drafts and selection survive organization across windows and late failures",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "program-runs.spec.ts",
+      "title": "manual program and task tabs preserve real resources, runs and project drafts",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "project-literature-synthesis.spec.ts",
+      "title": "project literature synthesis starts from conversation and continues with new evidence in a new session",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "research-tasks.spec.ts",
+      "title": "research tasks share file authority, source navigation and project drafts in both hosts",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "research-tasks.spec.ts",
+      "title": "sent task context retains its original evidence and receiver after a real task save conflict",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "research-tasks.spec.ts",
+      "title": "unavailable task library source keeps its reference and existing materials across a fresh session",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "research-tasks.spec.ts",
+      "title": "late task creation keeps its original operation across project switch and reload",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "resource-opening.spec.ts",
+      "title": "project documents and library text share opening while project sessions and drafts stay independent",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "task-graph-launch.spec.ts",
+      "title": "a natural request hands off to the real calibration worker and preserves the report",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "task-graphs.spec.ts",
+      "title": "task details preserve entry drafts and appended context without launching a research graph in both hosts",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "task-graphs.spec.ts",
+      "title": "task details select real catalog candidates, reject stale revisions and expose sources without fake attachments in both hosts",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "task-graphs.spec.ts",
+      "title": "a static saved unknown request remains intact without an old graph form or replay",
+      "host": "ui-electron",
+      "status": "passed"
+    },
+    {
+      "file": "zotero-original.spec.ts",
+      "title": "single original actions use the real library and BBT, preserve CSL drafts, and query lost writes without replay",
+      "host": "ui-electron",
+      "status": "skipped"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+
+Running 1 test using 1 worker
+
+(node:3381415) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 tests/kernel/research-conversation.spec.ts:10:3 › conversation hands off a preset workflow after the agent exits (new-during-prepare) (25.6s)
+
+
+  1) tests/kernel/research-conversation.spec.ts:10:3 › conversation hands off a preset workflow after the agent exits (new-during-prepare) 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+    Call Log:
+    - Timeout 20000ms exceeded while waiting on the predicate
+
+      105 |               { timeout: 20000 },
+      106 |             )
+    > 107 |             .toBe(true);
+          |              ^
+      108 |         } else {
+      109 |           if (scenario === 'changed') {
+      110 |             await writeFile(join(f.project.path, 'source.md'), '更正后的样本，须重新核对。');
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/kernel/research-conversation.spec.ts:107:14
+
+    Error Context: ../../../../../../tmp/scholoom-correction-preparation-red-results/research-conversation-conv-82f25-t-exits-new-during-prepare-/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../tmp/scholoom-correction-preparation-red-results/research-conversation-conv-82f25-t-exits-new-during-prepare-/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../../../tmp/scholoom-correction-preparation-red-results/research-conversation-conv-82f25-t-exits-new-during-prepare-/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    tests/kernel/research-conversation.spec.ts:10:3 › conversation hands off a preset workflow after the agent exits (new-during-prepare) 

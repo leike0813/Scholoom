@@ -14,6 +14,7 @@ import {
 import type { researchModuleOperations } from './research-module-contracts.js';
 import type { Inputs as ModuleInputs, Outputs as ModuleOutputs } from './research-module-types.js';
 
+export * from './literature-runtime.js';
 export * from './research-contracts.js';
 export { researchModuleOperations } from './research-module-contracts.js';
 

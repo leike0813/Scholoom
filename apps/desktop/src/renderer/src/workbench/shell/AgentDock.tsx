@@ -17,6 +17,7 @@ import {
   InstructionInput,
   InstructionSend,
 } from './InstructionComposer';
+import { toolActionLabel } from './ToolCall';
 
 interface DockPreview {
   tool: ToolCallView | undefined;
@@ -106,10 +107,8 @@ export function AgentDock({ messages, context, reset, onExpand, cancel }: AgentD
                   role="img"
                   aria-label={toolStateLabel(tool.state)}
                 />
+                <span>{toolActionLabel(tool.name)}</span>
                 <span className="tool-line__state">{toolStateLabel(tool.state)}</span>
-                <code>
-                  Ran {tool.name}({tool.input})
-                </code>
               </span>
             ) : null}
             {preview.agentText !== undefined ? (

@@ -494,6 +494,8 @@ test('unavailable task library source keeps its reference and existing materials
     await uiPage.getByRole('tab', { name: '任务', exact: true }).click();
     await uiPage.getByRole('option', { name: /^来源待核查 / }).click();
     const detail = uiPage.getByRole('region', { name: '研究任务详情', exact: true });
+    await expect(detail).toContainText('文献库材料（题名未读取）');
+    await expect(detail).not.toContainText(attachment.id);
     await detail.getByRole('button', { name: '打开来源材料', exact: true }).click();
     await expect(uiPage.getByRole('alert').filter({ hasText: /不可读取|不存在/ })).toBeVisible();
     expect((await client.call('tasks.read', { task })).content).toBe(content);
@@ -649,8 +651,11 @@ test('late task creation keeps its original operation across project switch and 
       uiPage
         .getByRole('region', { name: '研究任务', exact: true })
         .getByRole('status')
-        .filter({ hasText: operationId }),
+        .filter({ hasText: title }),
     ).toBeVisible();
+    await expect(uiPage.getByRole('region', { name: '研究任务', exact: true })).not.toContainText(
+      operationId,
+    );
     await expect(uiPage.getByRole('button', { name: '创建任务', exact: true })).toBeDisabled();
     await uiPage.getByRole('button', { name: '查询原创建操作', exact: true }).click();
     await expect(

@@ -1,0 +1,4 @@
+{
+  "dependencies": ["."],
+  "graphs": { "literature-analysis": "./skill_graph/graph.py:cli_graph" }
+}

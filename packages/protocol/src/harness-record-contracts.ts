@@ -35,6 +35,7 @@ export const messageSchema = object(
     sessionId: id,
     runId: id,
     role: { enum: ['user', 'assistant', 'tool'] },
+    origin: { const: 'agent' },
     text: content,
     state: { enum: ['accepted', 'consumed', 'streaming', 'complete', 'error', 'unknown'] },
     tool: object(
