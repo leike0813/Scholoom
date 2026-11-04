@@ -116,6 +116,8 @@
         "resources.creation",
         "editor.tools",
         "editor.convert",
+        "editor.bibliographyConvert",
+        "editor.references",
         "editor.render",
         "editor.job",
         "editor.cancel",
@@ -184,7 +186,12 @@
         { "path": "src/pdf-execution.ts", "apis": ["fs/promises", "module"] }
       ],
       "provides": [],
-      "consumes": ["project.checkRead", "project.material"]
+      "consumes": [
+        "project.checkRead",
+        "project.material",
+        "editor.bibliographyConvert",
+        "editor.references"
+      ]
     },
     {
       "name": "projects",
@@ -310,6 +317,10 @@
         "library.trashResult",
         "library.get",
         "library.ingest",
+        "library.format",
+        "library.record",
+        "library.commitRecords",
+        "library.commitResult",
         "library.batch",
         "library.batches",
         "library.resume",

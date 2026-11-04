@@ -63,7 +63,44 @@ export const renderJobSchema = object(
 );
 const tool = object({ available: flag, version: text, error: text }, ['available']);
 const jsonText = { type: 'string', maxLength: 1048576 } as const;
+export const bibliographyFormatSchema = { enum: ['csljson', 'bibtex', 'ris'] } as const;
+export const bibliographyResultSchema = object(
+  { text: jsonText, warnings: { type: 'array', items: text, maxItems: 1000 } },
+  ['text', 'warnings'],
+);
+export const citationStyleSchema = {
+  type: 'string',
+  minLength: 1,
+  maxLength: 262144,
+} as const;
+export const citationLanguageSchema = {
+  type: 'string',
+  pattern: '^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$',
+  maxLength: 64,
+} as const;
 export const editorOperations = {
+  'editor.bibliographyConvert': {
+    params: object({ content, from: bibliographyFormatSchema, to: bibliographyFormatSchema }, [
+      'content',
+      'from',
+      'to',
+    ]),
+    result: bibliographyResultSchema,
+    semantics: { effect: 'read', returns: 'result', waitMs: 30000 },
+  },
+  'editor.references': {
+    params: object(
+      {
+        json: content,
+        style: citationStyleSchema,
+        language: citationLanguageSchema,
+        kind: { enum: ['citation', 'bibliography'] },
+      },
+      ['json', 'style', 'language', 'kind'],
+    ),
+    result: bibliographyResultSchema,
+    semantics: { effect: 'read', returns: 'result', waitMs: 30000 },
+  },
   'editor.tools': {
     params: object({}, []),
     result: object({ quarto: tool, pandoc: tool, latexmk: tool }, ['quarto', 'pandoc', 'latexmk']),

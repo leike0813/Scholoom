@@ -330,6 +330,12 @@ useStatusBarItem('reading', {
 
 首个摄取格式为 CSL JSON（可粘贴或选择本机 JSON 文件），一次不超过256KiB/1000条，单条题录不超过16KiB且有非空 title，其余扩展字段保留。手动建项也走同一摄取入口。批次受理返回稳定身份，逐项保存创建、复用、冲突或失败；合法项可先查用。相同 batchId 不同输入拒绝，内核中断保留记录，显式继续只处理未执行项，不重放成功项；中断原因可查询。
 
+题录格式交换沿 `library.ingest` 的可选 `format`：`csljson`／`bibtex`／`ris`，`json` 承载原格式文本；未指定继续原 CSL JSON 行为。显式格式的条目 `id` 作为候选正式键，经同一逐项事务内 `commitRecords` 核对；已有键及 pinned 保持，键冲突不保留半条新题录。原始输入沿现有批次 request 保存，转换后条目沿 entries，未增加库表或迁移。`batch.warnings` 报告转换范围，RIS 的 DA 月日等表达须核查，不能宣称无损。
+
+Agent摄取和显式接续在每项写入前复查原执行、原项目信任及库读取／外发权；失效保留已完成条目并中断剩余项。全局会话可在库授权内使用书目导入和引用输出，临时转换workspace绑定原application会话，经固定受管Pandoc执行；无绑定的通用命令及目标只读调用仍被拒绝。
+
+`library.format` 按实际库和 `selection[{sourceId,revision}]` 输出已保存 CSL 表达，经 broker 使用 editor 的 `bibliographyConvert`／`references`。前后核对修订，正式键覆盖题录扩展 `id` 的输出表达；BibTeX 无正式键或键不能安全表达时拒绝，不自动改名。引用与书目明确提供本机 CSL 文本及 `language`，返回纯文本和损失诊断，不联网取样式。样式经 XML 结构与字符校验，拒绝依赖型父样式、文档类型／实体和无效根；非 CDATA／注释中的字面 `]]>` 需转义（含属性值）。RIS 导出因现有 Pandoc／bibliojson 无 writer 明确不可用。工作台入口为“引用与导出”，独立于采用 Zotero 原值的原包导出。
+
 规范化 DOI 与明确版本标签同时相同才自动复用条目，`unspecified` 和无 DOI 条目不自动合并。填补空字段时保留已有冲突及候选，预印本与正式版分别保存并可显式关联。题录更正核对修订号；集合支持父级与多重归属，标签和版本关系均沿同一接口保存。库查找、集合、历史及批次分页默认25、最多100条，题录列表还受512KiB响应预算约束；库变化只使相关投影重读。
 
 本地材料通过文献库 tab 输入本机绝对路径批量摄取，每次最多100份，单文件最多128MiB。默认复制到库私有材料目录，也可显式只登记外链；原文件保留。可以添加到既有题录并标明用途，未选题录时按文件名建立待核对候选，不猜测 DOI 或发表版本。附件登记与实际可读分开：详情按页核对文件状态，原字节按引用分段读取，每段最多256KiB。
@@ -470,6 +476,14 @@ pnpm kernel cancel --project PROJECT_ID --session SESSION_ID
 宿主内部 `research.startGraph` 接受稳定 invocationId／instructionId、精确图版本、开放配置及 ResourceEvidence，复用 `harness.startGraph`；普通消息仍沿 `session.send` 接续，取消沿原会话入口。`harness.executions` 只供已登记内部宿主消费，按 runId、instructionId 或 originInstructionId 三种明确选择器之一查询同会话历史；按原指令查询同时返回所属原消息，核对未知回执。来源由宿主建立，普通接续继承，显式新启动另起来源，不能凭相同配置推断调用关系。科研记录不复制运行状态、进程或 checkpoint。固定校准图仅在 `tests/fixtures/research-graph-worker` 的科研目录及 worker 同源装配；`research-graphs.spec.ts` 验证其模块接线。
 
 生产 `scholoom.project-literature-synthesis@1` 由 `apps/kernel/src/research-graphs/` 同源装配到宿主和 worker。配置为 `question`、可选 `constraints`、`reportTarget`／`processTarget`（`{kind:'create',path}` 或 `{kind:'update',resource:{ref,basis}}`）、可选 `prior`（最多10项当前项目 Evidence）及必填 `requireIndependentReview`，由 Agent 根据对话和实际材料组织。准备、取材、综合、自查、保存和交付由实际图承载。来源失败的续做沿原来源核查协议，其他可续问题使用“继续核查：具体决定”，含糊继续保持等待。要求独立复核而尚未完成时保持不完整。
+
+`scholoom.project-literature-synthesis@2` 使用相同开放配置，增加综合前的证据审核；版本1及其已持久调用继续按原实现接续。Agent从自然对话选择新版本，用户从研究成果打开`evidence-review.html`，核对真实材料及已读片段、勾选纳入材料并填写说明，“保存选择并附加”后在共同输入框检查发送。单次审核1至15份候选，每份最多展示1024字符的实际已读片段；不代表全文覆盖。原报告Evidence、对象及当前来源核对通过后，图保存`evidence-selection.html`快照并继续原等待；空选／陈旧／未知对象保留等待及原候选。审核文件位于本调用独立的公开`research-review-*`目录，目录及文件创建沿原稳定操作记录，不覆盖其它调用。
+
+审核后的用户文字及各附加项批注继续传给模型，旧摘录和对象语义不重新带入。版本2首次更新已有报告时暂停保存，保留原文件、人工内容和候选，提示另选新报告文件发起调用；本次调用新生成报告的后续修订沿原回执继续。版本1仍提供原有更新行为。
+
+审核后的模型范围只包含选中材料及必要的当前成果；原用户要求和确认消息保持，旧模型／工具历史不继续携带排除证据。新增取材须再次审核；改变材料集合后必须重新保存报告。审核报告、选择快照、研究过程和综合报告全部参与角色交付核查。旧审核报告仍按其完整来源清单核权，排除材料不放宽旧版读取；来源删除／撤权不能用缓存替代。关闭报告或工作台、查询及重启不会消费等待，原版本草稿沿既有报告存储恢复。
+
+审核路径的静态产品验收使用`SCHOOLOOM_UI_PORT=6347 node tests/fixtures/report-product/run.mjs <installed.json> synthesis`，沿已安装系统服务、生产ReportView及真实worker，只在外部模型HTTP使用受控响应。内核回归仍在`project-literature-synthesis.spec.ts`。调用／受理由`research.graphCalls`和原指令查询核对；执行／等待看当前`GraphProgress`及checkpoint绑定；保存看角色回执与`files.changes/edit`；报告载入／隔离／刷新看`resources.report`、`resources.reportGet`、视图错误和夹具的`ui-window-rpc`、`model-kernel-execution`证据。报告就绪、发送受理与综合完成分别诊断。
 
 节点经源码选择的严格schema及SDK结果工具提交判断；普通文本无效时，原业务图在同职责内只纠正一次，并经正常beforeModel和完整指令消费确认，再次无效则等待。结果工具不注册领域写操作，截断输出不保存候选；SDK终结AI只给简短确认，完整调用及结果回执保留。机械结构化提交不证明研究判断正确，图内自查也不等同独立内容审阅。
 

@@ -92,10 +92,10 @@ export function AgentDock({ messages, context, reset, onExpand, cancel }: AgentD
         {graph ? (
           <>
             <span className="tool-line">
-              科研图 · {graphStateLabel(graph)} · 已记录成果及操作 {graphResults(graph).length} 项
+              科研流程 · {graphStateLabel(graph)} · 已记录成果及操作 {graphResults(graph).length} 项
             </span>
             <span className="dock-agent-msg__tail message-user-text" id="dock-graph-summary">
-              {(graphPrompt(graph) ?? graph.error ?? '展开查看当前科研图及成果。').slice(0, 160)}
+              {(graphPrompt(graph) ?? graph.error ?? '展开查看当前科研流程及成果。').slice(0, 160)}
             </span>
           </>
         ) : (

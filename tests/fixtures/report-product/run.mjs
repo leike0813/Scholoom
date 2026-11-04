@@ -8,11 +8,19 @@ import { loadReportInstallation } from '../../../apps/kernel/dist/report-install
 
 assert(
   process.argv.length >= 3 && process.argv.length <= 4,
-  'Supply installed.json [product|selection|lifecycle]',
+  'Supply installed.json [product|selection|lifecycle|synthesis]',
 );
 const scenario = process.argv[3] ?? 'product';
-assert(['product', 'selection', 'lifecycle'].includes(scenario), 'Unknown product scenario');
+assert(
+  ['product', 'selection', 'lifecycle', 'synthesis'].includes(scenario),
+  'Unknown product scenario',
+);
 const installationFile = resolve(process.argv[2]);
+const port = process.env.SCHOOLOOM_UI_PORT ?? '6341';
+assert(
+  /^\d+$/u.test(port) && Number(port) >= 1 && Number(port) <= 65535,
+  'SCHOOLOOM_UI_PORT must be an integer from 1 to 65535',
+);
 const cache = join(homedir(), '.cache', 'scholoom-report-product');
 await mkdir(cache, { recursive: true, mode: 0o700 });
 const root = await mkdtemp(join(cache, 'run-'));
@@ -38,14 +46,14 @@ try {
   const probe = createServer();
   await new Promise((yes, no) => {
     probe.once('error', no);
-    probe.listen(6341, '127.0.0.1', yes);
+    probe.listen(Number(port), '127.0.0.1', yes);
   });
   await new Promise((yes) => probe.close(yes));
   const env = {
     ...process.env,
     TMPDIR: join(root, 'tmp'),
     DISPLAY: process.env.DISPLAY ?? ':99',
-    SCHOOLOOM_UI_PORT: '6341',
+    SCHOOLOOM_UI_PORT: port,
     SCHOOLOOM_REPORT_PRODUCT_RUN: root,
     SCHOOLOOM_REPORT_PRODUCT_SCENARIO: scenario,
     SCHOOLOOM_UI_DATA_DIR: directory,
@@ -64,7 +72,7 @@ try {
   const result = spawnSync(process.execPath, args, {
     env,
     encoding: 'utf8',
-    timeout: 420_000,
+    timeout: scenario === 'synthesis' ? 560_000 : 420_000,
     maxBuffer: 16 * 1024 * 1024,
   });
   commands.push({
