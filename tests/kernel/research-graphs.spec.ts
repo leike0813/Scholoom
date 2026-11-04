@@ -8,16 +8,20 @@ import { KernelApplication } from '../../apps/kernel/dist/application.js';
 import { InstructionSaver, openCheckpoint } from '../../packages/harness/dist/node.js';
 import type { ResearchGraphStart } from '../../packages/protocol/dist/research.js';
 import { graphArtifactOperation } from '../../packages/research/dist/node.js';
+import { createModelServer } from '../model-server.js';
 
-async function fixture(withLibrary = false, withUpdates = false) {
+async function fixture(withLibrary = false, withUpdates = false, withModel = false) {
   const { description, updateDescription, graphs } = await import(
     // @ts-expect-error Source-only calibration fixture, shared by catalog and worker.
     '../fixtures/research-graph-worker/graphs.mjs'
   );
+  const model = withModel ? await createModelServer() : undefined;
+  if (model) model.hold = true;
   const root = await mkdtemp(join(tmpdir(), 'scholoom-research-graphs-'));
   const profile = join(root, 'profile');
   const options = {
-    environment: {},
+    environment: model ? { MINIMAX_CN_API_KEY: 'synthetic' } : {},
+    ...(model ? { modelEndpoint: model.url } : {}),
     researchGraphs: withUpdates ? [updateDescription] : [description],
     executionGraphs: graphs,
     workerEntry: new URL('../fixtures/research-graph-worker/worker.mjs', import.meta.url),
@@ -81,9 +85,10 @@ async function fixture(withLibrary = false, withUpdates = false) {
       materials,
       text: 'Run the source-defined calibration and wait for confirmation.',
     };
-    return { app, profile, options, project, description, updateDescription, scope, input };
+    return { app, profile, options, project, description, updateDescription, scope, input, model };
   } catch (error) {
     await app.close();
+    await model?.close();
     throw error;
   }
 }
@@ -664,7 +669,7 @@ test('human graph admission rechecks revocation after waiting and refuses a comp
 
 for (const boundary of ['revoke', 'waiting'] as const) {
   test(`human graph final admission protects ${boundary} after the host check waits`, async () => {
-    const f = await fixture(boundary === 'revoke');
+    const f = await fixture(boundary === 'revoke', false, boundary === 'waiting');
     let release = () => {};
     let entered = () => {};
     const gate = new Promise<void>((resolve) => {
@@ -729,14 +734,14 @@ for (const boundary of ['revoke', 'waiting'] as const) {
           text: 'Continue calibration.',
           materials: [],
         });
-        await waitFor(f.app, f.input, 'waiting');
+        await waitFor(f.app, f.input, 'running');
       }
       release();
       await rejected;
       const snapshot = await f.app.snapshot(f.scope);
       expect(snapshot.messages.some((item) => item.id === input.instructionId)).toBe(false);
       expect((await graphCall(f.app, input)).executions).toHaveLength(0);
-      if (ordinary) expect(snapshot.run).toMatchObject({ id: ordinary.runId, state: 'waiting' });
+      if (ordinary) expect(snapshot.run).toMatchObject({ id: ordinary.runId, state: 'running' });
       else expect(snapshot.run).toBeUndefined();
       await expect(stat(join(f.project.path, 'new-report.md'))).rejects.toMatchObject({
         code: 'ENOENT',
@@ -744,7 +749,9 @@ for (const boundary of ['revoke', 'waiting'] as const) {
     } finally {
       release();
       await pending?.catch(() => {});
+      f.model?.release();
       await f.app.close();
+      await f.model?.close();
     }
   });
 }
