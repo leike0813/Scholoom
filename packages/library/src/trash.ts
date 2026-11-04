@@ -12,6 +12,7 @@ import {
 } from '@scholoom/protocol/library';
 import { and, asc, desc, eq, gt, ne, sql } from 'drizzle-orm';
 import type { MaterialFiles } from './material-files.js';
+import type { LibraryNotes } from './notes.js';
 import { type LibraryStore, requestFingerprint } from './record-receipts.js';
 import * as tables from './schema.js';
 
@@ -21,6 +22,7 @@ type Store = {
   access(libraryId: string, write?: boolean): void;
   changed(): void;
   materials: MaterialFiles;
+  notes(): LibraryNotes;
 };
 
 /** Object lifecycle and deletion evidence share the library transaction and authority. */
@@ -351,10 +353,15 @@ export class LibraryTrash {
                 .where(eq(tables.attachments.id, target.id))
                 .get()
             : undefined;
-        if (!source && !attachment)
+        const note =
+          target.kind === 'note'
+            ? this.db.select().from(tables.notes).where(eq(tables.notes.id, target.id)).get()
+            : undefined;
+        if (!source && !attachment && !note)
           throw new OperationError('notFound', '目标不存在且无可恢复对象。');
         if (attachment) this.assertActive({ kind: 'source', id: attachment.sourceId });
-        const revision = source?.value.revision ?? current?.revision ?? 0;
+        if (note?.sourceId) this.assertActive({ kind: 'source', id: note.sourceId });
+        const revision = source?.value.revision ?? note?.value.revision ?? current?.revision ?? 0;
         if (revision !== input.expectedRevision)
           throw new OperationError('contentChanged', '对象已变化，请重读后操作。');
         if (action === 'trash' ? current?.state === 'trashed' : current?.state !== 'trashed')
@@ -401,10 +408,13 @@ export class LibraryTrash {
         const record: TrashRecord = {
           target,
           ...(attachment ? { sourceId: attachment.sourceId } : {}),
-          title: (source?.value.metadata.title ?? attachment?.value.value.name ?? '文献').slice(
-            0,
-            512,
-          ),
+          ...(note?.sourceId ? { sourceId: note.sourceId } : {}),
+          title: (
+            source?.value.metadata.title ??
+            note?.value.title ??
+            attachment?.value.value.name ??
+            '文献'
+          ).slice(0, 512),
           revision: next,
           state: action === 'purge' ? 'purging' : active ? 'active' : 'trashed',
           actor,
@@ -425,6 +435,12 @@ export class LibraryTrash {
             .update(tables.attachments)
             .set({ active })
             .where(eq(tables.attachments.id, attachment.id))
+            .run();
+        if (note)
+          this.db
+            .update(tables.notes)
+            .set({ active, value: { ...note.value, revision: next, updatedAt: record.occurredAt } })
+            .where(eq(tables.notes.id, note.id))
             .run();
         this.remember(record);
         const result: TrashReceipt = {
@@ -451,8 +467,45 @@ export class LibraryTrash {
     if (receipt.state !== 'pending') return receipt;
     const record = receipt.record;
     try {
+      if (record.target.kind === 'note' || record.target.kind === 'source') {
+        let afterNote = '';
+        for (;;) {
+          const rows = this.db
+            .select()
+            .from(tables.notes)
+            .where(
+              record.target.kind === 'note'
+                ? eq(tables.notes.id, record.target.id)
+                : and(eq(tables.notes.sourceId, record.target.id), gt(tables.notes.id, afterNote)),
+            )
+            .orderBy(tables.notes.id)
+            .limit(100)
+            .all();
+          if (!rows.length) break;
+          for (const row of rows) {
+            await this.store.notes().discard(row.id, () => {
+              signal?.throwIfAborted();
+              this.store.access(input.libraryId, true);
+            });
+            this.db.transaction(() => {
+              if (record.target.kind === 'source')
+                this.remember({
+                  ...record,
+                  target: { kind: 'note', id: row.id },
+                  ...(row.sourceId ? { sourceId: row.sourceId } : {}),
+                  title: row.value.title,
+                  revision: row.value.revision + 1,
+                  state: 'purged',
+                });
+              this.db.delete(tables.notes).where(eq(tables.notes.id, row.id)).run();
+            });
+            afterNote = row.id;
+          }
+          await this.cleanupYield(input, signal);
+        }
+      }
       let after = '';
-      for (;;) {
+      for (; record.target.kind !== 'note'; ) {
         const rows = this.db
           .select()
           .from(tables.attachments)
@@ -492,7 +545,7 @@ export class LibraryTrash {
       }
       this.store.access(input.libraryId, true);
       signal?.throwIfAborted();
-      await this.redactBatches(record.target, input, signal);
+      if (record.target.kind !== 'note') await this.redactBatches(record.target, input, signal);
       if (record.target.kind === 'source') await this.redactSource(record.target.id, input, signal);
       receipt = this.db.transaction<TrashReceipt>(() => {
         if (record.target.kind === 'source') this.clearSource(record.target.id);

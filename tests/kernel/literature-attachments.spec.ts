@@ -205,9 +205,9 @@ test('backup restores managed bytes independently and lists external dependencie
     await expect.poll(() => f.catalog.batch({ batchId: linked.id }).batch.state).toBe('completed');
     const backup = await f.catalog.backup();
     expect(backup).toMatchObject({ scope: 'catalog-and-managed-files' });
-    expect(backup.exclusions?.map((entry) => entry.attachmentId)).toContain(
-      f.catalog.batch({ batchId: linked.id }).entries[0]?.attachmentId,
-    );
+    expect(
+      backup.exclusions?.map((entry) => ('attachmentId' in entry ? entry.attachmentId : undefined)),
+    ).toContain(f.catalog.batch({ batchId: linked.id }).entries[0]?.attachmentId);
     const later = f.catalog.get(item.sourceId);
     f.catalog.update({
       ...later,

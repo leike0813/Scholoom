@@ -126,6 +126,8 @@
         "files.readBytes",
         "project.saveFile",
         "library.attachment",
+        "library.note",
+        "library.saveNote",
         "library.status",
         "library.readAttachment",
         "library.pdfInfo",
@@ -181,6 +183,7 @@
       "systemAdapters": [
         { "path": "src/catalog.ts", "apis": ["fs/promises"] },
         { "path": "src/material-files.ts", "apis": ["fs", "fs/promises"] },
+        { "path": "src/notes.ts", "apis": ["fs", "fs/promises"] },
         { "path": "src/pdf-execution.ts", "apis": ["fs/promises", "module"] }
       ],
       "provides": [],
@@ -305,6 +308,10 @@
         "library.checkSelection",
         "library.list",
         "library.changeTrash",
+        "library.notes",
+        "library.note",
+        "library.createNote",
+        "library.saveNote",
         "library.trash",
         "library.trashHistory",
         "library.trashResult",

@@ -78,6 +78,22 @@ export class ResourceAccess {
     if (locator.source === 'render') {
       return this.renderPort(ports).describe(locator);
     }
+    if (locator.source === 'note') {
+      const value = await ports.library['library.note']({
+        libraryId: locator.libraryId,
+        noteId: locator.noteId,
+      });
+      const status = await ports.library['library.status']({});
+      if (!status.read || status.id !== locator.libraryId)
+        throw new OperationError('permissionDenied', '笔记读取未授权。');
+      return {
+        ref: locator,
+        name: `${value.note.title}.md`,
+        basis: value.basis,
+        format: 'text',
+        capabilities: { read: true, write: status.write, readingRecords: false, render: false },
+      };
+    }
     if (locator.source === 'project') {
       const location = await this.projectLocation(ports, locator);
       const bytes = await this.projectBytes(ports, {
@@ -135,6 +151,14 @@ export class ResourceAccess {
     };
   }
   private async verify(ports: ResourcePorts, ref: ResourceRef, basis: string) {
+    if (ref.source === 'note') {
+      const value = await ports.library['library.note']({
+        libraryId: ref.libraryId,
+        noteId: ref.noteId,
+      });
+      if (value.basis !== basis) throw changed();
+      return;
+    }
     if (ref.source === 'render') {
       const descriptor = await this.renderPort(ports).describe(ref);
       if (descriptor.basis !== basis) throw changed();
@@ -200,6 +224,30 @@ export class ResourceAccess {
     const { ref, basis, encoding, offset = 0, limit = 262144 } = input;
     const ports = this.ports(context);
     await this.verify(ports, ref, basis);
+    if (ref.source === 'note') {
+      const value = await ports.library['library.note']({
+        libraryId: ref.libraryId,
+        noteId: ref.noteId,
+      });
+      if (value.basis !== basis) throw changed();
+      const bytes = Buffer.from(value.content);
+      const data =
+        encoding === 'base64'
+          ? bytes.subarray(offset, offset + limit).toString('base64')
+          : value.content.slice(offset, offset + limit);
+      const size = encoding === 'base64' ? bytes.length : value.content.length;
+      if (offset > size) throw new OperationError('invalidRequest', '笔记读取位置越界。');
+      return {
+        ref,
+        basis,
+        data,
+        offset,
+        size,
+        unit: encoding === 'base64' ? 'byte' : 'utf16',
+        truncated: false,
+        ...(offset + limit < size ? { nextOffset: offset + limit } : {}),
+      };
+    }
     if (ref.source === 'render') {
       const value = await this.renderPort(ports).read(input);
       await this.verify(ports, ref, basis);
@@ -286,6 +334,21 @@ export class ResourceAccess {
     context: CallContext,
   ): Promise<ResourceDescriptor> {
     const { ref, basis, content } = input;
+    if (ref.source === 'note') {
+      const ports = this.ports(context);
+      const scope = { libraryId: ref.libraryId, noteId: ref.noteId };
+      const before = await ports.library['library.note'](scope);
+      if (before.basis !== basis) throw changed();
+      const saved = await ports.library['library.saveNote']({
+        ...scope,
+        expectedRevision: before.note.revision,
+        basis,
+        content,
+      });
+      const descriptor = await this.describe(ref, context);
+      if (descriptor.basis !== saved.basis) throw changed();
+      return descriptor;
+    }
     if (ref.source !== 'project')
       throw new OperationError('permissionDenied', '附件正文为只读材料。');
     const ports = this.ports(context);

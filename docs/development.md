@@ -182,7 +182,7 @@ SCHOOLOOM_BBT_XPI=/absolute/path/zotero-better-bibtex-9.0.68.xpi node node_modul
 
 HTML排版与历史产物共用HtmlRenderView，复用renderedHtml的静态清理和CSP。frame禁用页面脚本，仅授予同源DOM供可信宿主读取当次Range；不会启用活动报告脚本。只读取所选子树，跨frame沿所属DOM处理文字／表格／公式边界，摘录不伪造源码位置。完整新版读取成功才替换；相关附加批注或源码草稿使排版区保留旧输出并提供“查看新版”，旧显式项保持原outputId。权限失效和缓存淘汰有就地诊断。
 
-公共 `resources.describe/read/document/save` 由 editor 的 `ResourceAccess` 经窄端口组合项目与库权威，`ManualApplication` 可在无模型、无 harness 时使用。项目引用使用稳定 fileId，库引用包含附件和材料版本；响应不含 nativePath。UTF-8 文字读取位置以 UTF-16 为单位，base64 以字节为单位，单片最多 256 KiB。项目字节读取绑定内容依据并在读取前后复查；正文保存复用原项目条件保存和文件身份保护。库正文只读，阅读记录仍保存到原库。
+公共 `resources.describe/read/document/save` 由 editor 的 `ResourceAccess` 经窄端口组合项目与库权威，`ManualApplication` 可在无模型、无 harness 时使用。项目引用使用稳定 fileId，库附件引用包含附件和材料版本；库笔记使用独立的`{source:'note',libraryId,noteId}`，响应不含 nativePath。UTF-8 文字读取位置以 UTF-16 为单位，base64 以字节为单位，单片最多 256 KiB。项目字节读取绑定内容依据并在读取前后复查；正文保存复用所属领域条件保存和身份保护。附件正文只读，笔记按当前授权可写，阅读记录仍保存到原库。
 
 资源正文保存将原 strong basis 作为内部 `project.saveFile.resourceBasis` 传入所属项目，串行保存内核对原读取句柄与发布前的实际版本，不能仅在资源层核验后降为文本相等判断。同路径同内容的替换也拒绝旧版本保存；原文本读取令牌、fileId 及创建收据仍各自核验。`resource-identity.spec.ts` 的 queued／publishing 用例控制真实替换时序并核对文件未被覆盖；这不表示锁住外部编辑器。
 
@@ -315,6 +315,10 @@ useStatusBarItem('reading', {
 项目目录移动后经“打开项目”重新定位，宿主先协调原项目执行收尾，再关闭并重建 harness／research 仓储及私有目录绑定；会话、工具记录和成果身份随项目保留。无法排除旧执行写者时拒绝替换仓储，保留停止未知诊断。Windows 对打开中的 SQLite 文件有系统移动限制，移动前应关闭使用该项目的内核；Linux 的实跑不代表其他平台已验收。
 
 ## 本地文献库
+
+库笔记通过`library.notes/note/createNote/saveNote`维护，同一操作供GUI和Agent使用。库tab“独立笔记”和题录详情“笔记”按页查询；共同资源源码／Markdown预览使用原FileEditor及持久草稿，关闭重开与切项目保留身份和原依据。正文最多256KiB，以`library/notes/<noteId>/<修订文件>.md`开放保存，SQLite保存唯一当前指针和已提交版本登记；修改原文件会明确报内容变化，不回退旧文件。新候选先sync再条件发布，失败候选留在所属笔记目录供核查，不能据其存在判定提交成功。笔记永久删除会清理该对象修订与候选；已有备份保持。
+
+库v6→v7通过0006_notes迁移，升级前保留`before-migration-v6.sqlite`，不迁移`readingRecords.kind:'note'`。阅读记录“转为库笔记”按观测修订保存完整来源快照，摘录和说明进入新Markdown，原记录不变；来源只打开原附件／材料版本，失效及删除明确报错，不承诺持续精确定位。父题录回收阻断子笔记，恢复不改变单独回收状态；永久删除题录按页清理所属笔记。备份复制快照登记的Markdown版本并列明缺项，恢复为新库身份的独立副本，重新授权。确定性领域与真实RPC入口为`tests/kernel/library-notes*.spec.ts`，静态产品双宿主入口为`tests/fixtures/library-notes/playwright.config.ts`。
 
 工作台的“文献库”打开共同 library tab，题录库保存在配置的 `library/library.sqlite`，独立于研究项目。读取默认开启，写入与将库题录发送到模型分别授权；Agent 库工具还受当前会话外发授权约束，不提供修改授权、恢复或任意本机文件路径工具。库内写入采用 Drizzle 管理的独立表与迁移。
 

@@ -94,7 +94,7 @@ test('v3 library migration preserves CSL without inferring originals or formal k
       fileMustExist: true,
     });
     try {
-      expect(current.pragma('user_version', { simple: true })).toBe(6);
+      expect(current.pragma('user_version', { simple: true })).toBe(7);
     } finally {
       current.close();
     }
@@ -133,14 +133,14 @@ test('a future library version is rejected while its version and unfamiliar reco
       database
         .prepare('INSERT INTO future_records(id,value) VALUES(?,?)')
         .run('future-source', JSON.stringify(value));
-      database.pragma('user_version = 7');
+      database.pragma('user_version = 8');
     } finally {
       database.close();
     }
     await expect(catalog.initialize()).rejects.toMatchObject({ code: 'unavailable' });
     const preserved = new Database(path, { readonly: true, fileMustExist: true });
     try {
-      expect(preserved.pragma('user_version', { simple: true })).toBe(7);
+      expect(preserved.pragma('user_version', { simple: true })).toBe(8);
       expect(preserved.pragma('quick_check', { simple: true })).toBe('ok');
       expect(
         JSON.parse(
@@ -268,7 +268,7 @@ test('v4 organization migration preserves authority receipts and forbids cross-k
     catalog = undefined;
     const current = new Database(join(profile, 'library/library.sqlite'), { readonly: true });
     try {
-      expect(current.pragma('user_version', { simple: true })).toBe(6);
+      expect(current.pragma('user_version', { simple: true })).toBe(7);
       expect(
         current
           .prepare('SELECT kind,request,value FROM record_operations WHERE requestId=?')

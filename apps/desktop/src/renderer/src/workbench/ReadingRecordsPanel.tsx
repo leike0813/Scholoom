@@ -85,6 +85,169 @@ function readNoteDraft(key: string): NoteDraft | undefined {
   }
 }
 
+type NoteConversion = {
+  state: 'pending' | 'created';
+  input: BusinessParams<'library.createNote'>;
+};
+
+function readNoteConversion(key: string, record: ReadingRecord): NoteConversion | undefined {
+  try {
+    const value = JSON.parse(readDraft(key) || 'null') as Partial<NoteConversion> | null;
+    const input = value?.input;
+    if (
+      value &&
+      (value.state === 'pending' || value.state === 'created') &&
+      input &&
+      validateBusiness('library.createNote', 'params', input) &&
+      input.recordId === record.id &&
+      input.recordRevision === record.revision
+    )
+      return { state: value.state, input };
+  } catch {
+    /* An unreadable conversion draft remains available for inspection. */
+  }
+  return undefined;
+}
+
+function ConvertToNote({
+  client,
+  directory,
+  ready,
+  record,
+}: {
+  client: KernelClient;
+  directory: string;
+  ready: boolean;
+  record: ReadingRecord;
+}) {
+  const key = draftKey(directory, 'library-note-conversion', record.id, String(record.revision));
+  const [conversion, setConversion] = useState(() => readNoteConversion(key, record));
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    setConversion(readNoteConversion(key, record));
+    setBusy('');
+    setError('');
+    return () => {
+      mounted.current = false;
+    };
+  }, [key, record]);
+
+  const save = (value: NoteConversion) => {
+    writeDraft(key, JSON.stringify(value));
+    if (mounted.current) setConversion(value);
+  };
+
+  const create = async (input: BusinessParams<'library.createNote'>) => {
+    setBusy('create');
+    setError('');
+    try {
+      await client.call('library.createNote', input);
+      save({ state: 'created', input });
+    } catch (reason) {
+      if (mounted.current) setError(messageOf(reason));
+    } finally {
+      if (mounted.current) setBusy('');
+    }
+  };
+
+  const prepare = async () => {
+    if (!ready || busy || conversion) return;
+    setBusy('prepare');
+    setError('');
+    try {
+      const status = await client.call('library.status', {});
+      if (!status.read) throw new Error('当前文献库不可读取。');
+      if (!status.write) throw new Error('当前没有文献库写入权限。');
+      const input = {
+        libraryId: status.id,
+        noteId: crypto.randomUUID(),
+        title: [KIND_LABEL[record.kind], (record.quote || record.body).trim().slice(0, 80)]
+          .filter(Boolean)
+          .join(' · '),
+        content: '',
+        sourceId: record.sourceId,
+        recordId: record.id,
+        recordRevision: record.revision,
+      };
+      save({ state: 'pending', input });
+      if (mounted.current) setBusy('');
+      await create(input);
+    } catch (reason) {
+      if (mounted.current) {
+        setError(messageOf(reason));
+        setBusy('');
+      }
+    }
+  };
+
+  const check = async () => {
+    if (!conversion || busy) return;
+    setBusy('check');
+    setError('');
+    try {
+      await client.call('library.note', {
+        libraryId: conversion.input.libraryId,
+        noteId: conversion.input.noteId,
+      });
+      save({ state: 'created', input: conversion.input });
+    } catch (reason) {
+      if (mounted.current) setError(messageOf(reason));
+    } finally {
+      if (mounted.current) setBusy('');
+    }
+  };
+
+  if (conversion?.state === 'created')
+    return <p role="status">已转为库笔记，可在当前题录的笔记分区打开。</p>;
+
+  return (
+    <div>
+      {error ? (
+        <p className="business-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {conversion ? (
+        <div className="file-view-controls">
+          <span role="status">库笔记创建结果待核查。</span>
+          <button
+            type="button"
+            className="btn"
+            aria-busy={busy === 'check'}
+            disabled={!ready || !!busy}
+            onClick={() => void check()}
+          >
+            核查笔记创建结果
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-busy={busy === 'create'}
+            disabled={!ready || !!busy}
+            onClick={() => void create(conversion.input)}
+          >
+            按原输入重试创建
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="btn"
+          aria-busy={busy === 'prepare'}
+          disabled={!ready || !!busy}
+          onClick={() => void prepare()}
+        >
+          转为库笔记
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function prepareReadingRecord(
   adapter: ReadingRecordAdapter,
   evidence: Pick<ReadingRecord, 'kind' | 'quote' | 'location'>,
@@ -118,7 +281,7 @@ export function prepareReadingRecord(
 export function ReadingRecordsPanel({
   materialAvailable: available,
   adapter: suppliedAdapter,
-  client,
+  client: suppliedClient,
   enabled,
   readable,
   writable,
@@ -138,6 +301,7 @@ export function ReadingRecordsPanel({
   onRecords?: ((records: ReadingRecord[]) => void) | undefined;
   onLocate?: ((record: ReadingRecord) => void) | undefined;
 }) {
+  const client = suppliedClient ?? suppliedAdapter?.client;
   const legacyAdapter = useMemo(
     () => (client && attachment ? createReadingRecordAdapter(client, attachment) : undefined),
     [client, attachment],
@@ -630,6 +794,14 @@ export function ReadingRecordsPanel({
                   >
                     定位{locationLabel(record.location)}
                   </button>
+                ) : null}
+                {client ? (
+                  <ConvertToNote
+                    client={client}
+                    directory={directory}
+                    ready={active && writableAccess}
+                    record={record}
+                  />
                 ) : null}
                 <button
                   type="button"

@@ -440,6 +440,7 @@ test('resident project sessions switch files and preserve each project draft', a
     const input = uiPage.getByRole('textbox', { name: '研究指令' });
     const send = uiPage.getByRole('button', { name: '发送指令', exact: true });
     await alphaSession.click();
+    await expect(alphaEditor).toContainText('Alpha draft');
     await input.fill(alphaMessage);
     await send.click();
     await expect.poll(() => model.requests.length).toBe(1);
@@ -448,6 +449,7 @@ test('resident project sessions switch files and preserve each project draft', a
 
     await betaSession.click();
     await expect(uiPage.getByText(alphaMessage, { exact: true })).toHaveCount(0);
+    await expect(betaEditor).toContainText('Beta draft');
     await input.fill(betaMessage);
     await send.click();
     const navigation = uiPage.getByRole('region', { name: '会话管理', exact: true });

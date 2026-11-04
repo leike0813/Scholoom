@@ -481,6 +481,7 @@ for (const sourceKind of ['project', 'managed', 'linked'] as const) {
           basis: material.basis,
         });
       }
+      assert(source.ref.source === 'project' || source.ref.source === 'library');
       const content = entry(
         {
           kind: 'research-task',

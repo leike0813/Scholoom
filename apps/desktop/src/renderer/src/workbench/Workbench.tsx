@@ -33,7 +33,10 @@ import { TaskPanel } from './tasks/TaskPanel';
 
 const THEME_ORDER: readonly ThemeMode[] = ['system', 'light', 'dark'];
 const isGlobalTab = (tab: TabItem) =>
-  tab.resource?.locator.source === 'library' || tab.kind === 'library' || tab.kind === 'settings';
+  tab.resource?.locator.source === 'library' ||
+  tab.resource?.locator.source === 'note' ||
+  tab.kind === 'library' ||
+  tab.kind === 'settings';
 
 function ComposerDraft({
   storageKey,
@@ -450,7 +453,10 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
       const active = group?.tabs.find((tab) => tab.id === group.activeId);
       if (!active?.resource) return current;
       const key = resourceKey(active.resource);
-      if (active.resource.locator.source === 'library') {
+      if (
+        active.resource.locator.source === 'library' ||
+        active.resource.locator.source === 'note'
+      ) {
         if (mode !== 'source' && mode !== 'preview') return current;
         const preview = mode === 'preview';
         const target: TabItem = {

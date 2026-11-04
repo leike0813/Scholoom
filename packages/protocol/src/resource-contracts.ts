@@ -10,6 +10,11 @@ const libraryRef = object(
   { source: { const: 'library' }, attachmentId: id, materialVersionId: id },
   ['source', 'attachmentId', 'materialVersionId'],
 );
+const noteRef = object({ source: { const: 'note' }, libraryId: id, noteId: id }, [
+  'source',
+  'libraryId',
+  'noteId',
+]);
 const renderRef = object({ source: { const: 'render' }, projectId: id, outputId: id }, [
   'source',
   'projectId',
@@ -23,7 +28,7 @@ export const renderInputSchema = object(
   },
   ['ref', 'basis', 'dependencies'],
 );
-export const resourceRefSchema = { anyOf: [projectRef, libraryRef, renderRef] } as const;
+export const resourceRefSchema = { anyOf: [projectRef, libraryRef, renderRef, noteRef] } as const;
 export const resourceEvidenceSchema = object({ ref: resourceRefSchema, basis: id, role: id }, [
   'ref',
   'basis',
@@ -33,6 +38,7 @@ export const resourceLocatorSchema = {
     object({ ...projectRef.properties, path: id }, ['source', 'projectId', 'fileId']),
     object({ ...projectRef.properties, path: id }, ['source', 'projectId', 'path']),
     libraryRef,
+    noteRef,
     renderRef,
   ],
 } as const;

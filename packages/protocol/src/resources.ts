@@ -248,6 +248,8 @@ export type ResourceProjectPort = {
     ) => Promise<ProjectExecutionOutputs['project.saveFile']>;
   };
 export type ResourceLibraryMethod =
+  | 'library.note'
+  | 'library.saveNote'
   | 'library.attachment'
   | 'library.status'
   | 'library.readAttachment'

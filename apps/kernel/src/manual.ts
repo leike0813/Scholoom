@@ -374,6 +374,8 @@ export class ManualApplication {
           library: Object.fromEntries(
             [
               'attachment',
+              'note',
+              'saveNote',
               'status',
               'readAttachment',
               'pdfInfo',
@@ -1176,6 +1178,17 @@ export class ManualApplication {
     if (!this.isInstructionAdmission(context)) this.resourceUsed(context, ref);
     return result;
   }
+  private noteWriteCheck(
+    input: { libraryId: string; noteId: string },
+    context: CallContext,
+  ): () => void {
+    if (context.role !== 'execution' && context.principal.kind !== 'agent') return () => {};
+    return this.resourceAuthorization(
+      context,
+      { source: 'note', libraryId: input.libraryId, noteId: input.noteId },
+      true,
+    );
+  }
   private resourceAuthorization(
     context: CallContext,
     ref: ResourceRef | { source: 'project'; projectId: string },
@@ -1189,7 +1202,8 @@ export class ManualApplication {
         throw new OperationError('permissionDenied', '指令受理检查不提供资源写入。');
       if (
         (context.role !== 'execution' && !this.isInstructionAdmission(context)) ||
-        !['harness', 'programs'].includes(context.moduleId) ||
+        (!['harness', 'programs'].includes(context.moduleId) &&
+          !(ref.source === 'note' && context.moduleId === 'editor')) ||
         context.principal.kind !== 'agent' ||
         context.principal.id !== context.sessionId ||
         !context.projectId ||
@@ -1203,7 +1217,7 @@ export class ManualApplication {
         throw new OperationError('instanceMismatch', '来源项目实例已变化。');
       if (origin.project.trust !== 'trusted')
         throw new OperationError('permissionDenied', '来源项目外发未授权。');
-      if (ref.source === 'library') {
+      if (ref.source === 'library' || ref.source === 'note') {
         if (context.targetRead)
           throw new OperationError('permissionDenied', '不能扩大目标读取范围。');
         this.library.check('read');
@@ -1369,7 +1383,7 @@ export class ManualApplication {
         for (const item of evidence) {
           const scoped = scope(item.ref);
           await this.resourceOperation(scoped, item.ref, false, async () => {
-            if (item.ref.source === 'library') {
+            if (item.ref.source === 'library' || item.ref.source === 'note') {
               this.library.check('read');
               if (context.role === 'execution' || this.isInstructionAdmission(context))
                 this.library.check('send');
@@ -1406,7 +1420,7 @@ export class ManualApplication {
           throw new OperationError('permissionDenied', '不能扩大报告目标读取范围。');
         return this.resourceAuthorization(scoped, ref, false);
       }
-      if (ref.source === 'library')
+      if (ref.source === 'library' || ref.source === 'note')
         return () => {
           this.library.check('read');
           if (access === 'send') this.library.check('send');
@@ -2062,6 +2076,22 @@ export class ManualApplication {
     'library.readingRecords': async (input) => {
       return this.library.readingRecords(input);
     },
+    'library.notes': async (input) => this.library.notes(input),
+    'library.note': async (input) => this.library.note(input),
+    'library.createNote': async (input, context) =>
+      this.library.createNote(
+        input,
+        context.principal,
+        context.signal,
+        this.noteWriteCheck(input, context),
+      ),
+    'library.saveNote': async (input, context) =>
+      this.library.saveNote(
+        input,
+        context.principal,
+        context.signal,
+        this.noteWriteCheck(input, context),
+      ),
     'library.readingRecord': async (input) => {
       return this.library.readingRecord(input.recordId);
     },

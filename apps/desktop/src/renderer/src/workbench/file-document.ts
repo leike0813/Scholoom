@@ -28,10 +28,12 @@ export function fileDocument(key: string, legacyKey: string) {
     const stored = readDraft(key) || readDraft(legacyKey);
     let content = '';
     let visualRecovery: unknown;
+    let source: FileContent | undefined;
     try {
       const draft = JSON.parse(stored);
       content = draft.content ?? '';
       visualRecovery = draft.visualRecovery;
+      source = draft.source;
     } catch {}
     if (stored && !readDraft(key)) writeDraft(key, stored);
     if (legacyKey !== key) writeDraft(legacyKey, '');
@@ -41,7 +43,7 @@ export function fileDocument(key: string, legacyKey: string) {
       value: {
         content,
         visualRecovery,
-        source: undefined,
+        source,
         error: '',
         diskChanged: false,
         loaded: false,
@@ -78,6 +80,7 @@ export function fileDocument(key: string, legacyKey: string) {
           JSON.stringify({
             content: current.value.content,
             visualRecovery: current.value.visualRecovery,
+            source: current.value.source,
           }),
         );
       for (const listener of current.listeners) listener();

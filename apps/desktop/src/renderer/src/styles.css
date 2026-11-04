@@ -2615,6 +2615,21 @@ button.composer-picker:disabled {
   flex-wrap: wrap;
   margin-bottom: calc(var(--space-unit) * 2);
 }
+.note-source {
+  max-height: 20vh;
+  overflow: auto;
+  padding: calc(var(--space-unit) * 2);
+  border-bottom: 1px solid var(--border);
+}
+.note-source :is(p, blockquote) {
+  margin-block: calc(var(--space-unit) * 2);
+}
+.file-editor--note {
+  overflow: auto;
+}
+.file-editor--note > .source-editor {
+  min-height: calc(var(--space-unit) * 45);
+}
 .codemirror-host {
   border: 1px solid var(--border);
   min-height: calc(var(--space-unit) * 45);

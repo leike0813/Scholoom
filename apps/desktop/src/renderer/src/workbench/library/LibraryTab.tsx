@@ -3,6 +3,7 @@ import type {
   CslMetadata,
   LibraryAttachment,
   LibraryBatch,
+  LibraryNote,
   LibraryStatus,
 } from '@scholoom/protocol';
 import {
@@ -27,6 +28,7 @@ import { CollectionNavigation } from './CollectionNavigation';
 import { LibraryToolbar } from './LibraryToolbar';
 import { type LibraryDetailsContribution, PublishLibraryDetails } from './library-details';
 import { librarySaves, readLibraryNavigation, readLibrarySelection } from './library-state';
+import { ReadingSection } from './ReadingSection';
 import { TrashSection } from './TrashSection';
 import { useLibraryRead as useRead } from './useLibraryRead';
 
@@ -64,6 +66,7 @@ interface LibraryTabProps {
   enabled: boolean;
   details: LibraryDetailsContribution;
   onOpenResource?: ((material: LibraryAttachment) => void) | undefined;
+  onOpenNote?: ((note: LibraryNote, libraryId: string) => void) | undefined;
 }
 
 export function LibraryTab(props: LibraryTabProps) {
@@ -107,6 +110,7 @@ function LibraryContents({
   enabled,
   details,
   onOpenResource,
+  onOpenNote,
   scope,
   status,
   revision,
@@ -666,6 +670,20 @@ function LibraryContents({
         tick={revision}
       />
 
+      <details className="library-management">
+        <summary>独立笔记</summary>
+        <ReadingSection
+          client={client}
+          libraryId={status.value.id}
+          sourceId={null}
+          enabled={enabled}
+          readable={readable}
+          writable={writable}
+          tick={revision}
+          onOpenNote={onOpenNote}
+        />
+      </details>
+
       {batch ? (
         <p role="status" aria-label="批次进度">
           {BATCH_STATE[batch.state]} · 已处理 {batch.processed}/{batch.total} · 失败 {batch.failed}
@@ -1058,8 +1076,14 @@ function LibraryContents({
                   {exclusions.length ? (
                     <ul>
                       {exclusions.map((exclusion) => (
-                        <li key={exclusion.attachmentId}>
-                          附件资料未纳入：
+                        <li
+                          key={
+                            'attachmentId' in exclusion
+                              ? `attachment:${exclusion.attachmentId}`
+                              : `note:${exclusion.noteId}:${exclusion.file}`
+                          }
+                        >
+                          {'attachmentId' in exclusion ? '附件资料未纳入：' : '笔记正文未纳入：'}
                           {EXCLUSION_REASON[exclusion.reason] ?? '原因未读取'}
                         </li>
                       ))}
@@ -1106,6 +1130,7 @@ function LibraryContents({
               tick={revision}
               onBatch={applyBatch}
               onOpenResource={onOpenResource}
+              onOpenNote={onOpenNote}
               metadata={
                 <div className="catalog-section" id="section-metadata">
                   {detail ? (
