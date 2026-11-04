@@ -2160,6 +2160,14 @@ export class ManualApplication {
       context.signal?.throwIfAborted();
       return this.library.revertOrganization(input);
     },
+    'library.changeTrash': async (input, context) => {
+      if (context.principal.kind === 'agent') this.checkExecutionContext(context);
+      context.signal?.throwIfAborted();
+      return this.library.changeTrash(input, context.principal, context.signal);
+    },
+    'library.trash': async (input) => this.library.trash(input),
+    'library.trashHistory': async (input) => this.library.trashHistory(input),
+    'library.trashResult': async (input) => this.library.trashResult(input),
     'library.grant': async (input) => {
       return this.library.grant(input);
     },

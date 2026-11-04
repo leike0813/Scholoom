@@ -45,6 +45,7 @@ export type Inputs = {
   'library.backups': FromSchema<(typeof businessSchemas)['library.backups']['params']>;
   'library.batch': FromSchema<(typeof businessSchemas)['library.batch']['params']>;
   'library.batches': FromSchema<(typeof businessSchemas)['library.batches']['params']>;
+  'library.changeTrash': FromSchema<(typeof businessSchemas)['library.changeTrash']['params']>;
   'library.collections': FromSchema<(typeof businessSchemas)['library.collections']['params']>;
   'library.commitRecords': FromSchema<(typeof businessSchemas)['library.commitRecords']['params']>;
   'library.commitResult': FromSchema<(typeof businessSchemas)['library.commitResult']['params']>;
@@ -109,6 +110,9 @@ export type Inputs = {
     (typeof businessSchemas)['library.searchDocument']['params']
   >;
   'library.status': FromSchema<(typeof businessSchemas)['library.status']['params']>;
+  'library.trash': FromSchema<(typeof businessSchemas)['library.trash']['params']>;
+  'library.trashHistory': FromSchema<(typeof businessSchemas)['library.trashHistory']['params']>;
+  'library.trashResult': FromSchema<(typeof businessSchemas)['library.trashResult']['params']>;
   'library.update': FromSchema<(typeof businessSchemas)['library.update']['params']>;
   'programs.authorizeEnvironment': FromSchema<
     (typeof businessSchemas)['programs.authorizeEnvironment']['params']
@@ -243,6 +247,7 @@ export type Outputs = {
   'library.backups': FromSchema<(typeof businessSchemas)['library.backups']['result']>;
   'library.batch': FromSchema<(typeof businessSchemas)['library.batch']['result']>;
   'library.batches': FromSchema<(typeof businessSchemas)['library.batches']['result']>;
+  'library.changeTrash': FromSchema<(typeof businessSchemas)['library.changeTrash']['result']>;
   'library.collections': FromSchema<(typeof businessSchemas)['library.collections']['result']>;
   'library.commitRecords': FromSchema<(typeof businessSchemas)['library.commitRecords']['result']>;
   'library.commitResult': FromSchema<(typeof businessSchemas)['library.commitResult']['result']>;
@@ -307,6 +312,9 @@ export type Outputs = {
     (typeof businessSchemas)['library.searchDocument']['result']
   >;
   'library.status': FromSchema<(typeof businessSchemas)['library.status']['result']>;
+  'library.trash': FromSchema<(typeof businessSchemas)['library.trash']['result']>;
+  'library.trashHistory': FromSchema<(typeof businessSchemas)['library.trashHistory']['result']>;
+  'library.trashResult': FromSchema<(typeof businessSchemas)['library.trashResult']['result']>;
   'library.update': FromSchema<(typeof businessSchemas)['library.update']['result']>;
   'programs.authorizeEnvironment': FromSchema<
     (typeof businessSchemas)['programs.authorizeEnvironment']['result']

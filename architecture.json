@@ -298,11 +298,16 @@
         "research.method",
         "research.attempts",
         "research.invoke",
+        "research.literatureRuntime",
         "research.progress",
         "library.check",
         "library.selection",
         "library.checkSelection",
         "library.list",
+        "library.changeTrash",
+        "library.trash",
+        "library.trashHistory",
+        "library.trashResult",
         "library.get",
         "library.ingest",
         "library.batch",
@@ -376,7 +381,10 @@
         "@scholoom/protocol/resources",
         "@scholoom/platform/node"
       ],
-      "systemAdapters": [{ "path": "src/content.ts", "apis": ["fs/promises"] }],
+      "systemAdapters": [
+        { "path": "src/content.ts", "apis": ["fs/promises"] },
+        { "path": "src/literature-runtime.ts", "apis": ["fs/promises"] }
+      ],
       "provides": [],
       "consumes": [
         "project.check",

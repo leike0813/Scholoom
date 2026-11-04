@@ -39,7 +39,13 @@ import type {
   ResearchProgressPort,
   ResearchToolsPort,
 } from '@scholoom/protocol/research';
-import { ResearchRecords, ResearchRuntime, researchDelegationRoles } from '@scholoom/research/node';
+import {
+  graphArtifactOperation,
+  LiteratureRuntime,
+  ResearchRecords,
+  ResearchRuntime,
+  researchDelegationRoles,
+} from '@scholoom/research/node';
 import { executionGraphs } from './execution-graphs.js';
 import { type FileExecutionFacts, type FoundationMethod, ManualApplication } from './manual.js';
 import type { ReportViewInstallation } from './report-views.js';
@@ -56,6 +62,7 @@ export class KernelApplication extends ManualApplication {
   readonly modelConfigs: ModelConfigStore;
   readonly harness: Harness;
   readonly research: ResearchRuntime;
+  private readonly literatureRuntime: LiteratureRuntime;
   private readonly originFacts:
     | ((
         context: CallContext,
@@ -79,6 +86,7 @@ export class KernelApplication extends ManualApplication {
       isolatedZotero?: IsolatedZotero;
       zoteroRuntime?: ZoteroRuntime;
       reportInstallation?: ReportViewInstallation;
+      literaturePython?: string;
     } = {},
   ) {
     super(
@@ -95,6 +103,36 @@ export class KernelApplication extends ManualApplication {
     const configs = new ModelConfigStore(join(directory, 'credentials'));
     this.modelConfigs = configs;
     this.models = new ModelAccess(this.credentials, configs, options.modelEndpoint);
+    this.literatureRuntime = new LiteratureRuntime({
+      python: options.literaturePython,
+      processes: this.processes,
+      directory: (context, origin) =>
+        join(
+          this.projects.get(context.projectId!).internal,
+          'literature-analysis',
+          graphArtifactOperation(origin, context.sessionId!),
+        ),
+      check: async (context) => {
+        this.harness.checkExecutionContext(context);
+        await this.modulePort(context, 'research').call('project.check', {
+          projectId: context.projectId!,
+          access: 'send',
+        });
+        const graph = (
+          await this.harness.executions({
+            projectId: context.projectId!,
+            sessionId: context.sessionId!,
+            runId: context.runId!,
+            limit: 1,
+          })
+        ).runs[0]?.graph;
+        if (graph?.materials?.some((item) => item.ref.source === 'library')) {
+          this.library.check('read');
+          this.library.check('send');
+        }
+      },
+      resources: (context) => this.executionResources(context),
+    });
     this.research = new ResearchRuntime(
       (projectId, sessionId) => {
         this.projects.get(projectId).touch();
@@ -323,9 +361,37 @@ export class KernelApplication extends ManualApplication {
           this.graphAdmissions.delete(signal);
         }
       },
+      (input, context) =>
+        this.modulePort(context, 'harness').call('research.literatureRuntime', input),
     );
     this.broker.register('runtime', this.handlers);
     this.broker.register('runtime-internal', {
+      'research.literatureRuntime': async (input, context) => {
+        this.harness.checkExecutionContext(context);
+        const current = (
+          await this.harness.executions({
+            projectId: context.projectId!,
+            sessionId: context.sessionId!,
+            runId: context.runId!,
+            limit: 1,
+          })
+        ).runs[0];
+        const graph = current?.graph;
+        if (
+          graph?.graphId !== 'scholoom.literature-analysis' ||
+          graph.originInstructionId !== input.originInstructionId
+        )
+          throw new OperationError('permissionDenied', '文献runtime不属于当前源码图。');
+        if (
+          input.source &&
+          !graph.materials?.some(
+            (item) =>
+              item.basis === input.source?.basis && isDeepStrictEqual(item.ref, input.source.ref),
+          )
+        )
+          throw new OperationError('permissionDenied', '原文不属于本次受理材料。');
+        return this.literatureRuntime.call(input, context);
+      },
       'harness.executionFacts': (_input, context) => this.harness.executionFacts(context),
       'harness.executions': (input, context) => {
         if (

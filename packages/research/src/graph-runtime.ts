@@ -394,7 +394,10 @@ export class ResearchGraphRuntime {
             );
             if (result) checks.reads.push(result);
           }
-          for (const role of call.graph.delivery.roles) {
+          for (const role of new Set([
+            ...call.graph.delivery.roles,
+            ...(run.graphProgress?.evidence.roleResults?.map((item) => item.role) ?? []),
+          ])) {
             const roleResults = run.graphProgress?.evidence.roleResults;
             if (roleResults !== undefined) {
               const matches = roleResults.filter((item) => item.role === role);

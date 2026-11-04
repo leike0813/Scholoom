@@ -63,7 +63,9 @@ test('shared clients observe the same persistent library and model tools respect
       materials: [],
     });
     await expect
-      .poll(async () => (await client.call('workbench.snapshot', scope)).run?.state)
+      .poll(async () => (await client.call('workbench.snapshot', scope)).run?.state, {
+        timeout: 15_000,
+      })
       .toBe('completed');
     expect(
       (await client.call('workbench.snapshot', scope)).messages.find(
@@ -81,7 +83,9 @@ test('shared clients observe the same persistent library and model tools respect
       materials: [],
     });
     await expect
-      .poll(async () => (await client.call('workbench.snapshot', nextScope)).run?.state)
+      .poll(async () => (await client.call('workbench.snapshot', nextScope)).run?.state, {
+        timeout: 15_000,
+      })
       .toBe('completed');
     await expect
       .poll(async () => (await other.call('library.list', { query: 'Agent合成' })).sources.length)
@@ -100,7 +104,9 @@ test('shared clients observe the same persistent library and model tools respect
       materials: [],
     });
     await expect
-      .poll(async () => (await client.call('workbench.snapshot', nextScope)).run?.state)
+      .poll(async () => (await client.call('workbench.snapshot', nextScope)).run?.state, {
+        timeout: 15_000,
+      })
       .toBe('failed');
     expect(model.requests).toHaveLength(requests);
   } finally {

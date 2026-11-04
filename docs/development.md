@@ -91,6 +91,10 @@ Agent、能力子执行与 PDF 共用宿主持有的进程容量，默认活动 
 
 组织更正通过共同客户端的`library.organize/organizationResult/organizationEdit/revertOrganization`进入宿主broker及唯一library。显式提交libraryId、requestId与最多100项sourceId／revision，仅更正集合成员与标签；省略不改、空数组清空，纯重排不增加条目修订。请求及捕获的可逆依据各限256KiB，差异分页最多100项且整包不超过512KiB。撤销／重做再次核对整条题录修订、记录代次及原库身份；恢复副本可查询旧回执，重新授予write仍不能撤销原库记录。unknown仅按原ID查询，notFound不自动重放。handler核可信Agent执行上下文，领域持续核read／write，模型外发仍沿原send授权；没有新增root工具或批量GUI。library v4→v5保留原authority回执，组织／撤销重做复用唯一record_operations。真实CLI重启／备份恢复验收入口为`tests/kernel/library-organization-rpc.spec.ts`，既有工作台单一选择／CSL草稿兼容性沿`tests/ui/library.spec.ts`的organization场景，完整范围及证据见[组织变更](../openspec/changes/archive/2026-10-30-complete-library-organization/delivery.md)。
 
+题录与附件回收经 `library.changeTrash/trash/trashHistory/trashResult` 共用同一库。宿主绑定操作者，普通读取与异步返回均核对删除状态；`objectDeleted` 后 Agent 查询删除事实并等待用户选择，不替换引用。回收后再摄取使用新身份，恢复保留原身份并拒绝活动对象冲突。v5→v6迁移保留旧数据和受保护副本。永久删除先持久保存 `purging`／`pending`，有界清理自有文件、业务正文及历史，保留必要删除事实与请求幂等；中断后查询原回执，用户明确接续原请求。独立备份使用新库身份，旧请求只查询；副本可明确创建自己的清理请求。外链原文件及既有备份保持，不承诺安全擦除。
+
+回收工作台入口在题录／附件行和分页回收站，具体契约与当前验证见[回收交付](../openspec/changes/archive/2026-11-04-add-library-trash-and-recovery/delivery.md)。定向测试为 `library-trash.spec.ts`、`library-trash-rpc.spec.ts` 和迁移用例。冻结产品构建后的双宿主验证使用 `node node_modules/@playwright/test/cli.js test --config tests/fixtures/library-trash/playwright.config.ts`；该配置建立隔离数据目录，默认在6391端口复用产品静态服务并由 teardown 收尾，不启动开发服务器。
+
 `ManagedCommands.start/cancel` 使用宿主登记的工作区和有界观察端口，启动意图先确认，输出分片确认后放行，`started` 不代表应用 ready；日志、退出和 `stopped` 分别核对，观察失败保留原占用。有限长时限由 `command-deadline` 分段，null 无总期限。宿主私有`launchInput`只经有界stdin供应并在发送前再次核对授权，产品参数不能颁发凭据。`HostConnection`复用此机制提供独立认证listener／双向RPC／应用ready及正常shutdown；消费端口在装配时注入，不依赖programs或BBT业务。定向入口为`host-connection.spec.ts`、`command-observation.spec.ts`、`managed-commands.spec.ts`。
 
 项目容器统一为 v4→v5 委派结构→v6 程序运行结构，各步保留保护源副本并事务推进。旧未发布 program-only v5 明确拒绝且保留现场，不自动改写；领域记录恢复钩子等实际模块合入后组合。相关回归为 `project-container.spec.ts`、`project-migration-chain.spec.ts`、`project-recovery.spec.ts`。这些结构已准备不代表领域业务或界面已交付。
@@ -448,6 +452,14 @@ pnpm kernel cancel --project PROJECT_ID --session SESSION_ID
 材料分析内容与来源位于 `packages/research/src/builtin/`，随科研包构建复制，仍使用内置 JSON 形式 YAML 声明及既有能力入口。科研业务 Graph 采用源码注册，节点指导及资源随整体实现版本维护；用户／项目自定义 Graph 后置。当前能力记录在项目数据库中，沿既有备份与独立副本恢复保存。
 
 ### 科研 Graph
+
+`scholoom.literature-analysis@1` 是单篇文献分析生产图，由宿主与 worker 同源注册。Agent 根据自然对话取得唯一原文 Evidence，配置已有项目成果目录 `outputDirectory`、`language`（默认 `zh-CN`）、`scoreOnly`（默认 false）及可选 `identifier`；目录需由已有文件操作创建。首批接受文本或PDF，不接受任务输入快照。完整模式生成 Digest、评分、参考文献、引文JSON／Markdown、匹配元数据及过程文件；仅评分模式只保存评分及过程。产物保存在项目，未替代库级分析记录。
+
+业务步骤由 TypeScript LangGraph 承载，语义节点复用共同模型配置、根预算及指令消费。确定性 Python 桥只调用固定源 runtime，不取得模型凭据；进程纳入共享准入、取消及停止确认。宿主配置目录的 `literature-runtime.json` 使用 `{ "python": "/absolute/path/to/prepared/python" }`，解释器需预先准备源运行依赖（Jinja2、jsonschema，PDF另需解析器）；未配置时明确不可用，不自动安装依赖。完整 Python 转换图及 CLI 另需应用 `pyproject.toml` 声明的 LangGraph 等依赖。
+
+单篇原文快照最多8MiB、PDF最多100页；准备上下文及单次原生JSON输出最多1MiB，含原文双份视图，超过时明确停止，不能由原文件大小推断一定可分析。公开文件每项最多256KiB。过程目录及原操作回执留在项目私有目录；效果未知时只核查原身份，不自动重放。来源版本变化、删除或源校验失败保留现场，明确核查后用“继续核查：具体处理说明”接续。所有已返回成果角色都参与保存／关联／可读性检查。
+
+`packages/research/workflows/literature-analysis-graph` 同时保留由项目 skill-to-graph 转换的独立 Python 应用，运行入口及源契约映射见其 README／CONTRACT。完整源快照保持不变，Biome 排除第三方内容，Python 缓存不入版本控制。独立 MiniMax 样本、失败与修正现场、内容审查及生产验证范围见[转换交付记录](../openspec/changes/archive/2026-11-04-convert-literature-analysis-to-graph/delivery.md)。定向验证设置 `SCHOOLOOM_LITERATURE_PYTHON` 后运行 `pnpm test:kernel tests/kernel/literature-runtime.spec.ts tests/kernel/literature-analysis.spec.ts`；双宿主静态产品夹具为 `tests/fixtures/literature-analysis/playwright.config.ts`。未设置解释器时相关实跑用例明确跳过。
 
 普通会话的Agent使用 `discover_research_workflows`、`load_research_workflow` 和 `start_research_workflow`，根据对话组装预设流程输入；`read_research_workflow_calls`核查原工作。工具在harness meta保存稳定请求，当前Agent进程与子执行退出后宿主重新核查授权、材料版本与当前会话，再经内部`research.startGraph`交接。取消或当前工作已变化时不启动，未知状态保留原记录，不在重启或新指令时自动重放。派生指令由宿主标记`origin:'agent'`，界面不把它投影为用户输入。流程完成后的新对话不继承业务图checkpoint，仍从持久材料和真实会话承接。
 

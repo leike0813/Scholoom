@@ -15,6 +15,7 @@ import {
   type KernelEndpoint,
   type KernelStatus,
   limits,
+  OperationError,
   protocolVersion,
 } from '@scholoom/protocol';
 import type { KernelApplication } from './application.js';
@@ -314,8 +315,20 @@ export async function serveKernel(
     const hostSettings = await loadHostSettings(canonical);
     const reportInstallation =
       hostSettings.state === 'invalid' ? undefined : await loadReportInstallation(canonical);
+    let literaturePython: string | undefined;
+    try {
+      const runtime = JSON.parse(
+        await readFile(join(canonical, 'literature-runtime.json'), 'utf8'),
+      ) as { python?: unknown };
+      if (typeof runtime.python !== 'string' || runtime.python !== resolve(runtime.python))
+        throw new OperationError('invalidRequest', '文献分析配置需要绝对Python解释器路径。');
+      literaturePython = runtime.python;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
     const application = new KernelApplication(canonical, {
       ...options,
+      ...(literaturePython ? { literaturePython } : {}),
       ...(reportInstallation ? { reportInstallation } : {}),
       zoteroRuntime: {
         kernelInstanceId: status.instanceId,

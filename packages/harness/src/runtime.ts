@@ -586,6 +586,10 @@ export class Harness {
       check: () => void,
       signal: AbortSignal,
     ) => Promise<{ invocationId: string; instructionId: string; runId: string }>,
+    private readonly literatureRuntimePort?: (
+      input: import('@scholoom/protocol/research').ResearchModuleInputs['research.literatureRuntime'],
+      context: CallContext,
+    ) => Promise<import('@scholoom/protocol/research').LiteratureRuntimeResult>,
   ) {}
 
   async initialize(): Promise<void> {
@@ -1890,6 +1894,20 @@ export class Harness {
       const executionResources = this.executionResources;
       const remoteOptions = {
         diagnosticScope: { projectId: project.id, sessionId: run.sessionId, runId: run.id },
+        ...(this.literatureRuntimePort && binding.originInstructionId
+          ? {
+              literatureRuntime: (
+                request: import('@scholoom/protocol/execution').ExecutionControlInputs['execution.literatureRuntime'],
+                runtimeSignal: AbortSignal,
+              ) => {
+                this.checkExecutionContext(context);
+                return this.literatureRuntimePort!(
+                  { ...request, originInstructionId: binding.originInstructionId! },
+                  { ...context, signal: runtimeSignal },
+                );
+              },
+            }
+          : {}),
         ...(model
           ? {
               model,
@@ -2040,7 +2058,7 @@ export class Harness {
       model: Awaited<ReturnType<ModelAccess['execution']>>;
       remote: Pick<
         ConstructorParameters<typeof RemoteAgent>[0],
-        'registered' | 'confirm' | 'onGraph' | 'resources' | 'acquireModel'
+        'registered' | 'confirm' | 'onGraph' | 'resources' | 'acquireModel' | 'literatureRuntime'
       >;
     },
   ): Promise<void> {
@@ -3017,6 +3035,9 @@ export class Harness {
           ...(prepared
             ? {
                 registered: prepared.remote.registered,
+                ...(prepared.remote.literatureRuntime
+                  ? { literatureRuntime: prepared.remote.literatureRuntime }
+                  : {}),
                 confirm: prepared.remote.confirm,
                 onGraph: prepared.remote.onGraph,
                 resources: prepared.remote.resources,
@@ -3405,7 +3426,7 @@ export class Harness {
             },
             ...libraryToolMethods.map((method) => ({
               name: method.replace('.', '_'),
-              description: `共同文献库 ${method}。importProjectFiles只接受当前授权项目内相对路径，返回批次引用，用batch核查逐项结果。附件登记不等于可读；readAttachment按引用返回有界原字节base64，不表示已解析正文。EPUB/HTML用documentInfo分页章节、readDocumentSection分段正文（textOnly省略渲染节点）、searchDocument按nextCursor继续，complete才表示覆盖结束；文本位置沿normalizationVersion/sectionId/start/end，摘录须与该UTF-16区间一致。阅读记录绑定材料版本；quote是摘录，body是你的解释；更正/移除先读修订号，未知创建按原recordId核查。库读取/写入/外发均需授权；未知批次先按原batchId核查。`,
+              description: `共同文献库 ${method}。importProjectFiles只接受当前授权项目内相对路径，返回批次引用，用batch核查逐项结果。附件登记不等于可读；readAttachment按引用返回有界原字节base64，不表示已解析正文。EPUB/HTML用documentInfo分页章节、readDocumentSection分段正文（textOnly省略渲染节点）、searchDocument按nextCursor继续，complete才表示覆盖结束；文本位置沿normalizationVersion/sectionId/start/end，摘录须与该UTF-16区间一致。阅读记录绑定材料版本；quote是摘录，body是你的解释；更正/移除先读修订号，未知创建按原recordId核查。库读取/写入/外发均需授权；未知批次先按原batchId核查。objectDeleted时先用trashHistory核查删除事实，暂停并等待用户选择恢复或调整引用，不寻找替代材料。回收变更结果未知只查询原trashResult，pending清理须按其原request明确接续，不自动重放。`,
               schema:
                 method === 'library.importProjectFiles'
                   ? {

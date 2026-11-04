@@ -67,7 +67,10 @@ export function assessGraphDelivery(
         : !checks.reads.some((read) => same(read, material) && completeTextRead(read)))
     )
       issues.push({ code: 'inputNotRead', resource: material });
-  for (const role of graph.delivery.roles) {
+  for (const role of new Set([
+    ...graph.delivery.roles,
+    ...(progress?.evidence.roleResults?.map((item) => item.role) ?? []),
+  ])) {
     const artifact = checks.artifacts.find((item) => item.role === role);
     const roleResults = progress?.evidence.roleResults;
     const saved =

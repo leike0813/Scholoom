@@ -1,6 +1,7 @@
 import type { KernelClient } from '@scholoom/client';
 import type { LibraryAttachment, LibraryBatch } from '@scholoom/protocol';
 import { useEffect, useRef, useState } from 'react';
+import { AttachmentTrashActions } from './library/TrashActions';
 import { ReadingRecordsPanel } from './ReadingRecordsPanel';
 import { readerKindForName } from './reader-material';
 
@@ -379,6 +380,14 @@ export function AttachmentsPanel({
                     </button>
                   </>
                 ) : null}
+                <AttachmentTrashActions
+                  key={`${attachment.id}:${attachment.materialVersionId}`}
+                  client={client}
+                  target={{ kind: 'attachment', id: attachment.id }}
+                  title={attachment.name}
+                  writable={writable && readable}
+                  onChanged={() => setReload((value) => value + 1)}
+                />
               </div>
               {rowError?.id === attachment.id ? (
                 <p className="business-error" role="alert">

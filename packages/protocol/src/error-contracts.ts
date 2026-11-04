@@ -13,6 +13,7 @@ export const errorInfoSchema = {
         'permissionDenied',
         'startupFailed',
         'notFound',
+        'objectDeleted',
         'contentChanged',
         'targetAmbiguous',
         'tooLarge',

@@ -27,6 +27,7 @@ import { CollectionNavigation } from './CollectionNavigation';
 import { LibraryToolbar } from './LibraryToolbar';
 import { type LibraryDetailsContribution, PublishLibraryDetails } from './library-details';
 import { librarySaves, readLibraryNavigation, readLibrarySelection } from './library-state';
+import { TrashSection } from './TrashSection';
 import { useLibraryRead as useRead } from './useLibraryRead';
 
 const PAGE = 25;
@@ -657,6 +658,14 @@ function LibraryContents({
         readable={readable}
       />
 
+      <TrashSection
+        client={client}
+        libraryId={status.value.id}
+        readable={readable}
+        writable={writable}
+        tick={revision}
+      />
+
       {batch ? (
         <p role="status" aria-label="批次进度">
           {BATCH_STATE[batch.state]} · 已处理 {batch.processed}/{batch.total} · 失败 {batch.failed}
@@ -1088,6 +1097,7 @@ function LibraryContents({
               已选 {catalogSelection.items.length} 项 · 主选：{detail?.metadata.title ?? '无'}
             </p>
             <CatalogItemPane
+              libraryId={status.value.id}
               entry={detail ?? null}
               client={client}
               enabled={enabled}

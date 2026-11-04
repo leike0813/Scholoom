@@ -3,6 +3,9 @@ dist/
 out/
 release/
 *.tsbuildinfo
+__pycache__/
+.pytest_cache/
+.langgraph_api/
 packages/editor/vendor/**/types/
 playwright-report/
 test-results/
