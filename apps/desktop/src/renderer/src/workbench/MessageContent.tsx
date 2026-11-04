@@ -7,6 +7,13 @@ import { graphPrompt, graphResults, graphStateLabel } from './projection';
 import { resourceSourceLabels } from './resource-controller';
 import type { WorkbenchSession } from './session';
 
+const graphRoleLabels: Record<string, string> = {
+  report: '报告',
+  process: '研究过程',
+  'evidence-review': '证据审核',
+  'evidence-selection': '纳入选择快照',
+};
+
 export const MessageFiles = createContext<{
   documentKey: string;
   openFile: WorkbenchSession['openMessageFile'];
@@ -55,11 +62,7 @@ export function GraphRunContent({ run }: { run: Run }) {
               >
                 <div className="artifact-card__info">
                   <span className="artifact-card__name">
-                    {row.role === 'report'
-                      ? '报告'
-                      : row.role === 'process'
-                        ? '研究过程'
-                        : (row.role ?? '成果')}
+                    {graphRoleLabels[row.role ?? ''] ?? row.role ?? '成果'}
                     {resource ? ` · ${resource.name}` : ''}
                   </span>
                   {resource?.path ? (
