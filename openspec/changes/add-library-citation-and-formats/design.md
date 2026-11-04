@@ -62,4 +62,4 @@ sequenceDiagram
 
 主线接入时，Agent批次授权回调由ingest与resume共用，每项写入前复查原执行、项目信任及库read/send。全局书目操作在editor临时workspace绑定宿主可信workDomain；受管命令只接受同application会话及完整执行身份的绑定，普通工具／程序workspace无此声明仍拒绝全局执行，targetRead继续拒绝。固定Pandoc参数和原容量／取消／未知结果保证保持。
 
-RIS writer、样式在线获取与资源发布更新、Office 插件不在本片补造；RIS 导出明确保留缺口。样式从用户所选文件取得，不维护另一个库表。
+RIS writer 的两个复用候选、精确依赖准备提案、键／换行限制及待验样本见 [investigation 的任务1.4](investigation.md)；该调查不构成选型定案、依赖准备授权或 writer 交付，RIS 导出仍不可用，任务1.4保持未完成。样式在线获取与资源发布更新、Office 插件不在本片补造。样式从用户所选文件取得，不维护另一个库表。
