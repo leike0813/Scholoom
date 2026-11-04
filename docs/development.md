@@ -471,6 +471,12 @@ pnpm kernel cancel --project PROJECT_ID --session SESSION_ID
 
 生产 `scholoom.project-literature-synthesis@1` 由 `apps/kernel/src/research-graphs/` 同源装配到宿主和 worker。配置为 `question`、可选 `constraints`、`reportTarget`／`processTarget`（`{kind:'create',path}` 或 `{kind:'update',resource:{ref,basis}}`）、可选 `prior`（最多10项当前项目 Evidence）及必填 `requireIndependentReview`，由 Agent 根据对话和实际材料组织。准备、取材、综合、自查、保存和交付由实际图承载。来源失败的续做沿原来源核查协议，其他可续问题使用“继续核查：具体决定”，含糊继续保持等待。要求独立复核而尚未完成时保持不完整。
 
+`scholoom.project-literature-synthesis@2` 使用相同开放配置，增加综合前的证据审核；版本1及其已持久调用继续按原实现接续。Agent从自然对话选择新版本，用户从研究成果打开`evidence-review.html`，核对真实材料及已读片段、勾选纳入材料并填写说明，“保存选择并附加”后在共同输入框检查发送。单次审核1至15份候选，每份最多展示1024字符的实际已读片段；不代表全文覆盖。原报告Evidence、对象及当前来源核对通过后，图保存`evidence-selection.html`快照并继续原等待；空选／陈旧／未知对象保留等待及原候选。审核文件位于本调用独立的公开`research-review-*`目录，目录及文件创建沿原稳定操作记录，不覆盖其它调用。
+
+审核后的模型范围只包含选中材料及必要的当前成果；原用户要求和确认消息保持，旧模型／工具历史不继续携带排除证据。新增取材须再次审核；改变材料集合后必须重新保存报告。审核报告、选择快照、研究过程和综合报告全部参与角色交付核查。旧审核报告仍按其完整来源清单核权，排除材料不放宽旧版读取；来源删除／撤权不能用缓存替代。关闭报告或工作台、查询及重启不会消费等待，原版本草稿沿既有报告存储恢复。
+
+审核路径的静态产品验收使用`SCHOOLOOM_UI_PORT=6347 node tests/fixtures/report-product/run.mjs <installed.json> synthesis`，沿已安装系统服务、生产ReportView及真实worker，只在外部模型HTTP使用受控响应。内核回归仍在`project-literature-synthesis.spec.ts`。调用／受理由`research.graphCalls`和原指令查询核对；执行／等待看当前`GraphProgress`及checkpoint绑定；保存看角色回执与`files.changes/edit`；报告载入／隔离／刷新看`resources.report`、`resources.reportGet`、视图错误和夹具的`ui-window-rpc`、`model-kernel-execution`证据。报告就绪、发送受理与综合完成分别诊断。
+
 节点经源码选择的严格schema及SDK结果工具提交判断；普通文本无效时，原业务图在同职责内只纠正一次，并经正常beforeModel和完整指令消费确认，再次无效则等待。结果工具不注册领域写操作，截断输出不保存候选；SDK终结AI只给简短确认，完整调用及结果回执保留。机械结构化提交不证明研究判断正确，图内自查也不等同独立内容审阅。
 
 新会话补材料由 Agent 读取原任务、报告和过程后建立新调用，明确 prior 和 update Evidence。报告与过程沿原 FileEdit 和所属 run 关联；任务导航需原任务输入快照或明确任务关联操作，自然对话启动不自动改写任务。原调用和历史依据保留。保存先落持久候选与原依据，再进入独立保存节点；回执丢失不能按当前内容认领成功或重写。诊断读取 `research.graphCalls`／当前 `GraphProgress`、所属文件历史及任务链接，分别核实际正文范围、角色保存、关联与当前版本。`tests/kernel/project-literature-synthesis.spec.ts` 覆盖实际图及恢复窗口，`tests/ui/project-literature-synthesis.spec.ts` 覆盖 Browser／Electron 自然对话、真实等待和新会话续做；外部受控 HTTP 的通过不表示真实科研质量已验收。

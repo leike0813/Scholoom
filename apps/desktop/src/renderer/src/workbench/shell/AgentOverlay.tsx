@@ -69,7 +69,7 @@ function AssistantMessage() {
       <MessagePrimitive.Root asChild>
         <article
           className="thread-msg thread-msg--assistant"
-          aria-label={graph ? '科研图进展' : 'Agent 回复'}
+          aria-label={graph ? '科研流程进展' : 'Agent 回复'}
         >
           {graph ? (
             <GraphRunContent run={graph} />

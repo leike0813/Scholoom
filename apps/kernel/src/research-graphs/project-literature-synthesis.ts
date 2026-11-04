@@ -1,12 +1,13 @@
 import { posix } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { HumanMessage } from '@langchain/core/messages';
+import { HumanMessage, RemoveMessage } from '@langchain/core/messages';
 import {
   Annotation,
   Command,
   END,
   interrupt,
   MessagesAnnotation,
+  REMOVE_ALL_MESSAGES,
   START,
   StateGraph,
   task,
@@ -43,6 +44,7 @@ import {
   sourceKey,
 } from './content-reads.js';
 import { nodeGuidance, synthesisTools } from './node-guidance.js';
+import type { ReviewCandidate, SynthesisEvidenceReview } from './synthesis-evidence-review.js';
 import { linkTaskResearchArtifacts } from './task-navigation.js';
 
 export const projectLiteratureSynthesis: ResearchGraph = {
@@ -87,8 +89,9 @@ const nodeOutput = z
   .strict();
 const nodeOutputName = 'submit_literature_synthesis';
 type Phase = keyof typeof nodeGuidance;
+type OutputRole = 'report' | 'process' | 'evidence-review' | 'evidence-selection';
 type PendingSave = {
-  role: 'report' | 'process';
+  role: OutputRole;
   content: string;
   previousResult?: ResourceSaveResult;
 } & (
@@ -102,35 +105,40 @@ const bodyRead = (read: GraphContentRead) =>
     (read.content.kind === 'pdf-page' && read.content.hasText)) &&
   read.content.length > 0;
 
-export const projectLiteratureSynthesisFactory: GraphFactory = {
-  definition: projectLiteratureSynthesis.definition,
-  resume(wait, messages) {
-    for (const message of messages) {
-      const exclusion = /^忽略来源\s+(\S+)\s*[:：]\s*(\S[\s\S]*)$/.exec(message.text.trim());
-      const retry = /^重试来源\s+(\S+)\s*[:：]\s*(\S[\s\S]*)$/.exec(message.text.trim());
-      const link = /^(?:继续补链|继续核查)\s*[:：]\s*(\S[\s\S]*)$/.exec(message.text.trim());
-      const value = exclusion
-        ? { action: 'exclude', source: exclusion[1], reason: exclusion[2] }
-        : retry
-          ? { action: 'retry', source: retry[1], reason: retry[2] }
-          : link
-            ? { action: 'continue', reason: link[1] }
-            : undefined;
-      if (
-        value &&
-        (wait.nodeKey === 'source-wait' ? value.action !== 'continue' : value.action === 'continue')
-      )
-        return { value, instructionIds: [message.id] };
-    }
-    return undefined;
-  },
-  create(input, { peer, signal, checkpointer, agent }) {
+const resumeSynthesis: NonNullable<GraphFactory['resume']> = (wait, messages) => {
+  for (const message of messages) {
+    const exclusion = /^忽略来源\s+(\S+)\s*[:：]\s*(\S[\s\S]*)$/.exec(message.text.trim());
+    const retry = /^重试来源\s+(\S+)\s*[:：]\s*(\S[\s\S]*)$/.exec(message.text.trim());
+    const link = /^(?:继续补链|继续核查)\s*[:：]\s*(\S[\s\S]*)$/.exec(message.text.trim());
+    const value = exclusion
+      ? { action: 'exclude', source: exclusion[1], reason: exclusion[2] }
+      : retry
+        ? { action: 'retry', source: retry[1], reason: retry[2] }
+        : link
+          ? { action: 'continue', reason: link[1] }
+          : undefined;
+    if (
+      value &&
+      (wait.nodeKey === 'source-wait' ? value.action !== 'continue' : value.action === 'continue')
+    )
+      return { value, instructionIds: [message.id] };
+  }
+  return undefined;
+};
+
+/** Source registrations compose the review module explicitly; stored runs keep their exact factory. */
+export function createSynthesisFactory(
+  description: ResearchGraph,
+  evidenceReview?: SynthesisEvidenceReview,
+): GraphFactory {
+  const create: GraphFactory['create'] = (input, { peer, signal, checkpointer, agent }) => {
     if (!checkpointer || !input.originInstructionId || input.graph.workDomain.kind !== 'project')
       throw new OperationError('invalidRequest', '综合图需要项目、原指令及持久checkpoint。');
     const settings = synthesisConfig.parse(input.graph.config);
     const projectId = input.graph.workDomain.projectId;
     const sessionId = input.graph.workDomain.sessionId;
     const origin = input.originInstructionId;
+    const reviewDirectory = `research-review-${graphArtifactOperation(origin, 'review')}`;
     for (const target of [settings.reportTarget, settings.processTarget]) {
       if (
         target.kind === 'create' &&
@@ -194,6 +202,10 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
       saveQueue: Annotation<PendingSave[]>(),
       afterSave: Annotation<string>(),
       saveWait: Annotation<{ waitKind: string; prompt: string; error?: ErrorInfo } | undefined>(),
+      reviewCandidates: Annotation<ReviewCandidate[]>(),
+      reviewText: Annotation<string>(),
+      approvedSources: Annotation<ResourceEvidence[]>(),
+      reportSelection: Annotation<ResourceEvidence[]>(),
     });
     type Value = typeof state.State;
     const read = (resource: ResourceEvidence) =>
@@ -344,17 +356,29 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
               ...(value.afterSave === 'wait' ? value.saveWait : { error: undefined }),
               saveWait: undefined,
             }),
-        ...(role === 'process' ? { processText: content } : { reportText: content }),
+        ...(role === 'process'
+          ? { processText: content }
+          : role === 'report'
+            ? { reportText: content }
+            : {}),
+        ...(role === 'report' && evidenceReview
+          ? { reportSelection: value.approvedSources ?? [] }
+          : {}),
       };
     };
     const queueSaves = (
       value: Value,
-      outputs: { role: 'report' | 'process'; content: string }[],
+      outputs: { role: OutputRole; content: string }[],
       afterSave: string,
     ): Partial<Value> => {
       const pending = outputs.map(({ role, content }): PendingSave => {
         const previousResult = value.roleResults.find((item) => item.role === role)?.result;
-        const target = role === 'report' ? settings.reportTarget : settings.processTarget;
+        const target =
+          role === 'report'
+            ? settings.reportTarget
+            : role === 'process'
+              ? settings.processTarget
+              : { kind: 'create' as const, path: `${reviewDirectory}/${role}.html` };
         const before =
           previousResult?.resource ?? (target.kind === 'update' ? target.resource : undefined);
         return {
@@ -558,6 +582,34 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
       .addNode('acquire', (value, config) => runAgent(value, config, 'acquire'))
       .addNode('synthesize', (value, config) => runAgent(value, config, 'synthesize'))
       .addNode('review', (value, config) => runAgent(value, config, 'review'))
+      .addNode('evidence-review', async (value): Promise<Partial<Value>> => {
+        if (!evidenceReview) throw new OperationError('unavailable', '当前图未装配证据审核。');
+        try {
+          const candidates = await evidenceReview.candidates(value.sources, value.contentReads, {
+            describe: (locator) => callExecutionControl(peer, 'resources.describe', { locator }),
+            read: (request) => callExecutionControl(peer, 'resources.read', request),
+            document: (request) => callExecutionControl(peer, 'resources.document', request),
+          });
+          const reviewText = evidenceReview.html(settings.question, candidates);
+          const directory = await custom('mkdir_project_path', {
+            operationId: graphArtifactOperation(origin, 'review-directory'),
+            path: reviewDirectory,
+          });
+          if (directory.state !== 'complete')
+            throw new OperationError('outcomeUnknown', '原审核目录创建尚未确认，请核查原操作。');
+          return {
+            ...queueSaves(value, [{ role: 'evidence-review', content: reviewText }], 'wait'),
+            reviewCandidates: candidates,
+            reviewText,
+            waitKind: 'evidence-review-wait',
+            error: undefined,
+            prompt:
+              '请打开 evidence-review.html 审核实际证据，保留或排除材料，点击“保存选择并附加”，检查输入框后发送，继续本次综合。',
+          };
+        } catch (error) {
+          return pause(error);
+        }
+      })
       .addNode('save', async (value): Promise<Partial<Value>> => {
         try {
           if (!value.pendingSave) throw new OperationError('invalidRequest', '缺少持久保存意图。');
@@ -598,6 +650,15 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
                 '本次明确要求独立复核，尚未实际完成。保留已保存的阶段成果；同一执行自查不能替代，请完成独立复核后另行核查。',
             };
           const facts = evidence(value);
+          if (
+            evidenceReview &&
+            (!value.approvedSources?.length ||
+              value.sources.some(
+                (source) =>
+                  !value.approvedSources.some((approved) => sameEvidence(source, approved)),
+              ))
+          )
+            return { route: 'evidence-review' };
           const missing = value.sources.filter(
             (source) =>
               !facts.contentReads?.some(
@@ -609,6 +670,16 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
             throw new OperationError('resourceLimit', '必要正文未取得，已到图迭代上限。');
           }
           if (!value.reviewed) return { route: 'review' };
+          if (
+            evidenceReview &&
+            (!value.reportSelection?.length ||
+              value.reportSelection.length !== value.sources.length ||
+              value.sources.some(
+                (source) =>
+                  !value.reportSelection.some((approved) => sameEvidence(approved, source)),
+              ))
+          )
+            return { route: 'synthesize' };
           for (const source of facts.reads)
             await callExecutionControl(peer, 'resources.read', {
               ref: source.ref,
@@ -616,7 +687,7 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
               encoding: 'base64',
               limit: 1,
             });
-          for (const role of ['process', 'report']) {
+          for (const role of description.delivery.roles) {
             const result = value.roleResults.find((item) => item.role === role)?.result;
             if (!result) return { route: role === 'report' ? 'synthesize' : 'acquire' };
             const actual = await read(result.resource);
@@ -648,7 +719,91 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
         }
       })
       .addNode('wait', async (value): Promise<Partial<Value>> => {
-        const choice = interrupt({ prompt: value.prompt, kind: value.waitKind }) as {
+        const rawChoice: unknown = interrupt({ prompt: value.prompt, kind: value.waitKind });
+        if (value.waitKind === 'evidence-review-wait' && evidenceReview) {
+          try {
+            const review = value.roleResults.find(
+              (item) => item.role === 'evidence-review',
+            )?.result;
+            if (!review) throw new OperationError('unavailable', '审核报告尚未确认保存。');
+            const { chosen, note } = evidenceReview.choose(
+              rawChoice,
+              review.resource,
+              value.reviewCandidates,
+            );
+            const actual = await read(review.resource);
+            if (!completeTextRead(actual) || actual.data !== value.reviewText)
+              throw new OperationError('contentChanged', '审核报告已经变化，请核查原报告。');
+            for (const candidate of chosen) {
+              const descriptor = await callExecutionControl(peer, 'resources.describe', {
+                locator: candidate.resource.ref,
+              });
+              if (!sameEvidence(descriptor, candidate.resource))
+                throw new OperationError('contentChanged', '纳入材料已经变化。');
+            }
+            const sources = chosen.map((item) => item.resource);
+            const contentReads = value.contentReads.filter((item) =>
+              sources.some((source) => sameEvidence(item.resource, source)),
+            );
+            Object.assign(observed, { sources, contentReads });
+            const excluded = [
+              ...new Set([
+                ...value.excluded,
+                ...value.sources
+                  .filter((item) => !sources.some((source) => sameEvidence(item, source)))
+                  .map(sourceKey),
+              ]),
+            ];
+            const decision = `## 人工证据审核\n\n纳入：${chosen.map((item) => item.name).join('、')}\n审核说明：${note}\n审核报告依据：${JSON.stringify(review.resource)}\n纳入依据：${JSON.stringify(sources)}`;
+            return {
+              ...queueSaves(
+                value,
+                [
+                  {
+                    role: 'evidence-selection',
+                    content: evidenceReview.html(settings.question, chosen, note),
+                  },
+                  { role: 'process', content: processContent(value, decision) },
+                ],
+                'synthesize',
+              ),
+              sources,
+              approvedSources: sources,
+              excluded,
+              contentReads,
+              decisions: [...value.decisions, decision],
+              reviewed: false,
+              reportSelection: [],
+              failures: [],
+              error: undefined,
+              messages: [
+                new RemoveMessage({ id: REMOVE_ALL_MESSAGES }),
+                ...value.instructions.map(
+                  (instruction) =>
+                    new HumanMessage({
+                      // Render text separately from the durable instruction's excerpt rehydration.
+                      content:
+                        instruction.origin === 'agent'
+                          ? `内部Agent派生的流程说明，不是用户的新要求：\n${instruction.text ?? ''}`
+                          : (instruction.text ?? ''),
+                    }),
+                ),
+                new HumanMessage({
+                  content: `研究目标：${settings.question}\n用户已经确认纳入集合。仅使用当前有效来源重新核对并综合；原取材阶段的排除材料不支撑本次结论。审核说明：${note}\n已核查的纳入片段（不代表全文）：${JSON.stringify(chosen)}`,
+                }),
+              ],
+            };
+          } catch (error) {
+            const info = failure(error);
+            return {
+              route: 'wait',
+              waitKind: 'evidence-review-wait',
+              error: info,
+              prompt: `${info.message}。原选择与审核报告保留，请核查后从原报告重新附加有效选择并发送。`,
+            };
+          }
+        }
+        const choice = rawChoice as {
           action: string;
           source?: string;
           reason: string;
@@ -760,6 +915,7 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
             ],
             error: undefined,
             reviewed: value.navigationOnly ? value.reviewed : false,
+            ...(evidenceReview && choice.action === 'exclude' ? { approvedSources: [] } : {}),
           };
         } catch (error) {
           return pause(error);
@@ -772,6 +928,7 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
       'acquire',
       'synthesize',
       'review',
+      'evidence-review',
       'save',
       'deliver',
       'wait',
@@ -782,6 +939,7 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
       'acquire',
       'synthesize',
       'review',
+      'evidence-review',
       'save',
       'deliver',
       'wait',
@@ -790,7 +948,17 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
         node,
         (value) =>
           value.route === 'done' ? END : (value.route as Exclude<(typeof allowed)[number], 'done'>),
-        ['prepare', 'acquire', 'synthesize', 'review', 'save', 'deliver', 'wait', END],
+        [
+          'prepare',
+          'acquire',
+          'synthesize',
+          'review',
+          'evidence-review',
+          'save',
+          'deliver',
+          'wait',
+          END,
+        ],
       );
     const compiled = graph.compile({ checkpointer });
     const config = {
@@ -832,22 +1000,58 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
         let calls = collectContentReads(value.messages).toolCalls;
         consumerPending = true;
         const actual = await agent.invoke(value, nodeConfig, {
-          tools: synthesisTools,
+          tools:
+            evidenceReview && value.approvedSources?.length
+              ? synthesisTools.filter((name) =>
+                  ['read_context_resource', 'read_context_document'].includes(name),
+                )
+              : synthesisTools,
           responseFormat: {
             name: nodeOutputName,
             schema: z.toJSONSchema(nodeOutput, { target: 'draft-7' }),
           },
           materials: [
             ...value.sources,
-            ...input.graph.materials.filter((item) => item.role === 'task-input'),
+            ...(evidenceReview && value.approvedSources?.length
+              ? []
+              : input.graph.materials.filter((item) => item.role === 'task-input')),
           ],
-          systemPrompt: `${nodeGuidance[phase]}\n本次目标及明确旧成果：${JSON.stringify(currentSettings)}\n成果引用仅随本图实际保存回执推进；按此处当前ref与basis读取，不重用历史消息中的旧basis。\n当前有效来源：${JSON.stringify(value.sources)}\n题录及附件条件：${JSON.stringify(catalog)}\n已保存角色：${JSON.stringify(value.roleResults)}\n明确用户决定：${JSON.stringify(value.decisions)}\n当前职责：${phase}`,
+          systemPrompt: `${nodeGuidance[phase]}\n本次目标及明确旧成果：${JSON.stringify(currentSettings)}\n成果引用仅随本图实际保存回执推进；按此处当前ref与basis读取，不重用历史消息中的旧basis。\n当前有效来源：${JSON.stringify(value.sources)}\n题录及附件条件：${JSON.stringify(evidenceReview && value.approvedSources?.length ? [] : catalog)}\n已保存角色：${JSON.stringify(value.roleResults)}\n明确用户决定${evidenceReview ? '（以最近一次审核集合为准）' : ''}：${JSON.stringify(value.decisions)}\n当前职责：${phase}`,
           prepareToolResult(name, args, result) {
             if (++calls > 96)
               throw new OperationError(
                 'resourceLimit',
                 '已到96次工具调用上限，保存部分成果后停止。',
               );
+            if (
+              evidenceReview &&
+              args.ref &&
+              ['read_context_resource', 'read_context_document'].includes(name)
+            ) {
+              const resource = { ref: args.ref, basis: args.basis } as ResourceEvidence;
+              const output = value.roleResults.find((item) =>
+                isDeepStrictEqual(item.result.resource.ref, resource.ref),
+              );
+              const staleOutput =
+                value.approvedSources?.length &&
+                excludedOutput(value, resource) &&
+                !(
+                  output?.role === 'evidence-selection' ||
+                  (output?.role === 'report' &&
+                    value.reportSelection?.length &&
+                    value.reportSelection.length === value.sources.length &&
+                    value.sources.every((source) =>
+                      value.reportSelection.some((approved) => sameEvidence(source, approved)),
+                    ))
+                );
+              if (value.excluded.includes(sourceKey(resource)) || staleOutput)
+                return JSON.stringify({
+                  error: {
+                    code: 'permissionDenied',
+                    message: '该材料包含未纳入的旧证据，不能作为本次综合依据。',
+                  },
+                });
+            }
             return prepareSynthesisToolResult(name, args, result);
           },
         });
@@ -858,6 +1062,16 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
             !excludedOutput(value, item.resource) &&
             !value.excluded.includes(sourceKey(item.resource)),
         );
+        if (evidenceReview)
+          for (const prior of value.contentReads)
+            if (
+              !contentReads.some(
+                (item) =>
+                  sameEvidence(item.resource, prior.resource) &&
+                  isDeepStrictEqual(item.content, prior.content),
+              )
+            )
+              contentReads.push(prior);
         const sources = [...value.sources];
         for (const item of contentReads)
           if (bodyRead(item) && !sources.some((source) => sameEvidence(source, item.resource)))
@@ -915,6 +1129,15 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
         let route: string = parsed.data.next;
         if (phase === 'acquire' && ['review', 'deliver'].includes(route)) route = 'synthesize';
         if (phase === 'synthesize' && route === 'deliver') route = 'review';
+        const needsReview =
+          evidenceReview &&
+          route !== 'wait' &&
+          route !== 'acquire' &&
+          (!value.approvedSources?.length ||
+            current.sources.some(
+              (source) => !value.approvedSources.some((approved) => sameEvidence(approved, source)),
+            ));
+        if (needsReview) route = 'evidence-review';
         return {
           ...current,
           processReads: [...(value.processReads ?? []), ...newReads],
@@ -923,7 +1146,7 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
             current,
             [
               { role: 'process', content },
-              ...(parsed.data.report
+              ...(parsed.data.report && !needsReview
                 ? [{ role: 'report' as const, content: parsed.data.report }]
                 : []),
             ],
@@ -1095,7 +1318,8 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
             attemptId: input.attemptId,
             waitId: pending.id,
             nodeKey: value.waitKind,
-            inputSchemaRef: 'decision',
+            inputSchemaRef:
+              value.waitKind === 'evidence-review-wait' ? 'evidenceSelection' : 'decision',
             prompt: value.prompt,
             checkpointRef: input.checkpointRef ?? input.attemptId,
           };
@@ -1118,5 +1342,15 @@ export const projectLiteratureSynthesisFactory: GraphFactory = {
         return finished;
       },
     };
-  },
-};
+  };
+  return {
+    definition: description.definition,
+    resume: (wait, messages) =>
+      wait.nodeKey === 'evidence-review-wait'
+        ? evidenceReview?.resume(wait, messages)
+        : resumeSynthesis(wait, messages),
+    create,
+  };
+}
+
+export const projectLiteratureSynthesisFactory = createSynthesisFactory(projectLiteratureSynthesis);
