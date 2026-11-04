@@ -1,0 +1,52 @@
+# 实际交付与交接
+
+## 当前状态与成果
+
+交付已完成的 CSL JSON／BibTeX 双向、RIS 导入及安全样式引用切片，RIS 导出缺口保留，整个 change 不归档、不 push。原起点为 `1be5fc33f5a7164dd141122997750d05cec41bbe`，本树 `leike0813/zotero-ecosystem` 起始干净；没有操作 dev 或其他工作树，也未接入主线 `8f9c471`。用户授权本树实施与独立提交，后续明确回复“允许复用并离线绑定现有版本”，仅授权 editor 声明及离线绑定项目既有 @xmldom/xmldom@0.9.12。
+
+实际实现沿 design 图：GUI／Agent → broker → library → editor → 受管 Quarto Pandoc。唯一 schema、派生 business-types、消费策略和注册已接通。库原输入沿既有 batch request 保存，逐项题录及正式键共同提交；不改 library schema／migrations，不改 literature-analysis 上游快照。格式为 CSL JSON／BibTeX 双向、RIS 导入；RIS DA 月日及 BibTeX DOI／日期日精度损失明确诊断，扩展字段不宣称无损。RIS 原文逐记录明确 ID 才可作为正式键候选，转换器生成 ID 不晋升。
+
+“引用与导出”复用库工具栏／Dialog，绑定实际选择和已保存修订；本地 CSL 文件及语言明确提供，复制纯文本及下载共用两宿主路径。正式键显式提交使用共同 commitRecords；未知请求保存于原库／窗口／条目草稿并订阅变化，不自动重放。接续、权限、迟到回执与本地草稿独立。输出仅产生 Blob 下载，不直接写入用户路径；真实下载字节已验证，原生保存对话框的覆盖确认未自动化。
+
+CSL 生产源码已接入 DOMParser，结构解析后检查根命名空间、DOCTYPE 和所有命名空间下解码后的 link/rel；另补 XML 1.0 字符／数字引用语法与码点、裸 `]]>` 校验。rel 去空白拒绝 Pandoc 删除裸 CR 造成的父样式混淆。普通文档链接不获取，样式失败不 fallback。正则仅补字符级检查，不取代 XML 结构边界；非 CDATA／注释／PI 中的字面 `]]>` 保守拒绝，属性值同样需转义。
+
+离线绑定：先核对 `/home/joshua/.cache/scholoom-citation-formats-20261104/csl-reuse.patch` 的实际源码，再以 apply_patch 修改 editor manifest、唯一 editor lock importer 和实现。现有 lock package resolution/snapshot 未改；以 Node fs 核对已安装包名称／版本后，仅创建相对符号链接 `packages/editor/node_modules/@xmldom/xmldom` → `../../../../node_modules/.pnpm/@xmldom+xmldom@0.9.12/node_modules/@xmldom/xmldom`，拒绝覆盖冲突链接。未调用包管理器、未联网、未下载／升级；该包 MIT 许可保留在既有安装中。bibliojson 4.1.0（LGPL-3.0）仅核 exports，不复制或改写其源码；当前转换复用已有受管 Pandoc。
+
+## 实际验证
+
+本机 Linux，Node 24.12.0、Quarto 1.9.37／Pandoc 3.8.3。独立样本见 `tests/bibliography-fixture.ts`，由 CSL／BibTeX／RIS 字段定义人工写成，预期不取转换结果自行生成。未调用真实模型；Agent 机械接线只替换外部 Anthropic HTTP 为现有受控模型，内部执行、工具、broker、库与授权真实。
+
+所有直接 Node 命令均从本工作树运行。隔离根 `/home/joshua/.cache/scholoom-citation-formats-20261104`，测试端口 6393，只由现有静态 server 和 fixture／teardown 管理自有进程；DISPLAY 经 `xdpyinfo` 确认可用。
+
+- 生产构建：临时 `/home/joshua/.cache/scholoom-citation-formats-20261104/build.mjs` 按依赖顺序执行已声明 package build 脚本，PATH 指向现有本地二进制，无安装。实际覆盖 protocol、broker、platform、client、models、projects、programs、library、editor、harness、research、kernel、desktop、zotero-host，均通过；原审查修复构建日志 `build-review.log`。XML 接入后再执行 `node <该 helper> packages/editor apps/kernel apps/desktop`，日志见新隔离根 `/home/joshua/.cache/scholoom-citation-formats-xml-20261104/build-final.log`，通过。最后数字引用语法补丁仅影响 editor Node 端，另以 `node node_modules/typescript/bin/tsc -p packages/editor/tsconfig.json` 重编译最终生产 dist；静态 renderer／Electron main 无该实现内嵌。
+- `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.tools.json`、desktop／kernel／editor／harness／library／research 类型检查及四个 report fixture tsconfig 均通过；其余共享包实际 build 包含 tsc。曾因旧 dist 缺主线新增导出失败，刷新全体产物后通过。
+- `node scripts/check-architecture.ts`：14 modules、312 files、0 findings、0 exceptions；新增临时文件写入已移到 editor 原 runtime adapter，不扩大系统访问例外。
+- `TMPDIR=<隔离根> node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/library-formats.spec.ts tests/kernel/bibliography-conversion.spec.ts tests/kernel/literature-catalog.spec.ts tests/kernel/manual-application.spec.ts tests/kernel/editor-runtime.spec.ts tests/kernel/catalog-context-contracts.spec.ts tests/kernel/public-contract-baseline.spec.ts`：最终 58/58 通过。
+- 同入口运行 `tests/kernel/architecture.spec.ts tests/kernel/library-organization-contract.spec.ts`：12/12 通过。
+- 同入口 `tests/kernel/literature-integration.spec.ts --grep 'shared clients observe'`：1/1 通过，真实 Agent 摄取及 send 撤权。`editor.spec.ts --grep 'visual|bibliography'` 和 `--grep 'actual html'` 分别 1/1 通过。
+- `TMPDIR=<隔离根> node node_modules/@playwright/test/cli.js test --config tests/fixtures/library-citation-formats/playwright.config.ts --output <隔离根>/ui-review`：Browser／真实 Electron 各两个场景，最终 4/4 通过。包括选择样式、引用／书目、实际系统剪贴板、下载字节、无效 CSL、撤权、重挂载后原条目的旧键回执清理及换对象迟到回执。RPC gate 只暂扣消息以控制时序，实际领域操作不替换。
+- UI 画面位于 `ui-review/.../citation-output-{light,dark,narrow}.png`。初轮“dark”图其实 system→light，已改为实际选择 dark 并核主题后补验；窄图滚动到实际下载操作。父 Agent 实看初轮、visual_reader 核六图，容器裁切为可滚动内容，未发现需要改共享布局的问题。
+- `openspec validate add-library-citation-and-formats --strict`、`git diff --check` 通过；最终 20 个任务源码／配置／夹具的 Biome check 通过（harness 中 9 个既有非空断言警告，不新增）。库 schema／migrations、上游快照未改变；manifest／lock 仅为上述已授权的精确复用。测试样本由字段定义独立手写并保留来源链接，未复制上游业务实现。
+
+XML 接入后的最终增量证据（隔离根 `/home/joshua/.cache/scholoom-citation-formats-xml-20261104`）：
+
+- `TMPDIR=<新隔离根> node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/citation-security.spec.ts tests/kernel/bibliography-conversion.spec.ts tests/kernel/library-formats.spec.ts --output <新隔离根>/kernel-final`：16/16 通过，真实 ingest／broker／受管 Pandoc／项目 RIS 排版继续通过。
+- 独立审查最后补丁编译为实际 editor dist 后，同入口仅运行 `tests/kernel/citation-security.spec.ts --output <新隔离根>/security-final`：1/1 通过，31 个拒绝样本返回 invalidRequest；有效独立样式（含合法编码字符、普通 HTTP 文档链接及注释中的声明文本）成功，整个真实本机 HTTP server 请求计数为 **0**。无 loader、无内部模块替身，入口为生产 ManualApplication。
+- 最后生产编译后，`TMPDIR=<新隔离根> node node_modules/@playwright/test/cli.js test --config tests/fixtures/library-citation-formats/playwright.config.ts --output <新隔离根>/ui-verified`：Browser／真实 Electron 共4/4通过，使用同一生产 dist；普通样式、复制／下载、失效样式／撤权与未知键接续均实跑。先前 XML 轮 `ui-final` 也为4/4，最终依据为 `ui-verified`。
+- 最终 `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.tools.json`、`-p apps/kernel/tsconfig.json`、`-p apps/desktop/tsconfig.json` 通过，editor 最终生产 tsc 通过；`node scripts/check-architecture.ts` 再核为14 modules／312 files／0 findings／0 exceptions。没有重复旧绿色全矩阵。
+
+保留的首次失败：旧库 dist 没复制迁移、旧内核没有格式分派；引用误带书目、JSON nocite 为空；测试把项目放在 profile 内；UI 管理区展开遮住列表、双宿主重复 DOI 正确复用、Playwright option disabled 匹配误判。分别修构建准备、实际 AST 及 fixture 后补验，不当作未修业务失败。没有放宽领域授权或修改依赖来让这些测试通过。
+
+## 审查与问题处理
+
+独立审查发现四项，已修并补定向验证：harness 库端口采用 checkpoint 处理后的完整 fileContext；RIS 生成键不晋升；待核查键订阅原草稿；warnings 64KiB 及完整结果 1MiB 字节预算。并发同 batch 转换不得重绑首个受理者授权；逐项写边界保留该上下文，失效即 interrupted，显式 resume 只处理 pending。候选键内部提交延迟通知到外层事务完成。
+
+安全独立审查另发现裸 CR 父样式绕过、xmldom 漏报 NUL／非法数字引用和裸 CDATA 结束符，均修正；第二轮指出带符号／空白／缺分号等非法数字引用语法遗漏，已补齐。最终只读复核确认已报告问题闭合，无剩余已知 must-fix。审查的离线 Pandoc／源码探针不替代生产回归；实际 HTTP 计数与最终产物验证见上节。
+
+执行偏差如实保留：一次 `pnpm --config.optimisticRepeatInstall=false --filter @scholoom/library build` 仍自动恢复 3 个包（无下载、当时锁文件和 manifest 无改动）；后续主构建全部直接 Node。曾运行一次 Biome `check --write` 和一次生成物 `format --write`，修改局限本任务文件；后续格式化只以 stdin 取得结果再 apply_patch。子 Agent 回报使用 pnpm typecheck／exec；最终结论使用主侧直接 Node 的实际结果，不依赖其报告。最终补充字符引用检查最初有 TypeScript 可选捕获组错误、import 排序错误，修复后类型／格式通过，不影响最终通过证据。
+
+## 未完成事项与下一步
+
+1. RIS writer 仍缺失，任务 1.4 保持未完成；下一步须核定成熟 writer 的可用来源与许可，经另行授权准备依赖后复用，不自造大型解析器。当前 GUI 明示不可用，GUI／Agent 同一领域入口返回 unavailable。其余已完成切片按本次授权提交，不冒充全8项完成、不归档。
+2. macOS、Windows、真实模型科研质量、分发包和原生覆盖确认没有实跑。BibTeX DOI／日期日精度与 RIS DA 月日已有实际损失诊断；不能宣称无损往返。
+3. 原始安全失败证据保留：`--sandbox` 下编码父关系请求曾计数 1；临时候选／loader 验证仅属调查，当前生产回归不再替换内部源码。所有日志与截图留在上述缓存隔离根，不进入提交；本树之外无变更，服务由各 fixture 回收其自有进程。

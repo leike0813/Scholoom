@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { atomicPrivateFile, failure, privateDirectory } from '@scholoom/platform/node';
 import { type CallContext, OperationError } from '@scholoom/protocol/core';
+import type { EditorInputs, EditorOutputs } from '@scholoom/protocol/editor';
 import {
   type CslMetadata,
   type DocumentInputs,
@@ -44,6 +45,8 @@ import * as tables from './schema.js';
 import { LibraryTrash } from './trash.js';
 
 type FileItem = { path: string; id: string; materialVersionId: string; sourceId: string };
+type FormatMethod = 'editor.bibliographyConvert' | 'editor.references';
+type FormatPort = { [M in FormatMethod]: (input: EditorInputs[M]) => Promise<EditorOutputs[M]> };
 
 const timestamp = () => new Date().toISOString();
 const within = (root: string, path: string) => {
@@ -79,6 +82,7 @@ export class LiteratureCatalog {
   private database: Database.Database | undefined;
   private store: ReturnType<typeof drizzle<typeof tables>> | undefined;
   private active = new Map<string, Promise<void>>();
+  private readonly batchAuthorization = new Map<string, () => void>();
   private stopping = false;
   private timer: ReturnType<typeof setInterval> | undefined;
   private dirty = false;
@@ -314,7 +318,7 @@ export class LiteratureCatalog {
       }
     );
   }
-  commitRecords(input: LibraryInputs['library.commitRecords']): RecordReceipt {
+  commitRecords(input: LibraryInputs['library.commitRecords'], notify = true): RecordReceipt {
     this.recordAccess(input.libraryId, true);
     if (
       !validateLibrary('library.commitRecords', 'params', input) ||
@@ -493,7 +497,7 @@ export class LiteratureCatalog {
       return receipt;
     }
     this.dirty = true;
-    this.notify();
+    if (notify) this.notify();
     return receipt;
   }
   organize(input: OrganizationInputs['library.organize']): OrganizationOutputs['library.organize'] {
@@ -792,7 +796,112 @@ export class LiteratureCatalog {
       ...(page.nextOffset !== undefined ? { nextOffset: page.nextOffset } : {}),
     };
   }
-  ingest(input: LibraryInputs['library.ingest']): LibraryBatch {
+  async ingestFormatted(
+    input: LibraryInputs['library.ingest'],
+    port: FormatPort,
+    authorize?: () => void,
+  ): Promise<LibraryBatch> {
+    authorize?.();
+    this.check('read');
+    this.check('write');
+    if (
+      !validateLibrary('library.ingest', 'params', input) ||
+      Buffer.byteLength(input.json) > 262144
+    )
+      throw new OperationError('invalidRequest', '题录格式输入无效或超限。');
+    const old = this.db
+      .select()
+      .from(tables.batches)
+      .where(eq(tables.batches.id, input.batchId))
+      .get();
+    if (old) {
+      const request = { kind: 'metadata' as const, input };
+      if (
+        old.requestHash
+          ? old.requestHash !== requestFingerprint(request)
+          : !isDeepStrictEqual(old.request, request)
+      )
+        throw new OperationError('invalidRequest', '批次身份已用于不同输入。');
+      return old.value;
+    }
+    if (!input.format || input.format === 'csljson') {
+      const batch = this.ingest(input);
+      if (authorize) this.batchAuthorization.set(batch.id, authorize);
+      return batch;
+    }
+    const result = await port['editor.bibliographyConvert']({
+      content: input.json,
+      from: input.format,
+      to: 'csljson',
+    });
+    this.check('read');
+    this.check('write');
+    authorize?.();
+    const accepted = this.db
+      .select({ id: tables.batches.id })
+      .from(tables.batches)
+      .where(eq(tables.batches.id, input.batchId))
+      .get();
+    const batch = this.ingest(input, result);
+    if (!accepted && authorize) this.batchAuthorization.set(batch.id, authorize);
+    return batch;
+  }
+  async format(
+    input: LibraryInputs['library.format'],
+    port: FormatPort,
+  ): Promise<LibraryOutputs['library.format']> {
+    this.recordAccess(input.libraryId);
+    if (!validateLibrary('library.format', 'params', input))
+      throw new OperationError('invalidRequest', '所选题录输出请求无效。');
+    if (new Set(input.selection.map((item) => item.sourceId)).size !== input.selection.length)
+      throw new OperationError('invalidRequest', '不能重复选择同一题录。');
+    const verify = () => {
+      this.recordAccess(input.libraryId);
+      return input.selection.map((item) => {
+        const source = this.source(item.sourceId);
+        if (source.revision !== item.revision)
+          throw new OperationError('contentChanged', '所选题录已变化，请重新选择。');
+        return source;
+      });
+    };
+    const sources = verify();
+    const metadata = sources.map((source) => {
+      const key = this.record({ libraryId: input.libraryId, sourceId: source.id, limit: 1 })
+        .citationKey?.value;
+      if (input.format === 'bibtex' && (!key || /[\s,{}()="\\#%]/u.test(key)))
+        throw new OperationError(
+          'invalidRequest',
+          'BibTeX 导出需要可表达的正式引用键；请先明确设置引用键。',
+        );
+      return { ...source.metadata, id: key ?? source.id };
+    });
+    const json = JSON.stringify(metadata);
+    if (Buffer.byteLength(json) > 262144)
+      throw new OperationError('tooLarge', '所选题录超过256KiB，请减少选择。');
+    let result: LibraryOutputs['library.format'];
+    if (input.format === 'citation' || input.format === 'bibliography') {
+      if (!input.style || !input.language)
+        throw new OperationError('invalidRequest', '请选择本机 CSL 样式及语言。');
+      result = await port['editor.references']({
+        json,
+        style: input.style,
+        language: input.language,
+        kind: input.format,
+      });
+    } else {
+      result = await port['editor.bibliographyConvert']({
+        content: json,
+        from: 'csljson',
+        to: input.format,
+      });
+    }
+    verify();
+    return result;
+  }
+  ingest(
+    input: LibraryInputs['library.ingest'],
+    converted?: EditorOutputs['editor.bibliographyConvert'],
+  ): LibraryBatch {
     this.check('write');
     if (
       Buffer.byteLength(input.json) > 262144 ||
@@ -803,14 +912,14 @@ export class LiteratureCatalog {
       throw new OperationError('tooLarge', '题录批次/版本/来源超过限制。');
     let parsed: unknown;
     try {
-      parsed = JSON.parse(input.json);
+      parsed = JSON.parse(converted?.text ?? input.json);
     } catch {
       throw new OperationError('invalidRequest', 'CSL JSON 文本无法解析。');
     }
     const items = Array.isArray(parsed) ? parsed : [parsed];
     if (!items.length || items.length > 1000)
       throw new OperationError('invalidRequest', '批次应包含1至1000条题录。');
-    return this.accept({ kind: 'metadata', input }, items);
+    return this.accept({ kind: 'metadata', input }, items, converted?.warnings);
   }
   importFiles(input: LibraryInputs['library.importFiles']): LibraryBatch {
     if (!validateLibrary('library.importFiles', 'params', input))
@@ -845,7 +954,11 @@ export class LiteratureCatalog {
       ),
     );
   }
-  private accept(request: tables.LibraryBatchRequest, items: unknown[]): LibraryBatch {
+  private accept(
+    request: tables.LibraryBatchRequest,
+    items: unknown[],
+    warnings?: string[],
+  ): LibraryBatch {
     this.check('write');
     const input = request.input;
     const old = this.db
@@ -877,6 +990,7 @@ export class LiteratureCatalog {
       origin: input.origin,
       version: label.toLowerCase() === 'unspecified' ? 'unspecified' : label,
       createdAt: timestamp(),
+      ...(warnings?.length ? { warnings } : {}),
     };
     this.db.transaction(() => {
       this.db.insert(tables.batches).values({ id: value.id, value, request }).run();
@@ -1420,10 +1534,14 @@ export class LiteratureCatalog {
       ...(rows.length > limit ? { nextOffset: offset + limit } : {}),
     };
   }
-  resume(id: string): LibraryBatch {
+  resume(id: string, authorize?: () => void): LibraryBatch {
+    authorize?.();
     this.check('write');
     const value = this.batchValue(id);
-    if (value.state !== 'completed') this.schedule(id);
+    if (value.state !== 'completed' && !this.active.has(id)) {
+      if (authorize) this.batchAuthorization.set(id, authorize);
+      this.schedule(id);
+    }
     return this.batchValue(id);
   }
   private schedule(id: string): void {
@@ -1433,7 +1551,10 @@ export class LiteratureCatalog {
       .catch((error) => {
         this.setBatch({ ...this.batchValue(id), state: 'interrupted', error: failure(error) });
       })
-      .finally(() => this.active.delete(id));
+      .finally(() => {
+        this.active.delete(id);
+        this.batchAuthorization.delete(id);
+      });
     this.active.set(id, done);
   }
   private setBatch(value: LibraryBatch): void {
@@ -1447,9 +1568,24 @@ export class LiteratureCatalog {
       .where(eq(tables.batches.id, id))
       .get()?.request;
     if (!request) return;
+    // The RIS reader generates IDs too; only one explicit ID in the same record is a key candidate.
+    const risRecords =
+      request.kind === 'metadata' && request.input.format === 'ris'
+        ? request.input.json.split(/^ER[ \t]+-[^\r\n]*$/m).filter((record) => record.trim())
+        : undefined;
+    const explicitRisKeys =
+      risRecords?.length === this.batchValue(id).total
+        ? risRecords.map((record) => {
+            const ids = Array.from(record.matchAll(/^ID[ \t]+-[ \t]*(.*?)[ \t]*\r?$/gm));
+            return ids.length === 1 ? ids[0]?.[1] : undefined;
+          })
+        : risRecords
+          ? []
+          : undefined;
     const { error: _error, ...starting } = this.batchValue(id);
     this.setBatch({ ...starting, state: 'running' });
     for (;;) {
+      this.batchAuthorization.get(id)?.();
       this.check('write');
       const row = this.db
         .select()
@@ -1495,18 +1631,67 @@ export class LiteratureCatalog {
           await this.checkProject(request.input.projectId, request.agent ?? true);
       }
       this.db.transaction(() => {
+        this.batchAuthorization.get(id)?.();
         let result: LibraryEntry;
         try {
           result = this.db.transaction(() => {
             if (preparationError) throw preparationError;
-            return request.kind === 'metadata'
-              ? this.ingestOne(row.input, this.batchValue(id), request.input.collectionIds ?? [])
-              : this.commitMaterial(
-                  row.input as FileItem,
-                  prepared as StoredMaterial,
-                  request.input,
-                  this.batchValue(id),
+            if (request.kind === 'metadata') {
+              const result = this.ingestOne(
+                row.input,
+                this.batchValue(id),
+                request.input.collectionIds ?? [],
+              );
+              const candidate =
+                row.input && typeof row.input === 'object' && 'id' in row.input
+                  ? row.input.id
+                  : undefined;
+              if (
+                request.input.format &&
+                typeof candidate === 'string' &&
+                candidate.trim() &&
+                (!explicitRisKeys || explicitRisKeys[row.position] === candidate) &&
+                result.sourceId
+              ) {
+                const source = this.source(result.sourceId);
+                const before = this.record({
+                  libraryId: this.status().id,
+                  sourceId: source.id,
+                  limit: 1,
+                }).citationKey;
+                const receipt = this.commitRecords(
+                  {
+                    libraryId: this.status().id,
+                    requestId: randomUUID(),
+                    changes: [
+                      {
+                        sourceId: source.id,
+                        revision: source.revision,
+                        key: { value: candidate, intent: 'candidate', pinned: false },
+                      },
+                    ],
+                  },
+                  false,
                 );
+                if (receipt.state !== 'committed')
+                  throw new OperationError(
+                    'targetAmbiguous',
+                    receipt.error?.message ?? '导入引用键无法提交。',
+                  );
+                if (
+                  receipt.results?.[0]?.keyCandidate === 'preserved' &&
+                  before?.value !== candidate
+                )
+                  result.conflicts.push('citationKey');
+              }
+              return result;
+            }
+            return this.commitMaterial(
+              row.input as FileItem,
+              prepared as StoredMaterial,
+              request.input,
+              this.batchValue(id),
+            );
           });
         } catch (error) {
           result = { index: row.position, state: 'failed', conflicts: [], error: failure(error) };

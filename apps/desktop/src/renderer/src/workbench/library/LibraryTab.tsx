@@ -24,6 +24,7 @@ import { CatalogItemPane } from './CatalogItemPane';
 import { CatalogOriginalActions } from './CatalogOriginalActions';
 import { CatalogSelection } from './CatalogSelection';
 import { CollectionNavigation } from './CollectionNavigation';
+import { LibraryCitationActions } from './LibraryCitationActions';
 import { LibraryToolbar } from './LibraryToolbar';
 import { type LibraryDetailsContribution, PublishLibraryDetails } from './library-details';
 import { librarySaves, readLibraryNavigation, readLibrarySelection } from './library-state';
@@ -46,6 +47,14 @@ const ENTRY_STATE: Record<string, string> = {
   failed: '失败',
 };
 const EXCLUSION_REASON: Record<string, string> = { externalDependency: '外链未复制' };
+const IMPORT_FORMATS = {
+  csljson: 'CSL JSON',
+  bibtex: 'BibTeX',
+  ris: 'RIS',
+} as const;
+type ImportFormat = keyof typeof IMPORT_FORMATS;
+const importFormatOf = (value: string): ImportFormat =>
+  value === 'bibtex' || value === 'ris' ? value : 'csljson';
 /** 文件批次候选用文件名对应输入，题录批次用题名；不展开候选正文。 */
 const candidateLabel = (
   kind: LibraryBatch['kind'],
@@ -182,6 +191,7 @@ function LibraryContents({
   const newMetadata = JSON.parse(newMetadataText) as CslMetadata;
   const [version, setVersion] = useState('published');
   const [importText, setImportText] = useState('');
+  const [importFormat, setImportFormat] = useState<ImportFormat>('csljson');
   const [importVersion, setImportVersion] = useState('published');
 
   const [collectionName, setCollectionName] = useState('');
@@ -195,6 +205,7 @@ function LibraryContents({
   const [poll, setPoll] = useState(0);
 
   const importDraft = draftKey(scope, 'import');
+  const importFormatDraft = draftKey(scope, 'import-format');
   const metadataDraft = useCallback(
     (sourceId: string) => draftKey(scope, 'metadata', sourceId),
     [scope],
@@ -249,7 +260,8 @@ function LibraryContents({
 
   useEffect(() => {
     setImportText(readDraft(importDraft));
-  }, [importDraft]);
+    setImportFormat(importFormatOf(readDraft(importFormatDraft)));
+  }, [importDraft, importFormatDraft]);
 
   useEffect(() => {
     const timer = setTimeout(() => setActiveQuery(query.trim()), query.trim() ? 150 : 0);
@@ -474,7 +486,12 @@ function LibraryContents({
     refresh();
   };
 
-  const ingest = async (json: string, batchVersion: string, origin: string) => {
+  const ingest = async (
+    json: string,
+    batchVersion: string,
+    origin: string,
+    format?: ImportFormat,
+  ) => {
     if (bytesOf(json) > IMPORT_LIMIT) throw new Error('题录输入超过 256KiB 上限。');
     applyBatch(
       await client.call('library.ingest', {
@@ -482,6 +499,7 @@ function LibraryContents({
         json,
         version: batchVersion,
         origin,
+        ...(format ? { format } : {}),
       }),
     );
   };
@@ -494,13 +512,14 @@ function LibraryContents({
     });
 
   const importRecords = () =>
-    run(() => ingest(importText, importVersion.trim(), 'workbench-import'));
+    run(() => ingest(importText, importVersion.trim(), 'workbench-import', importFormat));
 
   const selectFile = (input: HTMLInputElement) => {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
     void run(async () => {
+      if (file.size > IMPORT_LIMIT) throw new Error('所选文件超过 256KiB 上限。');
       const text = await file.text();
       if (bytesOf(text) > IMPORT_LIMIT) throw new Error('所选文件超过 256KiB 上限。');
       setImportText(text);
@@ -652,6 +671,22 @@ function LibraryContents({
           if (manualForm.current) manualForm.current.open = true;
           titleInput.current?.focus();
         }}
+        citationActions={
+          <LibraryCitationActions
+            client={client}
+            scope={scope}
+            libraryId={status.value.id}
+            selection={catalogSelection.items.map((item) => ({
+              sourceId: item.sourceId,
+              revision: item.observedRevision,
+            }))}
+            sources={sources}
+            enabled={enabled}
+            readable={readable}
+            writable={writable}
+            onChanged={refresh}
+          />
+        }
         managementId={managementId}
         managementOpen={managementOpen}
         onToggleManagement={() => setManagementOpen((open) => !open)}
@@ -749,6 +784,16 @@ function LibraryContents({
                 {batch.kind === 'files' ? '文件摄取' : '题录摄取'} · {batch.createdAt} · 版本{' '}
                 {batch.version}
               </p>
+              {batch.warnings?.length ? (
+                <section aria-label="批次警告">
+                  <p>转换报告了以下格式损失：</p>
+                  <ul>
+                    {batch.warnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
               <ul>
                 {(batchRead.value?.entries ?? []).map((entry) => (
                   <li key={entry.index}>
@@ -823,7 +868,7 @@ function LibraryContents({
           </details>
 
           <details>
-            <summary>CSL JSON 导入</summary>
+            <summary>{importFormat === 'csljson' ? 'CSL JSON 导入' : '书目格式导入'}</summary>
             {!importText && readDraft(draftKey(directory, 'library', 'import')) && (
               <button
                 type="button"
@@ -839,10 +884,28 @@ function LibraryContents({
               </button>
             )}
             <label>
-              CSL JSON 文本
+              输入格式
+              <select
+                aria-label="书目输入格式"
+                value={importFormat}
+                onChange={(event) => {
+                  const next = importFormatOf(event.target.value);
+                  setImportFormat(next);
+                  writeDraft(importFormatDraft, next);
+                }}
+              >
+                {Object.entries(IMPORT_FORMATS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {IMPORT_FORMATS[importFormat]} 文本
               <textarea
                 className="composer-input"
-                aria-label="CSL JSON 文本"
+                aria-label={`${IMPORT_FORMATS[importFormat]} 文本`}
                 rows={8}
                 spellCheck={false}
                 value={importText}
@@ -856,8 +919,8 @@ function LibraryContents({
               选择本机文件
               <input
                 type="file"
-                accept="application/json,.json"
-                aria-label="选择 CSL JSON 文件"
+                accept="application/json,.json,.bib,.bibtex,.ris,application/x-bibtex,text/plain"
+                aria-label={`选择 ${IMPORT_FORMATS[importFormat]} 文件`}
                 onChange={(event) => selectFile(event.currentTarget)}
               />
             </label>
@@ -869,7 +932,7 @@ function LibraryContents({
                 onChange={(event) => setImportVersion(event.target.value)}
               />
             </label>
-            <p>上限 256KiB／1000 条；选择文件只读取你选中的 JSON 文本。</p>
+            <p>上限 256KiB／1000 条；选择文件只读取你选中的书目文本。</p>
             <button
               type="button"
               className="btn"

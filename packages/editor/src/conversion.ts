@@ -172,8 +172,8 @@ function bibliographyPaths(value: unknown): string[] {
   const list = typeof value === 'string' ? [value] : Array.isArray(value) ? value : [];
   if (list.length > PATH_LIMIT) fail('resourceLimit', '文献路径数量超出范围。');
   return list.map((item) => {
-    if (typeof item !== 'string' || !/\.(?:bib|bibtex|json)$/i.test(item))
-      fail('invalidRequest', '仅支持 BibTeX 与 CSL JSON 文献文件。');
+    if (typeof item !== 'string' || !/\.(?:bib|bibtex|ris|json)$/i.test(item))
+      fail('invalidRequest', '仅支持 BibTeX、RIS 与 CSL JSON 文献文件。');
     return relativePath(item);
   });
 }
@@ -189,8 +189,8 @@ async function loadBibliography(
   let projectBiblios: string[];
   if (input.paths?.length) {
     paths = input.paths.map((path) => {
-      if (!/\.(?:bib|bibtex|json)$/i.test(path))
-        fail('invalidRequest', '仅支持 BibTeX 与 CSL JSON 文献文件。');
+      if (!/\.(?:bib|bibtex|ris|json)$/i.test(path))
+        fail('invalidRequest', '仅支持 BibTeX、RIS 与 CSL JSON 文献文件。');
       return relativePath(path);
     });
     if (typeof input.json === 'string') {
@@ -241,22 +241,13 @@ async function convertBibliographyPaths(paths: string[], services: Services): Pr
   const sources: CSL[] = [];
   for (const path of paths) {
     const source = await readLimited(path, services);
-    const inputFormat = /\.json$/i.test(path) ? 'csljson' : 'bibtex';
+    const inputFormat = /\.json$/i.test(path) ? 'csljson' : /\.ris$/i.test(path) ? 'ris' : 'bibtex';
     const converted = await services.run(['--from', inputFormat, '--to', 'csljson'], source);
     const parsed = parseJson<CSL[] | CSL>(converted);
     const records = Array.isArray(parsed) ? parsed : [parsed];
     sources.push(...records);
   }
   return sources;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }
 
 export async function convertDocument(
@@ -335,23 +326,10 @@ export async function convertDocument(
       if (!value || typeof value !== 'object') fail('invalidRequest', 'CSL 条目无效。');
       const yaml = stringify({ references: [value], nocite: '@*' });
       const markdown = `---\n${yaml}---\n`;
-      try {
-        text = await services.run(['--from', 'markdown', '--citeproc', '--to', 'html'], markdown);
-      } catch (error) {
-        if (
-          error instanceof OperationError &&
-          ['outcomeUnknown', 'shuttingDown', 'permissionDenied'].includes(error.code)
-        )
-          throw error;
-        const label = [
-          value.author?.[0]?.family,
-          value.issued?.['date-parts']?.[0]?.[0],
-          value.title,
-        ]
-          .filter((part) => part !== undefined)
-          .join('. ');
-        text = `<p>${escapeHtml(label || value.id || 'Citation')}</p>`;
-      }
+      text = await services.run(
+        ['--from', 'markdown', '--citeproc', '--to', 'html', '--sandbox'],
+        markdown,
+      );
       break;
     }
   }

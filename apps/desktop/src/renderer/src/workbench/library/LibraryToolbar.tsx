@@ -1,4 +1,5 @@
 import type { LibraryCollection } from '@scholoom/protocol';
+import type { ReactNode } from 'react';
 
 interface LibraryToolbarProps {
   query: string;
@@ -13,6 +14,7 @@ interface LibraryToolbarProps {
   onPrevious: () => void;
   onNext: () => void;
   onNewEntry: () => void;
+  citationActions: ReactNode;
   managementId: string;
   managementOpen: boolean;
   onToggleManagement: () => void;
@@ -86,6 +88,7 @@ export function LibraryToolbar(props: LibraryToolbarProps) {
       >
         文献库管理
       </button>
+      {props.citationActions}
       <button
         type="button"
         className="btn btn-sm btn-primary"
