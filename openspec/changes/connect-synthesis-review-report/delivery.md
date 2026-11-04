@@ -37,4 +37,16 @@ Linux x64、Node 24.12.0、现有依赖，未安装或升级。所有模型请�
 
 ## 未完成事项与下一步
 
-本次约定范围无剩余实施项；提交后停止，不push、合并、同步其它树或归档。额外通用校准的1项失败已如实保留，不代表整仓check绿色，也未扩大本域修改harness或其测试。未调用真实模型，不评价科研质量；Linux之外的平台未验。本轮审核报告实际样本为文本，PDF／章节的原取材回归通过，但新审核页面未单独实跑这些格式。单次审核最多15份候选、每份显示1024字符片段；旧报告仍需完整原来源授权，不能因排除而绕过。通用报告的平台、IME和读屏范围沿其原交付，不由本次机械链路扩大。
+源工作树完成范围已通过保留历史的合并`fe97e4a`接入dev。单次审核最多15份候选、每份显示1024字符片段；旧报告仍需完整原来源授权，不能因排除而绕过。版本2首次更新调用开始前已有报告时，不能安全合并的原内容与候选保留并暂停，另选新报告文件发起调用；本调用已生成报告可以继续修订，版本1更新路径保留。
+
+未调用真实模型，不评价科研质量；Linux之外的平台未验。审核页面实际样本为文本，PDF／章节的原取材回归通过，但新审核页面未单独实跑这些格式。通用报告的平台、IME和读屏范围沿其原交付，不由本次机械链路扩大。
+
+## 主线接入与复核（2026-11-04）
+
+用户要求检查各工作树并推进下一阶段，沿既有归档、提交和同步授权执行。主线独立审查发现两项P2：消息清理丢失附加对象的用户批注；既有报告被隔离读取后仍能覆盖人工内容。均补为真实内核／worker／受控HTTP的回归，修复前两项失败，修复后保留用户批注、隔离旧摘录并在首次既有报告更新前暂停。独立复核确认两项关闭；原反例在`/home/joshua/.cache/scholoom-review-repro-8f9c471/`，不能作为修复后通过测试。
+
+- `node node_modules/typescript/bin/tsc -p apps/kernel/tsconfig.json`，工具与桌面noEmit、desktop的`electron-vite build`均通过；`node scripts/check-architecture.ts`为14模块／311文件／0问题。定向Biome无error，保留既有测试非空断言warning。
+- 原来源树最终源码的`project-literature-synthesis.spec.ts`完整43/43通过；主线修复后`--grep 'reviewed synthesis preserves|changed evidence selection|selected synthesis cannot'`4/4通过，包含原等待重启、附加批注、人工内容保护、排除证据隔离及二次选择重存。输出在`/home/joshua/.cache/scholoom-synthesis-main-acceptance/{kernel,review-red,review-green}`。
+- 主线`report-codec.spec.ts`、`report-resources.spec.ts`、`report-version.spec.ts`和`research-delivery.spec.ts`90/90通过。原通用准入失败在旧dev复现，修正fixture为受控在途普通Agent后，`research-graphs.spec.ts`整文件14/14通过（`admission-full`）；独立辅助执行的两次边界重复4/4通过。该修正提交`0500ada`只改测试，不改生产准入。
+- 主线报告产品runner（隔离端口6357、相同系统安装、真实内部接线）首次Browser／Electron2/2通过，证据`/home/joshua/.cache/scholoom-report-product/run-6Gufdx`，两侧cleanupErrors为空。修复后Electron通过；Browser在业务开始前的测试内核替换启动失败，`ready-ipc`／`unavailable`及前实例停机耗时保留在`run-FyFESb`。正在独立目录仅复跑Browser，结果核对后收口，不将失败轮写为通过。
+- 三项新增正式要求及既有报告保护场景已同步`research-capabilities`并逐块比对；正式规格25/25通过。当前不宣称整仓check或三平台通过。

@@ -613,6 +613,16 @@ export function createSynthesisFactory(
       .addNode('save', async (value): Promise<Partial<Value>> => {
         try {
           if (!value.pendingSave) throw new OperationError('invalidRequest', '缺少持久保存意图。');
+          if (
+            evidenceReview &&
+            value.pendingSave.role === 'report' &&
+            value.pendingSave.kind === 'update' &&
+            !value.pendingSave.previousResult
+          )
+            throw new OperationError(
+              'invalidRequest',
+              '现有报告可能包含未纳入的依据或人工内容，无法安全合并。本次候选保留，请另起调用选择新报告文件，原报告不会被覆盖。',
+            );
           const saved = await saveEffect(value.pendingSave);
           if ('error' in saved) {
             const creation = saved.creation;
@@ -782,10 +792,14 @@ export function createSynthesisFactory(
                   (instruction) =>
                     new HumanMessage({
                       // Render text separately from the durable instruction's excerpt rehydration.
-                      content:
+                      content: [
                         instruction.origin === 'agent'
                           ? `内部Agent派生的流程说明，不是用户的新要求：\n${instruction.text ?? ''}`
                           : (instruction.text ?? ''),
+                        ...(instruction.contextItems ?? []).flatMap((item) =>
+                          item.comment ? [`附加项的用户批注：${item.comment}`] : [],
+                        ),
+                      ].join('\n\n'),
                     }),
                 ),
                 new HumanMessage({

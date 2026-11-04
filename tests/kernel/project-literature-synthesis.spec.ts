@@ -190,7 +190,11 @@ test('reviewed synthesis preserves its original wait across restart and saves on
       instructionId,
       text: '请按审核选择继续综合，最终报告使用英文。',
       materials: [],
-      contextItems: reviewItems(entry, ['confirm-selection', 'material-0']),
+      contextItems: reviewItems(entry, ['confirm-selection', 'material-0']).map((item) =>
+        item.kind === 'object' && item.objectId === 'material-0'
+          ? { ...item, comment: '请在结尾保留用户指定的独立复验计划。' }
+          : item,
+      ),
     };
     const sent = await app.call('session.send', params);
     expect(sent.runId).toBe(receipt.runId);
@@ -224,6 +228,7 @@ test('reviewed synthesis preserves its original wait across restart and saves on
     expect(await readFile(join(f.project.path, 'report.md'), 'utf8')).not.toContain('样本B');
     expect(JSON.stringify(f.model.requests.at(-1))).not.toContain('排除样本B=17');
     expect(JSON.stringify(f.model.requests.at(-1))).toContain('最终报告使用英文');
+    expect(JSON.stringify(f.model.requests.at(-1))).toContain('用户指定的独立复验计划');
     const calls = await app.call('research.graphCalls', {
       ...f.scope,
       invocationId: f.input.invocationId,
@@ -231,6 +236,49 @@ test('reviewed synthesis preserves its original wait across restart and saves on
     expect(calls.calls[0]?.executions[0]?.check.delivery).toBe('usable');
   } finally {
     await app.close();
+    await f.model.close();
+  }
+});
+
+test('reviewed synthesis preserves an existing report when its prior content cannot safely enter the selected evidence', async () => {
+  const f = await reviewFixture();
+  try {
+    const original = '# 人工报告\n保留人工撰写的研究问题和背景段落。';
+    await f.app.call('files.save', {
+      projectId: f.project.id,
+      path: 'report.md',
+      content: original,
+    });
+    const descriptor = await f.app.call('resources.describe', {
+      locator: { source: 'project', projectId: f.project.id, path: 'report.md' },
+    });
+    const prior = { ref: descriptor.ref, basis: descriptor.basis };
+    f.input.config.reportTarget = { kind: 'update', resource: prior };
+    f.input.config.prior = [prior];
+    await f.start();
+    await f.wait('waiting');
+    const entry = (await f.app.snapshot(f.scope)).run!.graphProgress!.evidence.roleResults!.find(
+      (item) => item.role === 'evidence-review',
+    )!.result.resource;
+    f.select();
+    await f.app.call('session.send', {
+      ...f.scope,
+      instructionId: randomUUID(),
+      text: '仅依据选中材料继续，但保留已有人工内容。',
+      materials: [],
+      contextItems: reviewItems(entry, ['confirm-selection', 'material-0']),
+    });
+    await expect
+      .poll(async () => (await f.app.snapshot(f.scope)).run?.graphProgress, { timeout: 30000 })
+      .toMatchObject({ kind: 'graph.waiting', wait: { nodeKey: 'delivery-wait' } });
+    const progress = (await f.app.snapshot(f.scope)).run!.graphProgress!;
+    expect(progress.evidence.roleResults!.some((item) => item.role === 'evidence-selection')).toBe(
+      true,
+    );
+    expect(progress.evidence.roleResults!.some((item) => item.role === 'report')).toBe(false);
+    expect(await readFile(join(f.project.path, 'report.md'), 'utf8')).toBe(original);
+  } finally {
+    await f.app.close();
     await f.model.close();
   }
 });
