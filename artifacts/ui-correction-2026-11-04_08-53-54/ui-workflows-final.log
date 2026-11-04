@@ -1,0 +1,21 @@
+[WebServer] (node:3407155) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+(node:3407006) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 6 tests using 1 worker
+
+(node:3407716) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3407716) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  1 [ui-browser] › tests/ui/context-bridge.spec.ts:588:1 › annotated project text sends without a main instruction and persists after reload (23.1s)
+  ✓  2 [ui-browser] › tests/ui/project-literature-synthesis.spec.ts:20:1 › project literature synthesis starts from conversation and continues with new evidence in a new session (57.6s)
+  ✓  3 [ui-browser] › tests/ui/task-graph-launch.spec.ts:23:1 › a natural request hands off to the real calibration worker and preserves the report (25.9s)
+(node:3414094) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3414094) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  4 [ui-electron] › tests/ui/context-bridge.spec.ts:588:1 › annotated project text sends without a main instruction and persists after reload (30.3s)
+  ✓  5 [ui-electron] › tests/ui/project-literature-synthesis.spec.ts:20:1 › project literature synthesis starts from conversation and continues with new evidence in a new session (1.0m)
+  ✓  6 [ui-electron] › tests/ui/task-graph-launch.spec.ts:23:1 › a natural request hands off to the real calibration worker and preserves the report (25.5s)
+
+  6 passed (4.1m)

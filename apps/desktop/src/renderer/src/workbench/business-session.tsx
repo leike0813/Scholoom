@@ -9,6 +9,7 @@ import type {
   Effort,
   Message,
   ResourceDescriptor,
+  TaskLink,
   WorkbenchContextSnapshot,
   WorkbenchSnapshot,
 } from '@scholoom/protocol';
@@ -34,6 +35,7 @@ import { ProgramRunsTab } from './programs/ProgramRunsTab';
 import { ProjectControls } from './project-ui';
 import { artifactStateLabel, toThreadMessages } from './projection';
 import { ResourceView } from './ResourceView';
+import { hasReportDraft } from './reports/report-drafts';
 import {
   attachmentResource,
   fileResource,
@@ -62,16 +64,8 @@ export function useBusinessSession(
   }>();
   const [selection, setSelection] = useState({ projectId: 'application', sessionId: '' });
   const snapshot = received?.selection === selection ? received.value : undefined;
+  const refreshRequest = useRef(0);
   const taskState = useTasks(client, phase, selection.projectId, snapshot?.fileRevision ?? 0);
-  const taskGraphs = useMemo<WorkbenchSession['taskGraphs']>(() => {
-    if (!client || phase !== 'connected') return undefined;
-    return {
-      list: (input) => client.call('tasks.graphs', input),
-      run: (input) => client.call('tasks.runGraph', input),
-      readInput: ({ ref, basis }) =>
-        client.call('resources.read', { ref, basis, encoding: 'utf8', limit: 262144 }),
-    };
-  }, [client, phase]);
   const [error, setError] = useState('');
   const [materials, setMaterials] = useState<string[]>([]);
   const [materialFileIds, setMaterialFileIds] = useState<Record<string, string>>({});
@@ -119,19 +113,25 @@ export function useBusinessSession(
   const [submittingKeys, setSubmittingKeys] = useState<ReadonlySet<string>>(new Set());
   if (contextReceiver.current.key !== contextKey) contextReceiver.current = { key: contextKey };
   const receiver = contextReceiver.current;
-  const updateContext = (change: (items: ContextItem[]) => ContextItem[]): boolean => {
-    if (contextReceiver.current !== receiver) return false;
-    try {
-      writeContextDraft(contextKey, change(readContextDraft(contextKey)));
-      setContextError('');
-      return true;
-    } catch (reason) {
-      setContextError(reason instanceof Error ? reason.message : '附加上下文无法保存。');
-      return false;
-    }
-  };
-  const appendContextItems = (items: readonly ContextItem[]): boolean =>
-    updateContext((previous) => [...previous, ...items]);
+  const updateContext = useCallback(
+    (change: (items: ContextItem[]) => ContextItem[]): boolean => {
+      if (contextReceiver.current !== receiver) return false;
+      try {
+        writeContextDraft(contextKey, change(readContextDraft(contextKey)));
+        setContextError('');
+        return true;
+      } catch (reason) {
+        setContextError(reason instanceof Error ? reason.message : '附加上下文无法保存。');
+        return false;
+      }
+    },
+    [contextKey, receiver],
+  );
+  const appendContextItems = useCallback(
+    (items: readonly ContextItem[]): boolean =>
+      updateContext((previous) => [...previous, ...items]),
+    [updateContext],
+  );
   const contextRevision = useRef(0);
   const publishContext = useCallback(
     (snapshot: WorkbenchContextSnapshot | null) => {
@@ -208,6 +208,7 @@ export function useBusinessSession(
   const refresh = useCallback(async () => {
     if (!client || phase !== 'connected') return;
     const selected = selectedRef.current;
+    const request = ++refreshRequest.current;
     let result: WorkbenchSnapshot;
     try {
       result = await client.call('workbench.watch', {
@@ -219,7 +220,7 @@ export function useBusinessSession(
         ...(selected.sessionId ? { sessionId: selected.sessionId } : {}),
       });
     } catch (reason) {
-      if (selected !== selectedRef.current) return;
+      if (selected !== selectedRef.current || request !== refreshRequest.current) return;
       if (reason instanceof Error && 'code' in reason && reason.code === 'notFound') {
         const projectId = selected.sessionId ? selected.projectId : 'application';
         writeDraft(draftKey(directoryRef.current, 'project'), projectId);
@@ -229,7 +230,7 @@ export function useBusinessSession(
       }
       throw reason;
     }
-    if (selected !== selectedRef.current) return;
+    if (selected !== selectedRef.current || request !== refreshRequest.current) return;
     setReceived({ selection: selected, value: result });
   }, [client, phase, navigationKey, draftKey]);
 
@@ -497,6 +498,7 @@ export function useBusinessSession(
       ).values(),
     ],
     snapshot?.artifacts ?? [],
+    { run: snapshot?.run, sessionId: selection.sessionId },
   );
   const sendDisabled =
     submittingKeys.has(contextKey) ||
@@ -770,7 +772,7 @@ export function useBusinessSession(
     ...(taskState.port
       ? {
           taskPort: taskState.port,
-          ...(taskGraphs ? { taskGraphs } : {}),
+          ...(taskState.catalog ? { taskCatalog: taskState.catalog } : {}),
           taskRevision: taskState.revision,
           taskWatchError: taskState.error,
           taskDraftKey: storedDraftKey(directory, selection.projectId, 'task-create'),
@@ -790,10 +792,32 @@ export function useBusinessSession(
             await document.flush();
             if (document.hasDraft())
               throw new Error('入口有未保存修改，请先在编辑器中保存或核对草稿。');
-            const resource = await client.call('resources.describe', {
-              locator: { source: 'project', projectId: entry.task.projectId, path },
-            });
-            if (resource.ref.source !== 'project') throw new Error('请选择当前项目材料。');
+            let target: TaskLink['target'];
+            let basis: string | undefined;
+            if (typeof path === 'string') {
+              const resource = await client.call('resources.describe', {
+                locator: { source: 'project', projectId: entry.task.projectId, path },
+              });
+              if (resource.ref.source !== 'project') throw new Error('请选择当前项目材料。');
+              target = { kind: 'project-file', fileId: resource.ref.fileId };
+            } else {
+              const source = await taskState.catalog?.read({
+                libraryId: path.libraryId,
+                sourceId: path.source.id,
+              });
+              if (
+                !source ||
+                source.version !== path.source.version ||
+                source.revision !== path.source.revision
+              )
+                throw new Error('所选题录已变化，请重读候选后再关联。');
+              target = { kind: 'library-source', libraryId: path.libraryId, sourceId: source.id };
+              basis = source.version;
+              role = 'source';
+            }
+            await document.flush();
+            if (document.hasDraft())
+              throw new Error('入口有未保存修改，请先在编辑器中保存或核对草稿。');
             const metadata = {
               ...entry.metadata,
               links: [
@@ -801,7 +825,8 @@ export function useBusinessSession(
                 {
                   id: crypto.randomUUID(),
                   role,
-                  target: { kind: 'project-file' as const, fileId: resource.ref.fileId },
+                  target,
+                  ...(basis ? { basis } : {}),
                   ...(note ? { note } : {}),
                 },
               ],
@@ -854,6 +879,15 @@ export function useBusinessSession(
     isResourceDirty: (resource) => {
       const target = projectTarget(resource);
       if (!target) return false;
+      if (
+        target.fileId &&
+        hasReportDraft({
+          configurationId: directory,
+          windowId: workbenchInstanceId(),
+          ref: { source: 'project', projectId: target.projectId, fileId: target.fileId },
+        })
+      )
+        return true;
       const document = fileDocument(
         storedDraftKey(directory, target.projectId, target.fileId ?? target.path, 'file'),
         storedDraftKey(directory, target.projectId, target.path, 'file'),
@@ -880,6 +914,7 @@ export function useBusinessSession(
           client={client}
           directory={directory}
           target={target}
+          composerKey={draftKey(directory, selection.projectId, selection.sessionId || 'unsent')}
           enabled={phase === 'connected'}
           viewId={viewId}
           mode={mode ?? 'source'}

@@ -1,0 +1,301 @@
+[WebServer] (node:3255672) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+(node:3255621) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 62 tests using 1 worker
+
+(node:3257135) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3257135) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓   1 [ui-browser] › tests/ui/agent-delegation.spec.ts:15:3 › user observes actual delegation, opens its saved report and retains the conversation draft (24.1s)
+  ✓   2 [ui-browser] › tests/ui/agent-delegation.spec.ts:15:3 › user observes actual delegation, cancels its child and retains the conversation draft (27.3s)
+  ✘   3 [ui-browser] › tests/ui/attachments.spec.ts:86:1 › 用户摄取本机材料、添加多用途附件、分页查看并下载原字节 (17.4s)
+(node:3262026) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3262026) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓   4 [ui-browser] › tests/ui/attachments.spec.ts:252:1 › 外链移动后显示缺失，人工重定位核对内容并保留材料版本 (7.7s)
+  ✘   5 [ui-browser] › tests/ui/context-bridge.spec.ts:24:1 › catalog product ingestion correction and multiselection reach the original session tools and survive restart (7.0s)
+(node:3263314) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3263314) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓   6 [ui-browser] › tests/ui/context-bridge.spec.ts:355:1 › a global composer keeps explicit library material while the tool reads the changed selection and a trusted project (24.3s)
+  ✓   7 [ui-browser] › tests/ui/context-bridge.spec.ts:588:1 › annotated project text sends without a main instruction and persists after reload (25.6s)
+  ✓   8 [ui-browser] › tests/ui/context-bridge.spec.ts:729:1 › an accepted annotation with a held reply protects the next main draft until confirmation (18.2s)
+  ✓   9 [ui-browser] › tests/ui/context-bridge.spec.ts:784:1 › a late send receipt keeps context added or commented after the send (25.6s)
+  ✓  10 [ui-browser] › tests/ui/harness.spec.ts:82:1 › user invokes a declared research capability and opens its checked report (28.3s)
+  ✘  11 [ui-browser] › tests/ui/harness.spec.ts:150:1 › user configures, edits safely and receives a real persisted Agent result (21.0s)
+(node:3278023) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3278023) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  12 [ui-browser] › tests/ui/harness.spec.ts:364:1 › late send failure restores its original conversation and storage failures keep the newest draft (15.4s)
+  ✘  13 [ui-browser] › tests/ui/harness.spec.ts:425:1 › busy conversation accepts additions, cancellation survives reload and continuation is explicit (31.6s)
+(node:3283613) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3283613) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✘  14 [ui-browser] › tests/ui/library.spec.ts:12:1 › native CSL fields and ordered host names preserve raw authority across type changes (14.1s)
+(node:3284387) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3284387) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✘  15 [ui-browser] › tests/ui/library.spec.ts:183:1 › manual typed fields, creators and calendar parts preserve library originals and conflict drafts (4.1s)
+
+
+  1) [ui-browser] › tests/ui/attachments.spec.ts:86:1 › 用户摄取本机材料、添加多用途附件、分页查看并下载原字节 ────────────────
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByRole('region', { name: '题录详情', exact: true }).getByLabel('题录摘要', { exact: true })
+    Expected: "未保存草稿-2def9766"
+    Error: strict mode violation: getByRole('region', { name: '题录详情', exact: true }).getByLabel('题录摘要', { exact: true }) resolved to 29 elements:
+        1) <textarea rows="3" aria-label="题录摘要" id="_r_2_-abstract"></textarea> aka locator('[id="_r_2_-abstract"]')
+        2) <textarea rows="3" aria-label="题录摘要" id="_r_3_-abstract">未保存草稿-2def9766</textarea> aka locator('[id="_r_3_-abstract"]')
+        3) <textarea rows="3" aria-label="题录摘要" id="_r_4_-abstract">未保存草稿-2def9766</textarea> aka locator('[id="_r_4_-abstract"]')
+        4) <textarea rows="3" aria-label="题录摘要" id="_r_5_-abstract">未保存草稿-2def9766</textarea> aka locator('[id="_r_5_-abstract"]')
+        5) <textarea rows="3" aria-label="题录摘要" id="_r_6_-abstract">未保存草稿-2def9766</textarea> aka locator('[id="_r_6_-abstract"]')
+        6) <textarea rows="3" aria-label="题录摘要" id="_r_7_-abstract">未保存草稿-2def9766</textarea> aka locator('[id="_r_7_-abstract"]')
+        7) <textarea rows="3" aria-label="题录摘要" id="_r_8_-abstract">未保存草稿-2def9766</textarea> aka locator('[id="_r_8_-abstract"]')
+        8) <textarea rows="3" aria-label="题录摘要" id="_r_9_-abstract">未保存草稿-2def9766</textarea> aka locator('[id="_r_9_-abstract"]')
+        9) <textarea rows="3" aria-label="题录摘要" id="_r_a_-abstract">未保存草稿-2def9766</textarea> aka locator('[id="_r_a_-abstract"]')
+        10) <textarea rows="3" aria-label="题录摘要" id="_r_b_-abstract">未保存草稿-2def9766</textarea> aka locator('[id="_r_b_-abstract"]')
+        ...
+
+    Call log:
+      - Expect "toHaveValue" getByRole('region', { name: '题录详情', exact: true }).getByLabel('题录摘要', { exact: true }) with timeout 5000ms
+      - waiting for getByRole('region', { name: '题录详情', exact: true }).getByLabel('题录摘要', { exact: true })
+
+
+      241 |       ),
+      242 |     ).toBe(true);
+    > 243 |     await expect(abstract).toHaveValue(`未保存草稿-${suffix}`);
+          |                            ^
+      244 |     await expect(composer).toHaveValue(DRAFT);
+      245 |     await uiPage.screenshot({ path: info.outputPath('library-attachments.png') });
+      246 |   } finally {
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/attachments.spec.ts:243:28
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/attachments-用户摄取本机材料、添加多用途附件、分页查看并下载原字节-ui-browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../.cache/scholoom-ui-correction-XdMb40/results/attachments-用户摄取本机材料、添加多用途附件、分页查看并下载原字节-ui-browser/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/attachments-用户摄取本机材料、添加多用途附件、分页查看并下载原字节-ui-browser/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../.cache/scholoom-ui-correction-XdMb40/results/attachments-用户摄取本机材料、添加多用途附件、分页查看并下载原字节-ui-browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [ui-browser] › tests/ui/context-bridge.spec.ts:24:1 › catalog product ingestion correction and multiselection reach the original session tools and survive restart 
+
+    Error: locator.fill: Error: strict mode violation: getByRole('region', { name: '题录详情', exact: true }).getByLabel('题录发表日期结束日', { exact: true }) resolved to 2 elements:
+        1) <input min="1" max="31" step="1" value="23" type="number" aria-label="题录发表日期结束日"/> aka getByRole('spinbutton', { name: '题录发表日期结束日' }).first()
+        2) <input min="1" max="31" step="1" value="23" type="number" aria-label="题录发表日期结束日"/> aka getByRole('spinbutton', { name: '题录发表日期结束日' }).nth(1)
+
+    Call log:
+      - waiting for getByRole('region', { name: '题录详情', exact: true }).getByLabel('题录发表日期结束日', { exact: true })
+
+
+      116 |     await panel.getByRole('option', { name: `查看题录 ${imported.title}`, exact: true }).click();
+      117 |     await detail.getByLabel('题录出版者', { exact: true }).fill(corrected.publisher);
+    > 118 |     await detail.getByLabel('题录发表日期结束日', { exact: true }).fill('24');
+          |                                                           ^
+      119 |     await detail.getByLabel('题录发表日期约略标记', { exact: true }).selectOption('false');
+      120 |     await expect(detail.getByLabel('题录出版者', { exact: true })).toHaveValue(corrected.publisher);
+      121 |     await expect(detail.getByLabel('题录发表日期结束日', { exact: true })).toHaveValue('24');
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/context-bridge.spec.ts:118:59
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/context-bridge-catalog-pro-02e14-n-tools-and-survive-restart-ui-browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../.cache/scholoom-ui-correction-XdMb40/results/context-bridge-catalog-pro-02e14-n-tools-and-survive-restart-ui-browser/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/context-bridge-catalog-pro-02e14-n-tools-and-survive-restart-ui-browser/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../.cache/scholoom-ui-correction-XdMb40/results/context-bridge-catalog-pro-02e14-n-tools-and-survive-restart-ui-browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [ui-browser] › tests/ui/harness.spec.ts:150:1 › user configures, edits safely and receives a real persisted Agent result 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('alert').filter({ hasText: '变化' })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('alert').filter({ hasText: '变化' }) with timeout 5000ms
+      - waiting for getByRole('alert').filter({ hasText: '变化' })
+
+
+      182 |     await writeFile(join(project, 'input.md'), '# 输入\n\n外部修改。\n');
+      183 |     await uiPage.getByRole('button', { name: '保存文件', exact: true }).click();
+    > 184 |     await expect(uiPage.getByRole('alert').filter({ hasText: '变化' })).toBeVisible();
+          |                                                                       ^
+      185 |     await expect(editor).toContainText('用户草稿');
+      186 |     expect(await readFile(join(project, 'input.md'), 'utf8')).toContain('外部修改');
+      187 |     await uiPage.getByRole('button', { name: '重新读取', exact: true }).click();
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/harness.spec.ts:184:71
+
+    attachment #1: ui-window-rpc (application/json) ────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/harness-user-configures-ed-40e23-real-persisted-Agent-result-ui-browser/attachments/ui-window-rpc-0ff459f803760785431c41276679216f5a529f1b.json
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: model-kernel-execution (application/json) ───────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/harness-user-configures-ed-40e23-real-persisted-Agent-result-ui-browser/attachments/model-kernel-execution-26930745df5f41ed68fa841666492f3ccce6fe4c.json
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/harness-user-configures-ed-40e23-real-persisted-Agent-result-ui-browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../.cache/scholoom-ui-correction-XdMb40/results/harness-user-configures-ed-40e23-real-persisted-Agent-result-ui-browser/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/harness-user-configures-ed-40e23-real-persisted-Agent-result-ui-browser/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../.cache/scholoom-ui-correction-XdMb40/results/harness-user-configures-ed-40e23-real-persisted-Agent-result-ui-browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [ui-browser] › tests/ui/harness.spec.ts:425:1 › busy conversation accepts additions, cancellation survives reload and continuation is explicit 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('status', { name: '执行状态' })
+    Expected substring: "执行完成"
+    Received string:    "MODEL_CHAT MODEL_HOLD · 执行中"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toContainText" getByRole('status', { name: '执行状态' }) with timeout 5000ms
+      - waiting for getByRole('status', { name: '执行状态' })
+        12 × locator resolved to <span role="status" aria-label="执行状态" class="statusbar__text">MODEL_CHAT MODEL_HOLD · 排队中 · 有已受理指令等待消费</span>
+           - unexpected value "MODEL_CHAT MODEL_HOLD · 排队中 · 有已受理指令等待消费"
+        2 × locator resolved to <span role="status" aria-label="执行状态" class="statusbar__text">MODEL_CHAT MODEL_HOLD · 执行中</span>
+          - unexpected value "MODEL_CHAT MODEL_HOLD · 执行中"
+
+
+      463 |     await input.fill('MODEL_CHAT 取消后的明确指令');
+      464 |     await uiPage.getByRole('button', { name: '发送指令' }).click();
+    > 465 |     await expect(uiPage.getByRole('status', { name: '执行状态' })).toContainText('执行完成');
+          |                                                                ^
+      466 |     expect(JSON.stringify(model.requests.at(-1)?.messages)).toContain('取消后的明确指令');
+      467 |     const before = model.requests.length;
+      468 |     await armRpcGate(uiPage, 'session.send');
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/harness.spec.ts:465:64
+
+    attachment #1: model-kernel-execution (application/json) ───────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/harness-busy-conversation--dccdd-nd-continuation-is-explicit-ui-browser/attachments/model-kernel-execution-c37bc044cbb40fc9af51d75f7904dd6670917937.json
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/harness-busy-conversation--dccdd-nd-continuation-is-explicit-ui-browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../.cache/scholoom-ui-correction-XdMb40/results/harness-busy-conversation--dccdd-nd-continuation-is-explicit-ui-browser/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/harness-busy-conversation--dccdd-nd-continuation-is-explicit-ui-browser/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../.cache/scholoom-ui-correction-XdMb40/results/harness-busy-conversation--dccdd-nd-continuation-is-explicit-ui-browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) [ui-browser] › tests/ui/library.spec.ts:12:1 › native CSL fields and ordered host names preserve raw authority across type changes 
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByRole('region', { name: '题录详情', exact: true }).getByLabel('题录发表日期年', { exact: true })
+    Expected: "2024"
+    Error: strict mode violation: getByRole('region', { name: '题录详情', exact: true }).getByLabel('题录发表日期年', { exact: true }) resolved to 2 elements:
+        1) <input min="1" step="1" max="9999" value="2024" type="number" aria-label="题录发表日期年"/> aka getByRole('spinbutton', { name: '题录发表日期年' }).first()
+        2) <input min="1" step="1" max="9999" value="2024" type="number" aria-label="题录发表日期年"/> aka getByRole('spinbutton', { name: '题录发表日期年' }).nth(1)
+
+    Call log:
+      - Expect "toHaveValue" getByRole('region', { name: '题录详情', exact: true }).getByLabel('题录发表日期年', { exact: true }) with timeout 5000ms
+      - waiting for getByRole('region', { name: '题录详情', exact: true }).getByLabel('题录发表日期年', { exact: true })
+
+
+      115 |     await detail.getByText('创建者', { exact: true }).click();
+      116 |     await detail.getByRole('button', { name: '题录主持人2上移', exact: true }).click();
+    > 117 |     await expect(detail.getByLabel('题录发表日期年', { exact: true })).toHaveValue('2024');
+          |                                                                 ^
+      118 |     await expect(detail.getByLabel('题录原始发表日期年', { exact: true })).toHaveCount(0);
+      119 |     await detail.getByLabel('题录类型', { exact: true }).selectOption('speech');
+      120 |     await detail.getByLabel('题录活动／会议名称', { exact: true }).fill('Recorded event');
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/library.spec.ts:117:65
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/library-native-CSL-fields--6cda5-thority-across-type-changes-ui-browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../.cache/scholoom-ui-correction-XdMb40/results/library-native-CSL-fields--6cda5-thority-across-type-changes-ui-browser/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/library-native-CSL-fields--6cda5-thority-across-type-changes-ui-browser/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../.cache/scholoom-ui-correction-XdMb40/results/library-native-CSL-fields--6cda5-thority-across-type-changes-ui-browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) [ui-browser] › tests/ui/library.spec.ts:183:1 › manual typed fields, creators and calendar parts preserve library originals and conflict drafts 
+
+    Test was interrupted.
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('status', { name: '连接状态' })
+    Expected substring: "已连接"
+    Received string:    "正在连接内核…"
+
+    Call log:
+      - Expect "toContainText" getByRole('status', { name: '连接状态' }) with timeout 5000ms
+      - waiting for getByRole('status', { name: '连接状态' })
+        5 × locator resolved to <p role="status" aria-label="连接状态" class="kernel-status__text">正在连接内核…</p>
+          - unexpected value "正在连接内核…"
+      - Test ended.
+
+
+      194 |     await client.call('library.grant', { read: true, write: true, send: false, autoBackup: false });
+      195 |     await uiPage.goto(rendererUrl);
+    > 196 |     await expect(uiPage.getByRole('status', { name: '连接状态' })).toContainText('已连接');
+          |                                                                ^
+      197 |     await createSession(uiPage);
+      198 |     await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
+      199 |     await openLibraryDetails(uiPage);
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/library.spec.ts:196:64
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/library-manual-typed-field-df7df-iginals-and-conflict-drafts-ui-browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../.cache/scholoom-ui-correction-XdMb40/results/library-manual-typed-field-df7df-iginals-and-conflict-drafts-ui-browser/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/results/library-manual-typed-field-df7df-iginals-and-conflict-drafts-ui-browser/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../.cache/scholoom-ui-correction-XdMb40/results/library-manual-typed-field-df7df-iginals-and-conflict-drafts-ui-browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5 failed
+    [ui-browser] › tests/ui/attachments.spec.ts:86:1 › 用户摄取本机材料、添加多用途附件、分页查看并下载原字节 ─────────────────
+    [ui-browser] › tests/ui/context-bridge.spec.ts:24:1 › catalog product ingestion correction and multiselection reach the original session tools and survive restart 
+    [ui-browser] › tests/ui/harness.spec.ts:150:1 › user configures, edits safely and receives a real persisted Agent result 
+    [ui-browser] › tests/ui/harness.spec.ts:425:1 › busy conversation accepts additions, cancellation survives reload and continuation is explicit 
+    [ui-browser] › tests/ui/library.spec.ts:12:1 › native CSL fields and ordered host names preserve raw authority across type changes 
+  1 interrupted
+    [ui-browser] › tests/ui/library.spec.ts:183:1 › manual typed fields, creators and calendar parts preserve library originals and conflict drafts 
+  47 did not run
+  9 passed (5.3m)

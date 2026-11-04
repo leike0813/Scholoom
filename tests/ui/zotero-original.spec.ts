@@ -287,21 +287,19 @@ test('single original actions use the real library and BBT, preserve CSL drafts,
     };
     await openOriginal();
     const inspect = originals.getByRole('button', { name: '核对所选原值', exact: true });
-    const csl = originals.getByLabel('已保存 CSL 核对', { exact: true });
-    const raw = originals.getByLabel('所选原值核对', { exact: true });
     const title = originals.getByLabel('原值题名更正', { exact: true });
     const preview = originals.getByRole('button', { name: '预览原值题名更正', exact: true });
     const submit = originals.getByRole('button', { name: '提交原值题名更正', exact: true });
     const consent = originals.getByRole('checkbox', { name: '采用所示原值导出', exact: true });
     const output = originals.getByLabel('原值导出文本', { exact: true });
     const operationStatus = originals.getByRole('status', { name: '原值操作状态', exact: true });
-    const draft = detail.getByLabel('题录 CSL JSON', { exact: true });
+    const cslTitle = detail.getByLabel('题录题名', { exact: true });
     const check = originals.getByRole('button', { name: '核查原值更正结果', exact: true });
     await inspect.click();
-    await expect.poll(async () => JSON.parse(await csl.inputValue())).toEqual(savedMetadata);
-    await expect.poll(async () => JSON.parse(await raw.inputValue())).toEqual(original);
-    await expect(csl).toHaveAttribute('readonly', '');
-    await expect(raw).toHaveAttribute('readonly', '');
+    await expect(originals).toContainText(`文献库题名：${savedMetadata.title}`);
+    await expect(originals).toContainText(`所选来源题名：${original.fields.title}`);
+    await expect(originals.getByLabel('已保存 CSL 核对', { exact: true })).toHaveCount(0);
+    await expect(originals.getByLabel('所选原值核对', { exact: true })).toHaveCount(0);
     const inspected = replies.find((reply) => reply.method === 'zotero.inspect');
     expect(inspected?.result.sources).toEqual([
       {
@@ -313,9 +311,9 @@ test('single original actions use the real library and BBT, preserve CSL drafts,
         comparison: { title: 'different', remaining: 'notComparable' },
       },
     ]);
-    await expect(originals).toContainText(original.identity.objectKey);
-    await expect(originals).toContainText(original.identity.instanceId);
-    await expect(originals).toContainText(`修订号 ${before.revision}`);
+    await expect(originals).not.toContainText(original.identity.objectKey);
+    await expect(originals).not.toContainText(original.identity.instanceId);
+    await expect(originals).not.toContainText('修订号');
     await expect(originals).toContainText('其他属性无法比较');
     await expect(submit).toHaveCount(0);
     await expect(consent).not.toBeChecked();
@@ -374,7 +372,7 @@ test('single original actions use the real library and BBT, preserve CSL drafts,
       ...savedMetadata,
       title: 'Unsaved CSL title retained across original writes',
     };
-    await draft.fill(JSON.stringify(unsaved));
+    await cslTitle.fill(unsaved.title);
     const correctedTitle = '  Explicit original title correction  ';
     await title.fill(correctedTitle);
     expect(titleCalls()).toHaveLength(0);
@@ -394,7 +392,7 @@ test('single original actions use the real library and BBT, preserve CSL drafts,
     expect((await port.call('library.get', { sourceId: source.id })).metadata).toEqual(
       savedMetadata,
     );
-    await expect.poll(async () => JSON.parse(await draft.inputValue())).toEqual(unsaved);
+    await expect(cslTitle).toHaveValue(unsaved.title);
     expect(await history()).toHaveLength(historyBefore.length + 1);
     await detail.getByRole('button', { name: '保存题录更正', exact: true }).click();
     await expect(
@@ -403,14 +401,13 @@ test('single original actions use the real library and BBT, preserve CSL drafts,
     expect(calls.filter((call) => call.method === 'library.update').at(-1)?.params.revision).toBe(
       before.revision,
     );
-    await expect.poll(async () => JSON.parse(await draft.inputValue())).toEqual(unsaved);
+    await expect(cslTitle).toHaveValue(unsaved.title);
     expect((await port.call('library.get', { sourceId: source.id })).metadata).toEqual(
       savedMetadata,
     );
 
-    await expect(detail).toContainText(`修订号 ${first.revision}`);
     await inspect.click();
-    await expect.poll(async () => JSON.parse(await raw.inputValue())).toEqual(firstOriginal);
+    await expect(originals).toContainText(`所选来源题名：${correctedTitle}`);
     const conflictTitle = 'Concurrent original correction';
     await title.fill(conflictTitle);
     await preview.click();
@@ -437,9 +434,9 @@ test('single original actions use the real library and BBT, preserve CSL drafts,
     expect(await history()).toHaveLength(historyBefore.length + 1);
     expect(titleCalls()).toHaveLength(2);
     expect(titleCalls()[1]?.params.revision).toBe(first.revision);
-    await expect(detail).toContainText(`修订号 ${first.revision + 1}`);
+    await expect(detail.getByText(/^版本 /)).toBeVisible();
     await inspect.click();
-    await expect.poll(async () => JSON.parse(await csl.inputValue())).toEqual(externalMetadata);
+    await expect(originals).toContainText(`文献库题名：${externalMetadata.title}`);
     await expect(title).toHaveValue(conflictTitle);
     expect(titleCalls()).toHaveLength(2);
     await preview.click();
@@ -452,11 +449,10 @@ test('single original actions use the real library and BBT, preserve CSL drafts,
     expect((await port.call('library.get', { sourceId: source.id })).metadata).toEqual(
       externalMetadata,
     );
-    await expect.poll(async () => JSON.parse(await draft.inputValue())).toEqual(unsaved);
+    await expect(cslTitle).toHaveValue(unsaved.title);
 
-    await expect(detail).toContainText(`修订号 ${second.revision}`);
     await inspect.click();
-    await expect.poll(async () => JSON.parse(await raw.inputValue())).toEqual(secondOriginal);
+    await expect(originals).toContainText(`所选来源题名：${conflictTitle}`);
     const unknownTitle = 'Committed despite lost observation';
     await title.fill(unknownTitle);
     await preview.click();
@@ -490,7 +486,7 @@ test('single original actions use the real library and BBT, preserve CSL drafts,
     await restart();
     expect(await frozenDraft()).toEqual(committedDraft);
     await expect(originals).toContainText(unknownTitle);
-    await expect.poll(async () => JSON.parse(await draft.inputValue())).toEqual(unsaved);
+    await expect(cslTitle).toHaveValue(unsaved.title);
     expect(titleCalls()).toHaveLength(4);
     const queried = queryReplies().length;
     await check.click();
@@ -504,6 +500,7 @@ test('single original actions use the real library and BBT, preserve CSL drafts,
       state: 'committed',
     });
     await expect(operationStatus).toBeVisible();
+    await expect(operationStatus).not.toContainText(String(unknownRequest.requestId));
     expect(await record()).toEqual(afterLostReceipt);
     expect(titleCalls()).toHaveLength(4);
     await expect(check).toHaveCount(0);
@@ -519,9 +516,9 @@ test('single original actions use the real library and BBT, preserve CSL drafts,
     expect((await frozenDraft()).csl).toEqual(committedDraft.csl);
 
     await inspect.click();
-    await expect
-      .poll(async () => JSON.parse(await raw.inputValue()))
-      .toEqual(afterLostReceipt.originals[0]);
+    await expect(originals).toContainText(
+      `所选来源题名：${String(afterLostReceipt.originals[0]?.fields.title)}`,
+    );
     await expect(title).toHaveValue(unknownTitle);
     await title.fill('Undelivered title must not be retried');
     await preview.click();
@@ -569,7 +566,8 @@ test('single original actions use the real library and BBT, preserve CSL drafts,
     if (!(await originals.evaluate((element) => (element as HTMLDetailsElement).open)))
       await originals.locator('summary').click();
     await inspect.click();
-    await expect(originals.getByRole('alert')).toContainText(/原值|期刊|unavailable/);
+    await expect(originals.getByRole('alert')).toContainText(/原值|期刊/);
+    await expect(originals.getByRole('alert')).not.toContainText('unavailable');
     expect(errors).toContainEqual({ method: 'zotero.inspect', code: 'unavailable' });
     const beforeMulti = calls.filter((call) => call.method.startsWith('zotero.')).length;
     await ui

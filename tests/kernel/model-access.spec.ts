@@ -6,7 +6,14 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { mock } from 'node:test';
 import { expect, test } from '@playwright/test';
+import {
+  type BackendRuntime,
+  createSummarizationMiddleware,
+  StateBackend,
+} from '../../apps/kernel/node_modules/deepagents/dist/index.js';
+import { createAgent } from '../../apps/kernel/node_modules/langchain/dist/index.js';
 import {
   createExecutionModel,
   createModelBudget,
@@ -28,7 +35,7 @@ interface Boundary {
 }
 
 // Scripted statuses: the last entry repeats, [503, 200] answers 503 once then 200.
-async function boundary(statuses: number[]): Promise<Boundary> {
+async function boundary(statuses: number[], holdAfterHeaders = false): Promise<Boundary> {
   const requests: string[] = [];
   const bodies: Array<Record<string, unknown>> = [];
   const waiting = new Set<() => void>();
@@ -46,6 +53,10 @@ async function boundary(statuses: number[]): Promise<Boundary> {
       bodies.push(JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>);
     } catch {
       /* Non-JSON probe requests carry no contract. */
+    }
+    if (hold && holdAfterHeaders) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.flushHeaders();
     }
     if (hold)
       await new Promise<void>((resolve) => {
@@ -75,10 +86,11 @@ async function boundary(statuses: number[]): Promise<Boundary> {
       stop_sequence: null,
       usage: { input_tokens: 1, output_tokens: 1 },
     });
-    res.writeHead(200, {
-      'content-type': 'application/json',
-      'content-length': Buffer.byteLength(body),
-    });
+    if (!res.headersSent)
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(body),
+      });
     res.end(body);
   });
   await new Promise<void>((resolve, reject) => {
@@ -320,14 +332,92 @@ test('cancelling a held call releases the single shared slot', async () => {
   }
 });
 
+for (const route of ['execution', 'call'] as const)
+  for (const [expires, holdAfterHeaders] of [
+    [false, false],
+    [true, false],
+    [true, true],
+  ] as const)
+    test(`slow ${route} survives three minutes, expiration=${expires}, body=${holdAfterHeaders}`, async () => {
+      const server = await boundary([200], holdAfterHeaders);
+      const { access: model, cleanup } = await access(server.url);
+      const controller = new AbortController();
+      const timeout = AbortSignal.timeout;
+      const nativeFetch = globalThis.fetch;
+      let receivedHeaders = false;
+      globalThis.fetch = async (input, init) => {
+        const response = await nativeFetch(input, init);
+        receivedHeaders = true;
+        return response;
+      };
+      mock.timers.enable({ apis: ['setTimeout'] });
+      AbortSignal.timeout = (milliseconds) => {
+        const timer = new AbortController();
+        setTimeout(() => timer.abort(new DOMException('Timed out', 'TimeoutError')), milliseconds);
+        return timer.signal;
+      };
+      try {
+        server.hold = true;
+        const request = async () => {
+          if (route === 'execution')
+            return (await (await model.create(undefined, controller.signal)).invoke('合成慢请求'))
+              .text;
+          const response = await model.call(
+            controller.signal,
+            () => {},
+            (signal) => fetch(server.url, { signal }),
+          );
+          return response.text();
+        };
+        let settled = false;
+        const held = request().then(
+          (answer) => {
+            settled = true;
+            return { answer, error: undefined };
+          },
+          (error: unknown) => {
+            settled = true;
+            return { answer: undefined, error };
+          },
+        );
+        while (!server.requests.length) await new Promise<void>((resolve) => setImmediate(resolve));
+        if (holdAfterHeaders)
+          while (!receivedHeaders) await new Promise<void>((resolve) => setImmediate(resolve));
+        mock.timers.tick(180001);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(settled).toBe(false);
+        if (expires) {
+          mock.timers.tick(419998);
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          expect(settled).toBe(false);
+          mock.timers.tick(1);
+        } else server.release();
+        const result = await held;
+        if (expires) expect(result.error).toBeInstanceOf(Error);
+        else expect(result.answer).toContain(ANSWER);
+        expect(server.requests).toHaveLength(1);
+        server.release();
+        expect(await request()).toContain(ANSWER);
+        expect(server.requests).toHaveLength(2);
+      } finally {
+        controller.abort();
+        globalThis.fetch = nativeFetch;
+        AbortSignal.timeout = timeout;
+        mock.timers.reset();
+        await server.close();
+        await cleanup();
+      }
+    });
+
 test('status exposes the model catalog, effort levels and factory defaults', async () => {
   const server = await boundary([200]);
   const { access: model, cleanup } = await access(server.url);
   try {
     const status = await model.status();
-    expect(status.model).toBe('MiniMax-M3.1-Flash-Preview');
+    expect(status.model).toBe('MiniMax-M3.1-Flash');
     expect(status.defaultEffort).toBe('medium');
     expect(status.models).toEqual([
+      { id: 'MiniMax-M3.1-Flash', supportsEffort: true },
       { id: 'MiniMax-M3.1-Flash-Preview', supportsEffort: true },
       { id: 'MiniMax-M3', supportsEffort: false },
       { id: 'MiniMax-M2.7', supportsEffort: false },
@@ -348,12 +438,12 @@ test('capable models send the selected effort with adaptive thinking', async () 
   try {
     await (
       await model.create(undefined, undefined, {
-        model: 'MiniMax-M3.1-Flash-Preview',
+        model: 'MiniMax-M3.1-Flash',
         effort: 'high',
       })
     ).invoke('合成请求');
     const body = server.bodies.at(-1);
-    expect(body?.model).toBe('MiniMax-M3.1-Flash-Preview');
+    expect(body?.model).toBe('MiniMax-M3.1-Flash');
     expect((body?.output_config as { effort?: string } | undefined)?.effort).toBe('high');
     expect(body?.thinking).toMatchObject({ type: 'adaptive' });
   } finally {
@@ -361,6 +451,45 @@ test('capable models send the selected effort with adaptive thinking', async () 
     await cleanup();
   }
 });
+
+for (const [characters, compressed] of [
+  [3_240_000, false],
+  [3_600_000, true],
+] as const) {
+  test(`MiniMax 1M window handles ${characters} characters with compression=${compressed}`, async () => {
+    const server = await boundary([200]);
+    const { access: models, cleanup } = await access(server.url);
+    try {
+      const model = await models.create();
+      const input = `context_start_${'x'.repeat(characters)}_context_end`;
+      const agent = createAgent({
+        model,
+        middleware: [
+          createSummarizationMiddleware({
+            backend: (runtime: BackendRuntime) => new StateBackend(runtime),
+          }),
+        ],
+      });
+      const result = await agent.invoke({ messages: [{ role: 'user', content: input }] });
+      expect(result.messages.at(-1)?.text).toBe(ANSWER);
+      expect(server.bodies).toHaveLength(compressed ? 2 : 1);
+      expect(JSON.stringify(server.bodies[0]?.messages).includes(input)).toBe(true);
+      if (compressed)
+        expect(JSON.stringify(server.bodies.at(-1)?.messages).includes(input)).toBe(false);
+      expect(model.profile).toMatchObject({
+        maxInputTokens: 1_000_000,
+        maxOutputTokens: 524_288,
+      });
+      for (const body of server.bodies) {
+        expect(body.model).toBe('MiniMax-M3.1-Flash');
+        expect(body.max_tokens).toBe(16_384);
+      }
+    } finally {
+      await server.close();
+      await cleanup();
+    }
+  });
+}
 
 test('models without the effort capability never send an effort field', async () => {
   const server = await boundary([200]);

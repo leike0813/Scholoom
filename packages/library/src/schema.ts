@@ -8,6 +8,8 @@ import type {
   OriginalRecord,
   ReadingRecord,
   RecordReceipt,
+  TrashReceipt,
+  TrashRecord,
 } from '@scholoom/protocol/library';
 import { sql } from 'drizzle-orm';
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
@@ -66,6 +68,7 @@ export const citationKeys = sqliteTable('citation_keys', {
 export const recordOperations = sqliteTable('record_operations', {
   requestId: text().primaryKey(),
   request: text().notNull(),
+  requestHash: text(),
   kind: text({ enum: ['authority', 'organization', 'organization-history'] })
     .notNull()
     .default('authority'),
@@ -94,12 +97,13 @@ export const sources = sqliteTable(
     id: text().primaryKey(),
     doi: text(),
     version: text().notNull(),
+    active: integer({ mode: 'boolean' }).notNull().default(true),
     value: text({ mode: 'json' }).$type<LibrarySource>().notNull(),
   },
   (t) => [
     uniqueIndex('source_doi_version')
       .on(t.doi, t.version)
-      .where(sql`${t.doi} is not null AND ${t.version} != 'unspecified'`),
+      .where(sql`${t.doi} is not null AND ${t.version} != 'unspecified' AND ${t.active} = 1`),
   ],
 );
 export const collections = sqliteTable('collections', {
@@ -110,6 +114,7 @@ export const batches = sqliteTable('batches', {
   id: text().primaryKey(),
   value: text({ mode: 'json' }).$type<LibraryBatch>().notNull(),
   request: text({ mode: 'json' }).$type<LibraryBatchRequest>().notNull(),
+  requestHash: text(),
 });
 export const entries = sqliteTable(
   'entries',
@@ -140,11 +145,14 @@ export const attachments = sqliteTable(
     purpose: text().notNull(),
     storage: text().notNull(),
     hash: text().notNull(),
+    active: integer({ mode: 'boolean' }).notNull().default(true),
     value: text({ mode: 'json' }).$type<StoredMaterial>().notNull(),
   },
   (t) => [
     index('attachment_source').on(t.sourceId),
-    uniqueIndex('attachment_content').on(t.sourceId, t.purpose, t.storage, t.hash),
+    uniqueIndex('attachment_content')
+      .on(t.sourceId, t.purpose, t.storage, t.hash)
+      .where(sql`${t.active} = 1`),
   ],
 );
 
@@ -171,3 +179,23 @@ export const readingHistory = sqliteTable(
   },
   (t) => [index('reading_history_record').on(t.recordId, t.seq)],
 );
+
+export const trashObjects = sqliteTable('trash_objects', {
+  key: text().primaryKey(),
+  state: text().notNull(),
+  value: text({ mode: 'json' }).$type<TrashRecord>().notNull(),
+});
+export const trashHistory = sqliteTable(
+  'trash_history',
+  {
+    seq: integer().primaryKey({ autoIncrement: true }),
+    key: text().notNull(),
+    value: text({ mode: 'json' }).$type<TrashRecord>().notNull(),
+  },
+  (t) => [index('trash_history_target').on(t.key, t.seq)],
+);
+export const trashRequests = sqliteTable('trash_requests', {
+  requestId: text().primaryKey(),
+  request: text().notNull(),
+  value: text({ mode: 'json' }).$type<TrashReceipt>().notNull(),
+});

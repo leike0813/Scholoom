@@ -1,0 +1,25 @@
+[WebServer] (node:2407217) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+(node:2407157) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 10 tests using 1 worker
+
+(node:2407389) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2407389) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓   1 [ui-browser] › tests/ui/attachments.spec.ts:86:1 › 用户摄取本机材料、添加多用途附件、分页查看并下载原字节 (12.6s)
+  ✓   2 [ui-browser] › tests/ui/context-bridge.spec.ts:24:1 › catalog product ingestion correction and multiselection reach the original session tools and survive restart (44.5s)
+  ✓   3 [ui-browser] › tests/ui/library.spec.ts:465:1 › user imports, edits and groups real library metadata without losing the conversation draft (13.2s)
+  ✓   4 [ui-browser] › tests/ui/task-graphs.spec.ts:55:1 › the real task graph directory preserves form drafts and refuses unsaved entry edits in both hosts (9.5s)
+  ✓   5 [ui-browser] › tests/ui/workbench.spec.ts:161:1 › workbench without a selected session keeps sending unavailable (3.9s)
+(node:2410143) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2410143) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓   6 [ui-electron] › tests/ui/attachments.spec.ts:86:1 › 用户摄取本机材料、添加多用途附件、分页查看并下载原字节 (12.4s)
+  ✓   7 [ui-electron] › tests/ui/context-bridge.spec.ts:24:1 › catalog product ingestion correction and multiselection reach the original session tools and survive restart (45.0s)
+  ✓   8 [ui-electron] › tests/ui/library.spec.ts:465:1 › user imports, edits and groups real library metadata without losing the conversation draft (15.1s)
+  ✓   9 [ui-electron] › tests/ui/task-graphs.spec.ts:55:1 › the real task graph directory preserves form drafts and refuses unsaved entry edits in both hosts (12.4s)
+  ✓  10 [ui-electron] › tests/ui/workbench.spec.ts:161:1 › workbench without a selected session keeps sending unavailable (7.0s)
+
+  10 passed (3.1m)

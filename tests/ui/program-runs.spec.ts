@@ -20,7 +20,7 @@ test('manual program and task tabs preserve real resources, runs and project dra
   await writeFile(join(project, 'wait.mjs'), 'console.log("waiting");setInterval(()=>{},1000)');
   await writeFile(
     join(project, 'compute.mjs'),
-    `import {readFile,writeFile} from 'node:fs/promises'; const data=JSON.parse(await readFile('input.json','utf8')); const sum=data.reduce((a,b)=>a+b,0); console.log('calculation finished'); await writeFile('result.csv','count,sum,mean\\n'+data.length+','+sum+','+sum/data.length+'\\n');`,
+    `import {readFile,writeFile} from 'node:fs/promises'; const data=JSON.parse(await readFile('input.json','utf8')); const sum=data.reduce((a,b)=>a+b,0); console.log('calculation finished'); await writeFile('result.csv','count,sum,mean\\n'+data.length+','+sum+','+sum/data.length+'\\n'); await writeFile('args.json',JSON.stringify(process.argv.slice(2)));`,
   );
   await uiPage.goto(rendererUrl, { waitUntil: 'domcontentloaded' });
   await expect(uiPage.getByRole('status', { name: '连接状态' })).toContainText('已连接');
@@ -41,15 +41,30 @@ test('manual program and task tabs preserve real resources, runs and project dra
   const panel = uiPage.getByRole('region', { name: '项目程序运行', exact: true });
   await panel.getByLabel('项目代码路径', { exact: true }).fill('compute.mjs');
   await panel.getByRole('combobox', { name: '运行环境', exact: true }).selectOption('node');
+  await expect(panel.getByRole('combobox', { name: '运行环境', exact: true })).toContainText(
+    'Node.js',
+  );
+  for (let index = 0; index < 4; index++)
+    await panel.getByRole('button', { name: '添加参数', exact: true }).click();
+  await panel.getByRole('textbox', { name: '参数 1', exact: true }).fill('first value');
+  await panel.getByRole('textbox', { name: '参数 3', exact: true }).fill('tail');
+  await panel.getByRole('textbox', { name: '参数 4', exact: true }).fill('two\nlines');
   await panel
     .getByRole('textbox', { name: '声明输出（每行一条项目路径；留空表示无声明输出）', exact: true })
-    .fill('result.csv');
+    .fill('result.csv\nargs.json');
   await panel.getByRole('button', { name: '运行项目代码', exact: true }).click();
   const detail = panel.getByRole('region', { name: '所选运行详情', exact: true });
   await expect(detail.getByText('执行完成', { exact: true })).toBeVisible({ timeout: 20_000 });
-  const completedRun = await detail.getByRole('heading', { level: 3 }).innerText();
+  await expect(detail.getByRole('heading', { level: 3 })).toHaveText('程序 · ./compute.mjs');
+  const completedRun = '程序 · ./compute.mjs';
   expect(await readFile(join(project, 'result.csv'), 'utf8')).toBe('count,sum,mean\n3,12,4\n');
+  expect(await readFile(join(project, 'args.json'), 'utf8')).toBe(
+    '["first value","","tail","two\\nlines"]',
+  );
   await expect(panel).toContainText('calculation finished');
+  await detail.getByText('实际命令', { exact: true }).click();
+  await expect(detail).toContainText('first value');
+  await expect(detail).toContainText('（空字符串）');
   await panel.getByRole('button', { name: '打开输出 result.csv', exact: true }).click();
   await expect(
     uiPage.getByRole('textbox', { name: '文件内容 result.csv', exact: true }),

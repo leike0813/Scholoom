@@ -52,60 +52,157 @@ async function openTask(page: Page, root: string) {
   }
 }
 
-test('the real task graph empty directory preserves form drafts and refuses unsaved entry edits in both hosts', async ({
+test('task details preserve entry drafts and appended context without launching a research graph in both hosts', async ({
   uiPage,
 }, info) => {
   const f = await openTask(uiPage, info.outputPath('i1'));
   try {
-    await f.detail.getByRole('button', { name: '运行科研图', exact: true }).click();
-    const form = f.detail.getByRole('form', { name: '运行科研图', exact: true });
-    await expect(form.getByRole('status').filter({ hasText: '科研图不可用' })).toBeVisible();
-    await expect(form.getByRole('combobox', { name: '科研图及版本' })).toBeDisabled();
-    await expect(form.getByRole('button', { name: '提交科研图调用', exact: true })).toBeDisabled();
-    const config = JSON.stringify({ goal: '刷新后核对原始配置' });
-    await form.getByRole('textbox', { name: 'JSON 配置' }).fill(config);
-    await expect
-      .poll(() => f.requests.filter((request) => request.method === 'tasks.graphs').length)
-      .toBeGreaterThan(0);
-    expect(
-      f.requests
-        .filter((request) => request.method === 'tasks.graphs')
-        .every((request) => request.params.limit === 25),
-    ).toBe(true);
+    const instruction = uiPage.getByRole('textbox', { name: '研究指令', exact: true });
+    await instruction.fill('保留本会话未发送要求');
     await f.detail.getByRole('button', { name: '编辑入口', exact: true }).click();
     const editor = uiPage.getByRole('textbox', { name: `文件内容 ${f.read.path}`, exact: true });
     await editor.fill(`${f.read.content}\n尚未保存的样本条件。`);
     await uiPage.getByRole('tab', { name: new RegExp(`^${f.title} 关闭`) }).click();
-    await expect(form.getByRole('alert')).toContainText('未保存');
-    await expect(form.getByRole('button', { name: '提交科研图调用', exact: true })).toBeDisabled();
+    await f.detail.getByRole('button', { name: '附加到指令', exact: true }).click();
+    const context = uiPage
+      .locator('.agent-dock')
+      .getByRole('region', { name: '附加上下文', exact: true });
+    await expect(context.getByText('1 个附加项', { exact: true })).toBeVisible();
+    await expect(instruction).toHaveValue('保留本会话未发送要求');
+    await uiPage.getByRole('tab', { name: new RegExp(`^${f.title} 关闭`) }).click();
+    await f.detail.getByRole('button', { name: '编辑入口', exact: true }).click();
+    await expect(editor).toContainText('尚未保存的样本条件');
+    await uiPage.getByRole('tab', { name: new RegExp(`^${f.title} 关闭`) }).click();
     expect((await f.client.call('tasks.read', { task: f.read.task })).content).toBe(f.read.content);
     await uiPage.reload();
     await expect(uiPage.getByRole('status', { name: '连接状态' })).toContainText('已连接');
     await uiPage.getByRole('tab', { name: '任务', exact: true }).click();
     await uiPage.getByRole('option', { name: new RegExp(`^${f.title} `) }).click();
-    await expect(form.getByRole('textbox', { name: 'JSON 配置' })).toHaveValue(config);
-    await expect(form.getByRole('alert')).toContainText('未保存');
+    await expect(context.getByText('1 个附加项', { exact: true })).toBeVisible();
+    await expect(instruction).toHaveValue('保留本会话未发送要求');
     await f.detail.getByRole('button', { name: '编辑入口', exact: true }).click();
     await expect(editor).toContainText('尚未保存的样本条件');
     expect((await f.client.call('tasks.read', { task: f.read.task })).content).toBe(f.read.content);
-    expect(f.requests.filter((request) => request.method === 'tasks.runGraph')).toHaveLength(0);
+    expect(
+      f.requests.filter(
+        (request) => request.method === 'tasks.graphs' || request.method === 'tasks.runGraph',
+      ),
+    ).toHaveLength(0);
   } finally {
     f.client.dispose();
   }
 });
 
-test('a static saved unknown request keeps its original identities across session switch and reload without replaying', async ({
+test('task details select real catalog candidates, reject stale revisions and expose sources without fake attachments in both hosts', async ({
+  uiPage,
+}, info) => {
+  const f = await openTask(uiPage, info.outputPath('catalog'));
+  try {
+    await f.client.call('library.grant', {
+      read: true,
+      write: true,
+      send: true,
+      autoBackup: false,
+    });
+    const title = `仅题录-${randomUUID()}`;
+    const batch = await f.client.call('library.ingest', {
+      batchId: randomUUID(),
+      origin: 'task-ui-test',
+      version: 'catalog-v3',
+      json: JSON.stringify([{ title }]),
+    });
+    await expect
+      .poll(async () => (await f.client.call('library.batch', { batchId: batch.id })).batch.state)
+      .toBe('completed');
+    const sourceId = (await f.client.call('library.batch', { batchId: batch.id })).entries[0]
+      ?.sourceId;
+    assert(sourceId);
+    const source = await f.client.call('library.get', { sourceId });
+    const libraryId = (await f.client.call('library.status', {})).id;
+    await f.detail.getByRole('button', { name: '关联现有材料', exact: true }).click();
+    const form = uiPage.getByRole('form', { name: '关联任务材料' });
+    await form
+      .getByRole('combobox', { name: '关联对象', exact: true })
+      .selectOption('library-source');
+    await form.getByRole('textbox', { name: '查找题录', exact: true }).fill(title);
+    await form.getByRole('button', { name: '读取题录候选', exact: true }).click();
+    const chooseCandidate = async (candidateTitle: string) => {
+      const select = form.getByRole('combobox', { name: '来源题录', exact: true });
+      const candidate = select.getByRole('option').filter({ hasText: candidateTitle });
+      await expect(candidate).toHaveCount(1);
+      await expect(candidate).toContainText('catalog-v3');
+      await expect(candidate).toContainText('附件未取得');
+      const value = await candidate.getAttribute('value');
+      assert(value);
+      await select.selectOption(value);
+    };
+    await chooseCandidate(title);
+    await uiPage.screenshot({ path: info.outputPath('catalog-picker-light.png') });
+    await f.client.call('library.update', {
+      sourceId,
+      revision: source.revision,
+      metadata: { ...source.metadata, title: `${title}-修订` },
+      tags: source.tags,
+      collectionIds: source.collectionIds,
+      relatedIds: source.relatedIds,
+    });
+    await form.getByRole('button', { name: '保存关联', exact: true }).click();
+    await expect(form.getByRole('alert')).toContainText('变化');
+    expect(
+      (await f.client.call('tasks.read', { task: f.read.task })).metadata.links ?? [],
+    ).toHaveLength(0);
+    await form.getByRole('button', { name: '读取题录候选', exact: true }).click();
+    await chooseCandidate(`${title}-修订`);
+    await form.getByRole('button', { name: '保存关联', exact: true }).click();
+    await expect(form).toHaveCount(0);
+    const entry = await f.client.call('tasks.read', { task: f.read.task });
+    expect(entry.metadata.links).toEqual([
+      expect.objectContaining({
+        role: 'source',
+        basis: 'catalog-v3',
+        target: { kind: 'library-source', libraryId, sourceId },
+      }),
+    ]);
+    await f.detail.getByRole('button', { name: '打开来源题录', exact: true }).click();
+    const catalog = f.detail.getByRole('region', { name: '来源题录详情' });
+    await expect(catalog).toContainText(`${title}-修订`);
+    await expect(catalog).toContainText('附件未取得');
+    await uiPage.emulateMedia({ colorScheme: 'dark' });
+    await uiPage.screenshot({ path: info.outputPath('catalog-details-dark.png') });
+    await f.client.call('library.grant', {
+      read: false,
+      write: true,
+      send: true,
+      autoBackup: false,
+    });
+    await expect(catalog).toHaveCount(0);
+    await f.detail.getByRole('button', { name: '打开来源题录', exact: true }).click();
+    await expect(f.detail.getByRole('alert')).toBeVisible();
+    expect((await f.client.call('tasks.read', { task: f.read.task })).metadata.links).toEqual(
+      entry.metadata.links,
+    );
+    expect(f.requests.filter((request) => request.method === 'tasks.runGraph')).toHaveLength(0);
+  } finally {
+    await f.client.call('library.grant', {
+      read: true,
+      write: true,
+      send: false,
+      autoBackup: false,
+    });
+    f.client.dispose();
+  }
+});
+
+test('a static saved unknown request remains intact without an old graph form or replay', async ({
   uiPage,
 }, info) => {
   const f = await openTask(uiPage, info.outputPath('i1'));
   try {
-    await f.detail.getByRole('button', { name: '运行科研图', exact: true }).click();
     const selected = uiPage.getByRole('button', { name: /^打开会话 /, pressed: true });
     const sessionId = await selected.evaluate((button) =>
       button.closest('li')?.getAttribute('data-session-id'),
     );
     assert(sessionId);
-    // Only the saved draft is injected; the real product graph directory remains empty.
     const input: TaskGraphInputs['tasks.runGraph'] = {
       task: f.read.task,
       basis: f.read.entry.basis,
@@ -118,47 +215,37 @@ test('a static saved unknown request keeps its original identities across sessio
       config: { goal: '核查原请求' },
       sourceLinkIds: [],
     };
-    const storageKey = await uiPage.evaluate(
-      ({ task, input }) => {
-        const key = Object.keys(localStorage).find(
-          (key) =>
-            key.startsWith('scholoom.draft.v1:') &&
-            key.endsWith(`|${task.taskId}|${task.fileId}|graph-call`),
-        );
-        if (!key) throw new Error('Missing task graph draft');
-        const draft = JSON.parse(localStorage.getItem(key) ?? '');
-        localStorage.setItem(
-          key,
-          JSON.stringify({
-            ...draft,
-            graphId: input.graphId,
-            version: input.version,
-            config: JSON.stringify(input.config),
-            attempt: { input },
-          }),
-        );
-        return key;
-      },
-      { task: f.read.task, input },
-    );
+    const directory = process.env.SCHOOLOOM_UI_DATA_DIR;
+    assert(directory);
+    // TaskGraphAction appended this suffix to the stable task-create draft scope.
+    const storageKey = [
+      'scholoom.draft.v1:',
+      [directory, f.project.id, 'task-create', f.read.task.taskId, f.read.task.fileId].join('|'),
+      'graph-call',
+    ].join('|');
+    const saved = JSON.stringify({
+      open: true,
+      graphId: input.graphId,
+      version: input.version,
+      config: JSON.stringify(input.config),
+      sourceLinkIds: [],
+      attempt: { input },
+    });
+    await uiPage.evaluate(({ key, value }) => localStorage.setItem(key, value), {
+      key: storageKey,
+      value: saved,
+    });
     await uiPage.reload();
     await expect(uiPage.getByRole('status', { name: '连接状态' })).toContainText('已连接');
     await uiPage.getByRole('tab', { name: '任务', exact: true }).click();
     await uiPage.getByRole('option', { name: new RegExp(`^${f.title} `) }).click();
-    const form = f.detail.getByRole('form', { name: '运行科研图', exact: true });
-    await expect(form.getByRole('status').filter({ hasText: '调用结果待核查' })).toBeVisible();
-    await expect(form.getByRole('button', { name: '提交科研图调用', exact: true })).toBeDisabled();
-    await expect(form.getByRole('button', { name: '返回修改', exact: true })).toHaveCount(0);
-    await expect(form.getByRole('button', { name: '新建科研图调用', exact: true })).toHaveCount(0);
-    await expect(form.getByRole('textbox', { name: 'JSON 配置' })).toBeDisabled();
+    await expect(f.detail.getByRole('button', { name: '运行科研图', exact: true })).toHaveCount(0);
+    await expect(f.detail.getByRole('form', { name: '运行科研图', exact: true })).toHaveCount(0);
+    await expect(f.detail.getByRole('textbox', { name: 'JSON 配置' })).toHaveCount(0);
+    expect(f.requests.filter((request) => request.method === 'tasks.runGraph')).toHaveLength(0);
     await createSession(uiPage, { projectId: f.project.id });
-    await expect(form.getByText(/^目标会话：/)).toContainText(sessionId);
-    expect(
-      await uiPage.evaluate(
-        (key) => JSON.parse(localStorage.getItem(key) ?? '').attempt.input,
-        storageKey,
-      ),
-    ).toEqual(input);
+    await expect(uiPage.getByRole('form', { name: '运行科研图', exact: true })).toHaveCount(0);
+    expect(await uiPage.evaluate((key) => localStorage.getItem(key), storageKey)).toBe(saved);
     expect(f.requests.filter((request) => request.method === 'tasks.runGraph')).toHaveLength(0);
   } finally {
     f.client.dispose();

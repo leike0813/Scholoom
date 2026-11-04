@@ -1,0 +1,80 @@
+
+Running 7 tests using 1 worker
+
+(node:3297180) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/kernel/research-conversation.spec.ts:10:3 › conversation hands off a preset workflow after the agent exits (start) (24.9s)
+  ✓  2 tests/kernel/research-conversation.spec.ts:10:3 › conversation hands off a preset workflow after the agent exits (cancel) (11.9s)
+  ✓  3 tests/kernel/research-conversation.spec.ts:10:3 › conversation hands off a preset workflow after the agent exits (changed) (5.8s)
+  ✓  4 tests/kernel/research-conversation.spec.ts:10:3 › conversation hands off a preset workflow after the agent exits (new-instruction) (11.1s)
+  ✘  5 tests/kernel/research-handoff-lifecycle.spec.ts:11:3 › workflow authorization receives cancellation and remains owned through cancel (1.0m)
+(node:3306301) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  6 tests/kernel/research-handoff-lifecycle.spec.ts:11:3 › workflow authorization receives cancellation and remains owned through close (1.0m)
+(node:3313749) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  7 tests/kernel/research-handoff-lifecycle.spec.ts:11:3 › workflow authorization receives cancellation and remains owned through release (20.9s)
+
+
+  1) tests/kernel/research-handoff-lifecycle.spec.ts:11:3 › workflow authorization receives cancellation and remains owned through cancel 
+
+    Test timeout of 60000ms exceeded.
+
+    Error Context: ../../../../../../tmp/scholoom-correction-lifecycle-results/research-handoff-lifecycle-c6f17-emains-owned-through-cancel/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../tmp/scholoom-correction-lifecycle-results/research-handoff-lifecycle-c6f17-emains-owned-through-cancel/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../../../tmp/scholoom-correction-lifecycle-results/research-handoff-lifecycle-c6f17-emains-owned-through-cancel/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) tests/kernel/research-handoff-lifecycle.spec.ts:11:3 › workflow authorization receives cancellation and remains owned through close 
+
+    Test timeout of 60000ms exceeded.
+
+    Error Context: ../../../../../../tmp/scholoom-correction-lifecycle-results/research-handoff-lifecycle-3808e-remains-owned-through-close/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../tmp/scholoom-correction-lifecycle-results/research-handoff-lifecycle-3808e-remains-owned-through-close/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../../../tmp/scholoom-correction-lifecycle-results/research-handoff-lifecycle-3808e-remains-owned-through-close/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) tests/kernel/research-handoff-lifecycle.spec.ts:11:3 › workflow authorization receives cancellation and remains owned through release 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+    Call Log:
+    - Timeout 20000ms exceeded while waiting on the predicate
+
+      73 |         materials: [],
+      74 |       });
+    > 75 |       await expect.poll(() => !!signal, { timeout: 20000 }).toBe(true);
+         |                                                             ^
+      76 |       assert(signal);
+      77 |       let settled = false;
+      78 |       const stopping =
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/kernel/research-handoff-lifecycle.spec.ts:75:61
+
+    Error Context: ../../../../../../tmp/scholoom-correction-lifecycle-results/research-handoff-lifecycle-9895c-mains-owned-through-release/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../tmp/scholoom-correction-lifecycle-results/research-handoff-lifecycle-9895c-mains-owned-through-release/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../../../tmp/scholoom-correction-lifecycle-results/research-handoff-lifecycle-9895c-mains-owned-through-release/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3 failed
+    tests/kernel/research-handoff-lifecycle.spec.ts:11:3 › workflow authorization receives cancellation and remains owned through cancel 
+    tests/kernel/research-handoff-lifecycle.spec.ts:11:3 › workflow authorization receives cancellation and remains owned through close 
+    tests/kernel/research-handoff-lifecycle.spec.ts:11:3 › workflow authorization receives cancellation and remains owned through release 
+  4 passed (3.6m)

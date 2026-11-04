@@ -5,7 +5,15 @@ import type {
   LibraryBatch,
   LibraryStatus,
 } from '@scholoom/protocol';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { AttachmentImport } from '../AttachmentsPanel';
 import { useContextContribution } from '../context-contributions';
 import { workbenchInstanceId } from '../context-drafts';
@@ -19,6 +27,7 @@ import { CollectionNavigation } from './CollectionNavigation';
 import { LibraryToolbar } from './LibraryToolbar';
 import { type LibraryDetailsContribution, PublishLibraryDetails } from './library-details';
 import { librarySaves, readLibraryNavigation, readLibrarySelection } from './library-state';
+import { TrashSection } from './TrashSection';
 import { useLibraryRead as useRead } from './useLibraryRead';
 
 const PAGE = 25;
@@ -143,6 +152,9 @@ function LibraryContents({
   const selected = useSyncExternalStore(selection.subscribe, selection.getSnapshot);
   const selectedId = selected.primaryId ?? '';
   const manualForm = useRef<HTMLDetailsElement>(null);
+  const managementId = useId();
+  const management = useRef<HTMLDivElement>(null);
+  const [managementOpen, setManagementOpen] = useState(false);
   const titleInput = useRef<HTMLInputElement>(null);
   const [editId, setEditId] = useState('');
   const [editRevision, setEditRevision] = useState(0);
@@ -443,7 +455,7 @@ function LibraryContents({
     ...sources.map((source) => ({ id: source.id, title: source.metadata.title })),
     ...(detail?.relatedIds ?? [])
       .filter((id) => !sources.some((source) => source.id === id))
-      .map((id) => ({ id, title: id })),
+      .map((id, index) => ({ id, title: `题名未读取（第 ${index + 1} 项）` })),
   ].filter((candidate) => candidate.id !== detail?.id);
 
   const run = async (action: () => Promise<unknown>) => {
@@ -519,7 +531,7 @@ function LibraryContents({
       try {
         metadata = JSON.parse(metadataText) as CslMetadata;
       } catch {
-        throw new Error('题录 JSON 无法解析，草稿已保留。');
+        throw new Error('题录草稿格式无效，草稿已保留；请重新读取题录后继续。');
       }
       const updated = await client.call('library.update', {
         sourceId: detail.id,
@@ -592,7 +604,17 @@ function LibraryContents({
 
   return (
     <section className="library-tab" aria-label="文献库">
-      {[...new Set([error, status.error, collectionsRead.error, detailRead.error])]
+      {[
+        ...new Set([
+          error,
+          status.error,
+          collectionsRead.error,
+          detailRead.error,
+          batchesRead.error,
+          batchRead.error,
+          backupsRead.error,
+        ]),
+      ]
         .filter(Boolean)
         .map((message) => (
           <p key={message} className="business-error" role="alert">
@@ -625,12 +647,36 @@ function LibraryContents({
           if (next !== undefined) setOffsets((current) => [...current, next]);
         }}
         onNewEntry={() => {
+          setManagementOpen(true);
+          if (management.current) management.current.hidden = false;
           if (manualForm.current) manualForm.current.open = true;
           titleInput.current?.focus();
         }}
+        managementId={managementId}
+        managementOpen={managementOpen}
+        onToggleManagement={() => setManagementOpen((open) => !open)}
         readable={readable}
       />
 
+      <TrashSection
+        client={client}
+        libraryId={status.value.id}
+        readable={readable}
+        writable={writable}
+        tick={revision}
+      />
+
+      {batch ? (
+        <p role="status" aria-label="批次进度">
+          {BATCH_STATE[batch.state]} · 已处理 {batch.processed}/{batch.total} · 失败 {batch.failed}
+          {batch.error ? ` · 中断原因 ${batch.error.message}` : ''}
+        </p>
+      ) : null}
+      {restored ? (
+        <p role="status" aria-label="恢复结果">
+          {restored}
+        </p>
+      ) : null}
       {listRead.error ? (
         <p className="business-error" role="alert">
           {listRead.error}
@@ -640,7 +686,12 @@ function LibraryContents({
         <p className="empty-hint">{readable ? '正在读取题录…' : '需先授权库读取。'}</p>
       ) : null}
       {listRead.value && !sources.length ? <p className="empty-hint">没有匹配的题录</p> : null}
-      <div className="library-management">
+      <div
+        className="library-management"
+        id={managementId}
+        ref={management}
+        hidden={!managementOpen}
+      >
         <fieldset className="project-controls" disabled={!enabled}>
           <legend>摄取批次</legend>
           <details>
@@ -650,13 +701,9 @@ function LibraryContents({
               enabled={enabled}
               writable={writable}
               onBatch={applyBatch}
+              onError={setError}
             />
           </details>
-          {batchesRead.error ? (
-            <p className="business-error" role="alert">
-              {batchesRead.error}
-            </p>
-          ) : null}
           <ul>
             {(batchesRead.value?.batches ?? []).map((item) => (
               <li key={item.id}>
@@ -696,26 +743,19 @@ function LibraryContents({
               下一页批次
             </button>
           </div>
-          {batchRead.error ? (
-            <p className="business-error" role="alert">
-              {batchRead.error}
-            </p>
-          ) : null}
           {batch ? (
             <>
-              <p role="status" aria-label="批次进度">
-                批次 {batch.id} · {BATCH_STATE[batch.state]} · 已处理 {batch.processed}/
-                {batch.total} · 失败 {batch.failed} · 来源 {batch.origin}
-                {batch.error ? ` · 中断原因 ${batch.error.message}` : ''}
+              <p>
+                {batch.kind === 'files' ? '文件摄取' : '题录摄取'} · {batch.createdAt} · 版本{' '}
+                {batch.version}
               </p>
               <ul>
                 {(batchRead.value?.entries ?? []).map((entry) => (
                   <li key={entry.index}>
-                    第 {entry.index + 1} 条 · {ENTRY_STATE[entry.state] ?? entry.state}
-                    {entry.conflicts.length ? ` · 冲突字段 ${entry.conflicts.join('、')}` : ''}
+                    第 {entry.index + 1} 条 · {ENTRY_STATE[entry.state] ?? '状态未读取'}
+                    {entry.conflicts.length ? ` · ${entry.conflicts.length} 个字段冲突` : ''}
                     {entry.error ? ` · ${entry.error.message}` : ''}
                     {candidateLabel(batch.kind, entry.candidate)}
-                    {entry.sourceId ? ` · ${entry.sourceId}` : ''}
                   </li>
                 ))}
               </ul>
@@ -859,7 +899,7 @@ function LibraryContents({
               >
                 <option value="">无父集合</option>
                 {parentId && !collections.some((item) => item.id === parentId) ? (
-                  <option value={parentId}>所选父集合 {parentId}</option>
+                  <option value={parentId}>所选父集合（名称未读取）</option>
                 ) : null}
                 {collections.map((collection) => (
                   <option key={collection.id} value={collection.id}>
@@ -880,7 +920,9 @@ function LibraryContents({
               {collections.map((collection) => (
                 <li key={collection.id}>
                   {collection.name}
-                  {collection.parentId ? `（父集合 ${collection.parentId}）` : ''}
+                  {collection.parentId
+                    ? `（父集合 ${collections.find((item) => item.id === collection.parentId)?.name ?? '名称未读取'}）`
+                    : ''}
                 </li>
               ))}
             </ul>
@@ -908,7 +950,11 @@ function LibraryContents({
           <details>
             <summary>文献库授权与备份</summary>
             <p role="status" aria-label="库状态">
-              库 {status.value?.id ?? '未读取'} · 修订号 {status.value?.revision ?? 0}
+              {readable
+                ? writable
+                  ? '文献库可读取，可写入'
+                  : '文献库可读取，当前只读'
+                : '文献库尚未授权读取'}
             </p>
             <label>
               <input
@@ -982,11 +1028,6 @@ function LibraryContents({
                 onChange={(event) => setDestination(event.target.value)}
               />
             </label>
-            {backupsRead.error ? (
-              <p className="business-error" role="alert">
-                {backupsRead.error}
-              </p>
-            ) : null}
             {(backupsRead.value ?? []).map((backup) => {
               const exclusions = backup.exclusions ?? [];
               return (
@@ -1018,8 +1059,8 @@ function LibraryContents({
                     <ul>
                       {exclusions.map((exclusion) => (
                         <li key={exclusion.attachmentId}>
-                          缺项 {exclusion.attachmentId}：
-                          {EXCLUSION_REASON[exclusion.reason] ?? exclusion.reason}
+                          附件资料未纳入：
+                          {EXCLUSION_REASON[exclusion.reason] ?? '原因未读取'}
                         </li>
                       ))}
                     </ul>
@@ -1027,11 +1068,6 @@ function LibraryContents({
                 </div>
               );
             })}
-            {restored ? (
-              <p role="status" aria-label="恢复结果">
-                {restored}
-              </p>
-            ) : null}
           </details>
         </fieldset>
       </div>
@@ -1061,6 +1097,7 @@ function LibraryContents({
               已选 {catalogSelection.items.length} 项 · 主选：{detail?.metadata.title ?? '无'}
             </p>
             <CatalogItemPane
+              libraryId={status.value.id}
               entry={detail ?? null}
               client={client}
               enabled={enabled}
@@ -1071,11 +1108,9 @@ function LibraryContents({
               onOpenResource={onOpenResource}
               metadata={
                 <div className="catalog-section" id="section-metadata">
-                  {' '}
                   {detail ? (
                     <p>
-                      稳定身份 {detail.id} · 修订号 {detail.revision} · 版本 {detail.version} · 来源{' '}
-                      {detail.origins.join('、') || '无'}
+                      版本 {detail.version} · 更新于 {detail.updatedAt}
                     </p>
                   ) : (
                     <p className="empty-hint">正在读取题录…</p>
@@ -1105,31 +1140,28 @@ function LibraryContents({
                             恢复旧题录草稿
                           </button>
                         )}
+                      <CatalogItemForm
+                        key={`metadata:${detail.id}`}
+                        value={metadataText}
+                        onChange={(value) => {
+                          setMetadataText(value);
+                          setDirty(true);
+                        }}
+                      />
                       <details>
-                        <summary>类型化题录</summary>
-                        <CatalogItemForm
-                          key={detail.id}
-                          value={metadataText}
-                          onChange={(value) => {
-                            setMetadataText(value);
-                            setDirty(true);
-                          }}
-                        />
+                        <summary>CSL JSON 导出（交换格式）</summary>
+                        <label>
+                          CSL JSON 导出
+                          <textarea
+                            className="composer-input"
+                            aria-label="题录 CSL JSON"
+                            rows={10}
+                            spellCheck={false}
+                            readOnly
+                            value={metadataText}
+                          />
+                        </label>
                       </details>
-                      <label>
-                        CSL JSON 题录
-                        <textarea
-                          className="composer-input"
-                          aria-label="题录 CSL JSON"
-                          rows={10}
-                          spellCheck={false}
-                          value={metadataText}
-                          onChange={(event) => {
-                            setMetadataText(event.target.value);
-                            setDirty(true);
-                          }}
-                        />
-                      </label>
                       <label id="section-tags">
                         标签
                         <input
@@ -1201,7 +1233,7 @@ function LibraryContents({
                       </div>
                       {confirmReload && (
                         <div role="alertdialog" aria-label="确认丢弃题录草稿">
-                          <p>重新读取会丢弃当前更正，可先复制上方草稿。</p>
+                          <p>重新读取会丢弃当前更正。</p>
                           <button type="button" className="btn" onClick={reloadDetail}>
                             丢弃并重新读取
                           </button>
@@ -1236,8 +1268,7 @@ function LibraryContents({
                           <ul>
                             {(historyRead.value?.sources ?? []).map((snapshot) => (
                               <li key={snapshot.revision}>
-                                修订号 {snapshot.revision} · {snapshot.metadata.title} ·{' '}
-                                {snapshot.updatedAt}
+                                {snapshot.metadata.title} · {snapshot.updatedAt}
                               </li>
                             ))}
                           </ul>

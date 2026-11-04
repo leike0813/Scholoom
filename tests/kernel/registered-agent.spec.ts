@@ -11,6 +11,7 @@ import {
   InstructionSaver,
   openCheckpoint,
 } from '../../packages/harness/dist/node.js';
+import type { ResourceEvidence } from '../../packages/protocol/dist/resources.js';
 import type { ModelServerOptions } from '../model-server.js';
 import { createModelServer } from '../model-server.js';
 
@@ -18,7 +19,11 @@ const Database = createRequire(new URL('../../packages/harness/package.json', im
   'better-sqlite3',
 );
 
-async function agentFixture(respond: ModelServerOptions['respond']) {
+async function agentFixture(
+  respond: ModelServerOptions['respond'],
+  boundedTools = false,
+  scopedMaterials = false,
+) {
   const root = await mkdtemp(join(tmpdir(), 'registered-agent-protection-'));
   const model = await createModelServer({ ...(respond ? { respond } : {}) });
   // @ts-expect-error Trusted source registration shared with the actual worker.
@@ -39,7 +44,7 @@ async function agentFixture(respond: ModelServerOptions['respond']) {
     });
     const session = await app.call('session.create', { projectId: project.id });
     const scope = { projectId: project.id, sessionId: session.id };
-    const start = () =>
+    const start = (materials: ResourceEvidence[] = []) =>
       app.startGraph({
         ...scope,
         instructionId: randomUUID(),
@@ -48,8 +53,11 @@ async function agentFixture(respond: ModelServerOptions['respond']) {
           kind: 'registered',
           graphId: 'registered-agent',
           version: '1',
-          config: {},
-          materials: [],
+          config: {
+            ...(boundedTools ? { boundedTools: true } : {}),
+            ...(scopedMaterials ? { scopedMaterials: true } : {}),
+          },
+          materials,
           workDomain: { kind: 'project', ...scope },
         },
       });
@@ -61,7 +69,123 @@ async function agentFixture(respond: ModelServerOptions['respond']) {
   }
 }
 
-for (const boundary of ['ack', 'pending-writes', 'lost-receipt'] as const) {
+for (const oversized of [false, true]) {
+  test(`registered Agent bounds the actual tool reply before SDK offloading (${oversized})`, async () => {
+    let evidence: ResourceEvidence;
+    const content = oversized ? 'bounded-source-'.repeat(7000) : 'Bounded source content.';
+    const f = await agentFixture(
+      async ({ calls }) =>
+        calls.includes('read_context_resource')
+          ? { text: 'Checked the actual tool reply.' }
+          : {
+              tool: {
+                name: 'read_context_resource',
+                input: { ...evidence, encoding: 'utf8', limit: 100000 },
+              },
+            },
+      true,
+    );
+    try {
+      const saved = await f.app.call('files.save', {
+        projectId: f.project.id,
+        path: 'source.txt',
+        content,
+      });
+      assert(saved.fileId);
+      const resource = await f.app.call('resources.describe', {
+        locator: { source: 'project', projectId: f.project.id, fileId: saved.fileId },
+      });
+      evidence = { ref: resource.ref, basis: resource.basis };
+      await f.start([evidence]);
+      await expect
+        .poll(async () => (await f.app.snapshot(f.scope)).run?.state, { timeout: 20000 })
+        .toBe('completed');
+      expect(f.model.requests).toHaveLength(2);
+      const messages = f.model.requests[1]?.messages as {
+        content?: { type?: string; content?: unknown }[];
+      }[];
+      const reply = messages
+        .flatMap((message) => message.content ?? [])
+        .find((block) => block.type === 'tool_result');
+      assert(reply);
+      const received = JSON.stringify(reply.content);
+      if (oversized) {
+        expect(received).toContain('tooLarge');
+        expect(received).not.toContain('bounded-source-');
+        expect(received).not.toContain('/large_tool_results/');
+      } else {
+        expect(received).toContain(content);
+        expect(received).toContain(resource.basis);
+      }
+    } finally {
+      await f.app.close();
+      await f.model.close();
+    }
+  });
+}
+
+for (const scenario of ['original', 'exclude-unread', 'retain-read-history'] as const) {
+  test(`registered Agent authorizes the effective model scope (${scenario})`, async () => {
+    const reads = scenario === 'retain-read-history';
+    let evidence: ResourceEvidence;
+    const f = await agentFixture(
+      async ({ calls }) =>
+        reads && !calls.includes('read_context_resource')
+          ? {
+              tool: {
+                name: 'read_context_resource',
+                input: { ...evidence, encoding: 'utf8', limit: 4096 },
+              },
+            }
+          : { text: 'Finished the authorized scope.' },
+      reads,
+      scenario !== 'original',
+    );
+    try {
+      const saved = await f.app.call('files.save', {
+        projectId: f.project.id,
+        path: 'scope.txt',
+        content: 'Original source that must not bypass history authorization.',
+      });
+      assert(saved.fileId);
+      const descriptor = await f.app.call('resources.describe', {
+        locator: { source: 'project', projectId: f.project.id, fileId: saved.fileId },
+      });
+      const sourceFileId = saved.fileId;
+      evidence = { ref: descriptor.ref, basis: descriptor.basis };
+      const execution = f.app.models.execution.bind(f.app.models);
+      let acquisitions = 0;
+      f.app.models.execution = async (...args) => {
+        const model = await execution(...args);
+        return {
+          ...model,
+          acquire: async () => {
+            if (++acquisitions === (reads ? 2 : 1)) {
+              const trashed = await f.app.call('files.trash', {
+                projectId: f.project.id,
+                path: 'scope.txt',
+                operationId: randomUUID(),
+                expectedFileId: sourceFileId,
+              });
+              expect(trashed.state).toBe('complete');
+            }
+            return model.acquire();
+          },
+        };
+      };
+      await f.start([evidence]);
+      await expect
+        .poll(async () => (await f.app.snapshot(f.scope)).run?.state, { timeout: 20000 })
+        .toBe(scenario === 'exclude-unread' ? 'completed' : 'failed');
+      expect(f.model.requests).toHaveLength(reads || scenario === 'exclude-unread' ? 1 : 0);
+    } finally {
+      await f.app.close();
+      await f.model.close();
+    }
+  });
+}
+
+for (const boundary of ['ack', 'pending-writes', 'lost-receipt', 'root-ack'] as const) {
   test(`registered Agent preserves its adopted child across ${boundary}`, async () => {
     const secondId = randomUUID();
     let sendSecond: (() => Promise<unknown>) | undefined;
@@ -128,6 +252,8 @@ for (const boundary of ['ack', 'pending-writes', 'lost-receipt'] as const) {
         const child = !!args[2].checkpointNamespace;
         if (fail && boundary === 'ack' && child && hasSecond)
           throw new Error('Synthetic child consumption transaction rejected');
+        if (fail && boundary === 'root-ack' && !child && hasSecond)
+          throw new Error('Synthetic root consumption transaction rejected after root save');
         const db = app.projects.get(projectId).database;
         const readCover = () =>
           (
@@ -167,7 +293,11 @@ for (const boundary of ['ack', 'pending-writes', 'lost-receipt'] as const) {
       await expect
         .poll(async () => (await app.snapshot(scope)).run?.state, { timeout: 20000 })
         .toBe(boundary === 'pending-writes' ? 'failed' : 'interrupted');
-      expect(model.requests).toHaveLength(boundary === 'pending-writes' ? 2 : 1);
+      const beforeRequests = boundary === 'pending-writes' || boundary === 'root-ack' ? 2 : 1;
+      expect(model.requests).toHaveLength(beforeRequests);
+      expect(JSON.stringify(model.requests[0]?.messages)).toContain(
+        'Perform the synthetic Agent work under the original authorization.',
+      );
       const advertised = model.requests[0]?.tools as Array<{ name: string }>;
       expect(advertised.some((tool) => tool.name === 'write_file')).toBe(true);
       expect(advertised.every((tool) => tool.name === 'write_file')).toBe(true);
@@ -217,6 +347,19 @@ for (const boundary of ['ack', 'pending-writes', 'lost-receipt'] as const) {
             instructionIds: [first.instructionId, secondId],
           });
         }
+        if (boundary === 'root-ack') {
+          const root = await saver.getTuple({ configurable: { thread_id: runId } });
+          expect(root?.checkpoint.channel_values.instructionIds).toContain(secondId);
+          expect(child.metadata?.parents?.['']).not.toBe(root?.checkpoint.id);
+          const meta = app.projects
+            .get(projectId)
+            .database.prepare('SELECT value FROM harness_meta WHERE key = ?')
+            .get(`consumption:${runId}`) as { value: string };
+          expect(JSON.parse(meta.value)).toMatchObject({
+            checkpointNamespace: childNamespace,
+            instructionIds: [first.instructionId, secondId],
+          });
+        }
       } finally {
         opened.database.close();
       }
@@ -234,7 +377,7 @@ for (const boundary of ['ack', 'pending-writes', 'lost-receipt'] as const) {
         await expect
           .poll(async () => (await app.snapshot(scope)).run?.state, { timeout: 20000 })
           .toBe('interrupted');
-        expect(model.requests).toHaveLength(1);
+        expect(model.requests).toHaveLength(beforeRequests);
         const reopened = await openCheckpoint(app.projects.get(project.id).internal, runId);
         try {
           const child = await new InstructionSaver(reopened.database, async () => {}).getTuple({
@@ -275,9 +418,9 @@ for (const boundary of ['ack', 'pending-writes', 'lost-receipt'] as const) {
           .split('\n')
           .map((line) => JSON.parse(line));
         expect(new Set(entries.map((entry) => entry.taskId)).size).toBe(1);
-        if (boundary === 'pending-writes') {
+        if (boundary === 'pending-writes' || boundary === 'root-ack') {
           expect(entries).toHaveLength(1);
-          expect(rootSubsetPreserved).toBe(true);
+          if (boundary === 'pending-writes') expect(rootSubsetPreserved).toBe(true);
         }
         const final = await new InstructionSaver(openedFinal.database, async () => {}).getTuple({
           configurable: { thread_id: runId },

@@ -7,6 +7,7 @@ export {
 } from './graph-delivery.js';
 export { graphArtifactOperation } from './graph-runtime.js';
 export { ResearchGraphs } from './graphs.js';
+export { LiteratureRuntime } from './literature-runtime.js';
 export { ResearchRecords } from './records.js';
 export {
   type CapabilityExecution,

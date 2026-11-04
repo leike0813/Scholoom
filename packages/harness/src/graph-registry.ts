@@ -12,6 +12,7 @@ import {
   type InstructionContext,
   registeredGraphSchema,
 } from '@scholoom/protocol/execution';
+import type { ResourceEvidence } from '@scholoom/protocol/resources';
 import type { InstructionSaver } from './checkpoint.js';
 
 const definitionContract = compileContract({ params: graphDefinitionSchema, result: true });
@@ -27,9 +28,19 @@ export type AgentState = {
   instructionIds: string[];
   instructionRunId: string;
   instructions: InstructionContext[];
+  structuredResponse?: unknown;
 };
 /** Selected by trusted factory source; graph configuration never grants tools. */
-export type AgentNodeOptions = { tools: readonly string[]; systemPrompt: string };
+export type AgentNodeOptions = {
+  tools: readonly string[];
+  systemPrompt: string;
+  /** Source-selected SDK output schema; this does not register a domain tool. */
+  responseFormat?: { name: string; schema: Record<string, unknown> };
+  /** Trusted source scope for this node; previously consumed context is always reauthorized. */
+  materials?: readonly ResourceEvidence[];
+  /** Runs before SDK result offloading; source factories may reject an oversized reply. */
+  prepareToolResult?(name: string, args: Record<string, unknown>, result: string): string;
+};
 export type AgentConsumer = {
   /** Invoke once per SDK node/task with its original config; return these channels to the outer graph. */
   invoke(state: AgentState, config: RunnableConfig, options: AgentNodeOptions): Promise<AgentState>;

@@ -19,19 +19,21 @@
 
 共享包与内核构建为 ESM；Electron main/preload 构建为 CJS。根 `pnpm build` 按工作区依赖顺序构建。`pnpm typecheck` 先生成共享包声明，确保刚安装的工作区也能解析共享接口。
 
-Electron 工作台和 CLI 共用独立 Node 内核，浏览器开发入口经同一客户端连接。关闭或退出工作台只关闭界面；兼容宿主已提供可独立装配的认证监督Module及固定原包样本验证，共同文献仍未接线。产品默认入口仍只加载外壳，见下文独立验收。
+Electron 工作台和 CLI 共用独立 Node 内核，浏览器开发入口经同一客户端连接。关闭或退出工作台只关闭界面；兼容宿主已有认证监督及固定原包的共同文献接线，Linux隔离库中的普通冷启动、重启和双宿主消费者已验。兼容宿主默认禁用，启用使用下文固定资源及叶设置；真实用户库仍受保护，不因隔离验收而开放。
 
 协议 schema 是 DTO 的事实源，类型从 schema 推导；客户端和内核使用 Ajv 校验消息、认证、状态及引导结果。连接状态不代表研究指令已经可执行。
 
-客户端与内核 WebSocket 入口共用双向 RPC peer，业务请求经 KernelApplication 的类型化提供者映射与 broker。协议版本为 4；操作载荷、等待策略及副作用由分域 schema 提供。Agent 和 PDF 已接受管 Node 子进程及 IPC，兼容宿主仍为骨架。按角色发现、普通模块迁包和完整实例资格的实际覆盖见[运行架构迁移交付](../openspec/changes/archive/2026-10-19-migrate-runtime-architecture/delivery.md)。
+客户端与内核 WebSocket 入口共用双向 RPC peer，业务请求经 KernelApplication 的类型化提供者映射与 broker。协议版本为 4；操作载荷、等待策略及副作用由分域 schema 提供。Agent 和 PDF 已接受管 Node 子进程及 IPC；兼容宿主经受管Electron及回环WebSocket运行固定原包，共享准入及恢复屏障。按角色发现、普通模块迁包和完整实例资格的实际覆盖见[运行架构迁移交付](../openspec/changes/archive/2026-10-19-migrate-runtime-architecture/delivery.md)。
 
 `pnpm check:architecture` 使用唯一 `architecture.json` 检查包依赖、循环、私有路径及普通模块系统访问，并在 CI 运行。精确迁移例外注明退出任务；当前检查通过不代表这些旧调用已迁完。`pnpm generate:contracts` 用 Node 24 装载 protocol 声明源，输出业务、执行及项目内部操作的类型映射更新 patch，映射继续引用原 schema；映射过期导致完整编译失败时仍可生成。`pnpm typecheck` 检查实际装配和编译期反例。
 
 执行控制映射也由 `generate:contracts` 产生 schema 引用。名额申请／释放、健康、停止、checkpoint 消费确认、图初始化、模型事件及工具接续共用声明派生的参数、提供者签名、结果和等待语义，并在 IPC 两侧校验。动态工具的输入仍从原注册 schema 解析，Zod 默认值在宿主执行前应用；模型描述复用 models schema。SDK 消息与 Command 的原生类型适配留在 harness 内。
 
-`startExecutionWorker` 将共同 IPC、健康和停止机制留在 harness；`KernelApplication` 为根执行及能力子执行注入静态 `apps/kernel/src/execution-worker.ts` 入口，客户端载荷不能指定入口。宿主与 worker 共用 `execution-graphs.ts` 的源码注册集合，`ExecutionGraphs` 在构造图前核对身份、版本和配置 schema。生产集合当前为空；固定 StateGraph 仅在 `tests/fixtures/domain-execution-worker` 的宿主与 worker 同源装配，定向测试为 `graph-registration.spec.ts`、`registered-graph.spec.ts`。
+`startExecutionWorker` 将共同 IPC、健康和停止机制留在 harness；`KernelApplication` 为根执行及能力子执行注入静态 `apps/kernel/src/execution-worker.ts` 入口，客户端载荷不能指定入口。宿主与 worker 共用 `execution-graphs.ts` 的源码注册集合，`ExecutionGraphs` 在构造图前核对身份、版本和配置 schema。生产综合图见下文“科研 Graph”；固定 StateGraph 仅在 `tests/fixtures/domain-execution-worker` 的宿主与 worker 同源装配，定向测试为 `graph-registration.spec.ts`、`registered-graph.spec.ts`。
 
 宿主经内部 broker `harness.startGraph` 选择 registered 图，后续沿普通 `session.send` 发送新指令。尝试保存图身份、版本、配置、材料依据、状态格式及 checkpoint 绑定；公共 `workbench.watch/snapshot` 返回 `graphProgress` 和 waiting／waitId。工厂的 `resume` 将新消息映射为已声明等待 schema 的输入与指令身份；不匹配时保留等待和未消费消息，不转为默认 Agent。图使用宿主提供的 `InstructionSaver`，先保存 `instructionIds`／`graphResume` 再确认消费；等待须对应实际 checkpoint 的 interrupt。重启只读取记录，不自动推进；旧版本不可用或 checkpoint 缺失时保留原尝试与成果，显式新版本另建尝试。registered 执行共用当前实例授权、进程准入、模型额度、取消和真实资源端口，无模型图不要求模型凭据。
+
+等待已落 checkpoint 而运行投影未发布时，显式接续从当前根的同身份、合法等待及匹配 interrupt 恢复投影，再处理待消费指令；残留等待通道不能代替真实 interrupt。已持久采用的决定仍优先按原 `graphResume` 和消费凭证恢复，不重放已确认操作。定向回归覆盖首次有效答复及等待投影与消费确认同时丢失的组合。
 
 内部宿主通过 `harness.executions` 按所属 projectId/sessionId 及 runId、instructionId、originInstructionId 之一查询历史，默认25、最多100项，响应最多512KiB；按指令命中时还返回原Message用于核对输入，消息缺失明确unavailable。源码图来源由宿主从显式启动指令生成，并传入registered初始化；普通接续继承，同配置显式新启动另起来源。查询不执行或补造旧历史，不扩大材料授权。定向验证入口为 `tests/kernel/execution-history.spec.ts`。
 
@@ -89,11 +91,15 @@ Agent、能力子执行与 PDF 共用宿主持有的进程容量，默认活动 
 
 组织更正通过共同客户端的`library.organize/organizationResult/organizationEdit/revertOrganization`进入宿主broker及唯一library。显式提交libraryId、requestId与最多100项sourceId／revision，仅更正集合成员与标签；省略不改、空数组清空，纯重排不增加条目修订。请求及捕获的可逆依据各限256KiB，差异分页最多100项且整包不超过512KiB。撤销／重做再次核对整条题录修订、记录代次及原库身份；恢复副本可查询旧回执，重新授予write仍不能撤销原库记录。unknown仅按原ID查询，notFound不自动重放。handler核可信Agent执行上下文，领域持续核read／write，模型外发仍沿原send授权；没有新增root工具或批量GUI。library v4→v5保留原authority回执，组织／撤销重做复用唯一record_operations。真实CLI重启／备份恢复验收入口为`tests/kernel/library-organization-rpc.spec.ts`，既有工作台单一选择／CSL草稿兼容性沿`tests/ui/library.spec.ts`的organization场景，完整范围及证据见[组织变更](../openspec/changes/archive/2026-10-30-complete-library-organization/delivery.md)。
 
+题录与附件回收经 `library.changeTrash/trash/trashHistory/trashResult` 共用同一库。宿主绑定操作者，普通读取与异步返回均核对删除状态；`objectDeleted` 后 Agent 查询删除事实并等待用户选择，不替换引用。回收后再摄取使用新身份，恢复保留原身份并拒绝活动对象冲突。v5→v6迁移保留旧数据和受保护副本。永久删除先持久保存 `purging`／`pending`，有界清理自有文件、业务正文及历史，保留必要删除事实与请求幂等；中断后查询原回执，用户明确接续原请求。独立备份使用新库身份，旧请求只查询；副本可明确创建自己的清理请求。外链原文件及既有备份保持，不承诺安全擦除。
+
+回收工作台入口在题录／附件行和分页回收站，具体契约与当前验证见[回收交付](../openspec/changes/archive/2026-11-04-add-library-trash-and-recovery/delivery.md)。定向测试为 `library-trash.spec.ts`、`library-trash-rpc.spec.ts` 和迁移用例。冻结产品构建后的双宿主验证使用 `node node_modules/@playwright/test/cli.js test --config tests/fixtures/library-trash/playwright.config.ts`；该配置建立隔离数据目录，默认在6391端口复用产品静态服务并由 teardown 收尾，不启动开发服务器。
+
 `ManagedCommands.start/cancel` 使用宿主登记的工作区和有界观察端口，启动意图先确认，输出分片确认后放行，`started` 不代表应用 ready；日志、退出和 `stopped` 分别核对，观察失败保留原占用。有限长时限由 `command-deadline` 分段，null 无总期限。宿主私有`launchInput`只经有界stdin供应并在发送前再次核对授权，产品参数不能颁发凭据。`HostConnection`复用此机制提供独立认证listener／双向RPC／应用ready及正常shutdown；消费端口在装配时注入，不依赖programs或BBT业务。定向入口为`host-connection.spec.ts`、`command-observation.spec.ts`、`managed-commands.spec.ts`。
 
 项目容器统一为 v4→v5 委派结构→v6 程序运行结构，各步保留保护源副本并事务推进。旧未发布 program-only v5 明确拒绝且保留现场，不自动改写；领域记录恢复钩子等实际模块合入后组合。相关回归为 `project-container.spec.ts`、`project-migration-chain.spec.ts`、`project-recovery.spec.ts`。这些结构已准备不代表领域业务或界面已交付。
 
-固定样例位于 `tests/fixtures/domain-execution-worker/`：`fixed-counter` 只检查实际两节点图及 IPC，其 `execution.custom` 回报由内联测试提供者接收；`fixed-resource` 检查真实材料与首次创建；`durable-resource` 沿完整 KernelApplication 跑真实 SQLite checkpoint、interrupt 和新消息恢复。`worker-v2.mjs`／`worker-model.mjs` 分别提供升级及模型额度边界，额度用例只调用真实 acquire/release，不据此宣称模型生成通过。生产 `apps/kernel/src/execution-graphs.ts` 当前为空，固定图不注册为科研方法。
+固定样例位于 `tests/fixtures/domain-execution-worker/`：`fixed-counter` 只检查实际两节点图及 IPC，其 `execution.custom` 回报由内联测试提供者接收；`fixed-resource` 检查真实材料与首次创建；`durable-resource` 沿完整 KernelApplication 跑真实 SQLite checkpoint、interrupt 和新消息恢复。`worker-v2.mjs`／`worker-model.mjs` 分别提供升级及模型额度边界，额度用例只调用真实 acquire/release，不据此宣称模型生成通过。固定图不注册为科研方法；生产图沿 `apps/kernel/src/execution-graphs.ts` 的共用集合登记。
 
 同目录 `command.mjs` 的 echo／overflow／tree 模式实际运行 Node、输出边界和后代进程。机制用例的工作空间和授权回调是明确替身，broker 用例使用活动会话和真实实例授权。各组合的实跑范围见[领域交接交付](../openspec/changes/archive/2026-10-24-establish-domain-execution-handoffs/delivery.md)。定位失败时，先区分协议拒绝、注册校验、准入等待、实际执行及结果交付，再沿对应测试和所属记录核查。
 
@@ -123,7 +129,7 @@ SCHOOLOOM_UI_PORT=5343 node node_modules/@playwright/test/cli.js test --config p
 
 定向检查：`tests/kernel/research-tasks.spec.ts`（文件任务／人工组合／恢复）、`task-tools.spec.ts`（工具范围）、`research-task-agent.spec.ts`（真实内部执行与受控模型接续）、双宿主 `tests/ui/research-tasks.spec.ts`。构建与UI仍须分开，隔离配置及临时服务只收尾本轮归属。
 
-任务详情的“运行科研图”经`tasks.graphs/runGraph`使用当前选定会话。项目重读完整TaskRef、入口basis、workItemId及sourceLinkIds，派生实际材料依据。Kernel默认TaskResearchPort经broker调用科研所属`research.graphs/requestGraph`，保留原人工身份、会话、执行授权及去重；Manual仍可独立使用，显式注入端口用于模块组合。生产目录保持空，不注册校准图。
+普通任务详情通过“附加到指令”把当前对象送入共同对话，Agent 读取实际任务与材料，选择应用预设科研流程。`tasks.graphs/runGraph`继续保留为底层人工编排端口：项目重读完整TaskRef、入口basis、workItemId及sourceLinkIds，派生实际材料依据，默认TaskResearchPort经broker调用科研所属`research.graphs/requestGraph`。普通工作台不再挂载该端口的图／版本／JSON配置表单。Manual仍可独立使用，校准图仅在测试装配。
 
 启动前通过原资源创建操作保存`tasks/<processOperationId>.graph-input.md`，操作身份为`<processOperationId>_input`。输入快照记录原TaskRef／入口Evidence、session／invocation／instruction、工作项、来源指针和入口正文，只作本次历史输入；库正文不复制，入口自己不能重复选择为实时来源。快照完整确认且入口重读未变后，Graph读取快照及所选来源的真实Evidence，容量沿实际图声明。调用回执再保存为独立process材料，包含原调用及快照引用，最后条件关联任务入口。启动未知保留原请求身份；过程保存与任务关联分别核查，不能重跑代替补关联。任务详情有界读取历史输入时保持原ref/basis，外部修改后明确拒绝。
 
@@ -218,9 +224,11 @@ macOS 完整能力恢复另立变更：Darwin 不支持 kqueue 自动后代跟�
 
 ### 独立 Linux 受限原生提供者
 
-`@scholoom/platform/node` 的 `IsolatedReportProvider` 是宿主专用深模块，行为见[Linux 隔离规格](../openspec/specs/linux-isolated-report-provider/spec.md)，接口从 `@scholoom/protocol/isolation` 派生；仅独立私有 broker 装配六个 `platform.reportIsolation.*` 操作，尚未注册到产品、harness 或报告页面。宿主注入同一 `ProcessAdmission`、私有目录、固定静态 ELF 程序／策略及当前授权闭包，按 `initialize → stage → put → start/get/stop → close` 使用；重启先恢复原记录及占用，不自动重放。
+系统服务路线的采证／停止校准入口见[固定系统范围夹具](../tests/fixtures/report-system-manager/README.md)。每个报告独占保持active的父slice，确认其原范围populated0后才能结清；service的cgroup提前回收及读取错误不作停止凭证。真实root固定native校准已通过跨UID采证、实际配额、原调用停止及准确清理；通用报告的C/M启动／许可、持久停止至K容量释放及产品接线另有系统和双宿主证据，原失败现场及各层边界见[报告交付](../openspec/changes/archive/2026-11-02-add-interactive-research-reports/delivery.md)。
 
-当前唯一策略为 Linux x86_64 固定原生程序，使用已有普通用户 systemd scope、bwrap、seccomp、pidfd 与可信 controller exec 观察。`check`检查登记及工具前置；每次启动仍在 G 前核真实 CPU／memory／swap／pids 与完整门策略，缺任何条件不放行。预算必须显式登记，测试的20%／64MiB／swap0／16tasks不成为产品默认。字节仅存私有准备视图，原 `ReportResources`／`ResourceAccess` 仍负责 ref／basis／read/send。`prepare`已在同一真实 `ProcessAdmission` 租约内接入 `ReportResources.freeze`，固定静态native的真实Linux准备／启动／停止已验；具体范围见[报告交付](../openspec/changes/add-interactive-research-reports/delivery.md)。跨身份系统服务、完整浏览器及产品页面尚未接通。
+`@scholoom/platform/node` 的 `IsolatedReportProvider` 是宿主专用深模块，行为见[Linux 隔离规格](../openspec/specs/linux-isolated-report-provider/spec.md)，接口从 `@scholoom/protocol/isolation` 派生；六个 `platform.reportIsolation.*` 操作保持私有。产品ReportViews经ReportControlClient接入，不向harness或报告页面开放程序、策略或原生路径。宿主注入同一 `ProcessAdmission`、私有目录、固定登记程序／策略及当前授权闭包，按 `initialize → stage → put → start/get/stop → close` 使用；重启先恢复原记录及占用，不自动重放。
+
+普通用户systemd scope路线以Linux x86_64固定原生程序校准；跨身份system service路线已接固定Node/data及通用报告bootstrap。二者均使用bwrap、seccomp、pidfd与可信controller exec观察。`check`检查登记及工具前置；每次启动仍在G前核真实CPU／memory／swap／pids与完整门策略，缺任何条件不放行。预算必须显式登记，native测试的20%／64MiB／swap0／16tasks不成为产品默认。字节仅存私有准备视图，原`ReportResources`／`ResourceAccess`仍负责ref／basis／read/send。`prepare`在同一真实`ProcessAdmission`租约内接入`ReportResources.freeze`；固定原生、Node/data、通用bootstrap及Linux Browser／真实Electron产品主路径各自的实际结果见报告交付，固定校准与完整产品证据分别记录。
 
 原生适配随 `packages/platform/build-process-scope.mjs` 构建，保留普通命令及其他平台原分支。先通过 `SCHOOLOOM_ISOLATION_TEST_CACHE` 与 `TMPDIR` 指定自己的 cache，再用 `node tests/fixtures/isolated-report-native/rebuild.mjs` 编译独立固定输入，然后运行 `isolated-report-provider.spec.ts`、`isolated-report-records.spec.ts`、`isolation-contracts.spec.ts` 与 `process-admission.spec.ts`。真实OS组需要明确提供该cache及已有systemd／bwrap／委托条件；没有设置时默认内核组合只跑其不可用保护，跳过OS组不代表隔离验收通过。实际命令、首次失败及范围见[提供者交付](../openspec/changes/archive/2026-10-30-add-linux-isolated-report-provider/delivery.md)。浏览器进程图、报告 UI、文本／可访问性、分发及 Windows／macOS 均不由该原生模块声明通过。
 
@@ -246,7 +254,7 @@ KernelApplication为harness仅装配同源 `ProgramToolsPort`，不传人工登�
 
 受管退出诊断复用IPC failure detail及现有错误消息，末行JSON保留instanceId（最多256字符）、controller code／signal、stoppedReceived、native最后状态及退出结果、固定reason。原生状态P／R／E／invalid分别表示已报告PID、已确认准入、明确失败、无效状态；unobserved表示没有取得状态。controller被杀时只保留此前观察，不推断native已退出。诊断不包含env／argv／entry／RPC正文或私有bootstrap，不改变停止证明、unknown、占用或时限。定向入口为platform-processes及managed-commands的故障用例；历史nativeTeX首次unknown仍无根因结论。
 
-诊断先区分发送、受理、环境检查、准入／启动、执行、停止与结果刷新；读取 run 的phase/error/stop/exit、环境计划及实际输出依据。内核定向入口：`program-runs.spec.ts`、`program-runtime.spec.ts`、`program-environments.spec.ts`、`managed-commands.spec.ts`；双宿主入口 `tests/ui/program-runs.spec.ts`。实际覆盖与跨线未决见[本变更交付](../openspec/changes/add-project-program-runs/delivery.md)。
+诊断先区分发送、受理、环境检查、准入／启动、执行、停止与结果刷新；读取 run 的phase/error/stop/exit、环境计划及实际输出依据。内核定向入口：`program-runs.spec.ts`、`program-runtime.spec.ts`、`program-environments.spec.ts`、`managed-commands.spec.ts`；双宿主入口 `tests/ui/program-runs.spec.ts`。实际覆盖与跨线未决见[本变更交付](../openspec/changes/archive/2026-10-30-add-project-program-runs/delivery.md)。
 
 ## 内核配置与生命周期
 
@@ -279,6 +287,8 @@ Vite 启动时发现或启动受管调试内核；浏览器页面初次只查询
 格式和静态检查使用 Biome；`pnpm format` 会写回格式，`pnpm lint` 检查格式、lint 和 import 组织。生成目录及临时研究材料不纳入源码检查。
 
 ## 共享工作台与日常交互
+
+UI 变更按[设计入口](ui-design/README.md)、[基础规范](ui-design/foundations.md)及[开发流程](ui-design/development.md)执行。公共按钮和 opt-in 表单样式统一由 styles.css 提供，领域样式只承接局部布局。普通UI使用研究语言，内部身份、协议字段与原始调用保留在后台记录，不能以折叠业务详情代替产品设计。
 
 中间区至右区底部共用状态栏，与左下内核状态区同高。执行状态常驻，归档恢复、待核查指令和全局错误从“工作台通知”打开详情；项目信任由独立状态入口打开居中确认弹窗。局部编辑、阅读和表单反馈保留原位。布局及交互以 [UI 设计](ui-design/README.md#全局状态栏) 为准。
 
@@ -365,7 +375,7 @@ Agent 的 `read_workbench_context` 工具按本次推进已注入的指令查询
 | 科研方法 | 节点材料及结果资源，Graph 等待仍由源码工厂声明 | `resume` 接收完整 InstructionContext；取材、创建及结果核查复用共同资源端口 |
 | Agent | 委派输入只携带明确资源及原来源事实，不自报窗口身份 | 子执行沿所属身份和领域端口，当前快照不提供额外授权 |
 | 科研计算 | 已生成日志／成果作为资源项；环境选择由所属模块提供 | 资源读取与受管程序准入各自核查，不从选区推导可执行程序 |
-| 阅读交互 | 文字摘录保留 saved/draft 及原 basis；区域／对象使用规范化位置或明确 provider 语义 | 保存阅读记录走原领域，重新读取核对版本；精细命中和报告脚本另行接入 |
+| 阅读交互 | 文字摘录保留 saved/draft 及原 basis；区域／对象使用规范化位置或明确 provider 语义 | 保存阅读记录走原领域，重新读取核对版本；精细命中依赖明确 provider，报告脚本沿受限报告承载 |
 | Zotero 生态 | 只贡献已确认身份的题录、附件或导出结果，不猜 SQL／旧宿主对象映射 | 沿共同 broker 和所属授权；原包生产接线与生态身份映射另验 |
 
 例如模型取得 `ambiguous` 后可查询 `read_workbench_context({ instructionId })`，其中身份必须来自本推进返回的引用；取得合法 `ref/basis` 后才调用 `read_context_resource({ ref, basis, encoding: 'utf8' })`。显式项保留用户原载荷，实际读取记录与它分开。完整组合入口为 `tests/kernel/workbench-integration.spec.ts` 和双宿主 `tests/ui/context-bridge.spec.ts`：前者使用真实认证连接、全局取材和固定图创建／结果查询，后者经现有 composer 附加库资源、发送后更换选择并刷新核对持久消息。生产 Graph 注册集合仍为空，样例及受控 HTTP 不代表科研业务已交付。
@@ -382,7 +392,9 @@ Agent 的 `read_workbench_context` 工具按本次推进已注入的指令查询
 
 内核代码不会热替换。独立驻留实例在实现更新后需重启；调试内核需结束全部调试宿主，下一轮调试才加载新构建。工作台重连接回原实例。
 
-在“模型设置”填写 MiniMax M Plan 中国区订阅 Key 即可；连接固定使用 `https://api.minimax.cn/anthropic`，不回退到其他接收方。当前模型目录由内核下发：`MiniMax-M3.1-Flash-Preview`、`MiniMax-M3`、`MiniMax-M2.7`、`MiniMax-M2.7-highspeed`；出厂默认仍为 `MiniMax-M3.1-Flash-Preview` 与 `medium` 推理强度。设置页保存应用默认，composer 保存会话覆盖或“跟随默认”；只有 `MiniMax-M3.1-Flash-Preview` 发送 `output_config.effort`，可选 `low/medium/high/xhigh/max`。目录外选择直接拒绝，不静默回退；每次新执行钉入并记录实际模型配置。也可在启动独立内核前注入 `MINIMAX_CN_API_KEY`；保存的凭据优先。环境变化需要重启内核才会继承，当前请求保留原凭据。不要将 Key 写入项目或命令参数。
+在“模型设置”填写 MiniMax M Plan 中国区订阅 Key 即可；连接固定使用 `https://api.minimax.cn/anthropic`，不回退到其他接收方。当前模型目录由内核下发：`MiniMax-M3.1-Flash`、`MiniMax-M3.1-Flash-Preview`、`MiniMax-M3`、`MiniMax-M2.7`、`MiniMax-M2.7-highspeed`；出厂默认是正式版 `MiniMax-M3.1-Flash` 与 `medium` 推理强度。设置页保存应用默认，composer 保存会话覆盖或“跟随默认”；正式版与 Preview 的 Flash 发送 `output_config.effort`，可选 `low/medium/high/xhigh/max`。已保存的默认值、会话覆盖和原执行配置保持显式选择，不随出厂默认变化自动迁移；保留旧 ID 不保证供应商仍提供服务。目录外选择直接拒绝，不静默回退；每次新执行钉入并记录实际模型配置。也可在启动独立内核前注入 `MINIMAX_CN_API_KEY`；保存的凭据优先。环境变化需要重启内核才会继承，当前请求保留原凭据。不要将 Key 写入项目或命令参数。
+
+模型出站请求没有统一的正文小字节上限；供应商 HTTP 限额、模型 token 窗口与输出预留分别适用。模型模块为正式 `MiniMax-M3.1-Flash` 与 `MiniMax-M3` 补齐1,000,000-token输入窗口和524,288-token最大输出元数据，SDK已有profile优先；实际每请求输出仍为16,384 tokens。deepagents沿默认85%估算输入量触发摘要、保留约10%的近期上下文，为当前输出留出空间；计量包含system、工具和历史，并非只数用户消息或JSON字节。没有可靠元数据的旧ID继续沿SDK默认机制，不推断其别名路由或窗口。估算及供应商溢出处理不等于精确tokenizer；核查版本、上游依据及验收网关历史限制见[请求大小调查](../.scratch/scholoom-foundations/research/harness-request-size-and-context-budgets.md)。
 
 本机 `credentials/` 保存 AES-256-GCM 密文、独立主密钥与模型默认配置，POSIX 目录／文件权限为 0700／0600，Windows 使用当前用户 ACL。系统不回读 Key，不通过静态服务、项目工具或普通诊断暴露它。主密钥同机自动解锁，不能抵御同权限进程；凭据或默认配置损坏时保留现场，不自动覆盖。
 
@@ -396,7 +408,7 @@ Agent 的 `read_workbench_context` 工具按本次推进已注入的指令查询
 
 材料以稳定 `ref/basis` 指定，输出为明确新路径或可修改资源；宿主落实父权限、角色、请求工具及领域授权的交集。实际成果仅取自领域保存／创建回执，子口述和 scratch 均不算成果。创建操作使用宿主生成且按委派隔离的领域身份。首次修改须精确匹配允许save输出的ref+basis，可读材料的其他版本不授予写权限。修改前持久保存写入意图，效果未核清时保持 `unknown`；先前成功回执不能掩盖后续未知修改。本委派已有保存回执时，后续修改须使用最近保存的 basis。重启只查询、核查原结果，不自动恢复或重放未知保存。
 
-展开会话中的委派工具记录，可查看角色、实际模型、状态、障碍、未完成项和实际成果并取消；成果沿共同资源入口打开，保留输入草稿。公共 `delegation.get/list/cancel` 按父会话查询或取消，列表默认25／最多100；展开行按事件有界刷新，不把子日志或完整工作包放入 snapshot。诊断从 `delegationId`、父 run／instance、子 instance／实际 PID、`run_instances` 停止状态、`reads`、`creations`、`writes` 与 `artifacts` 核对受理、进程、工具效果及刷新失败。停止未知继续保护项目释放，不能凭根 PID 消失认定安全。定向入口为 `tests/kernel/agent-delegation.spec.ts`、`delegation-races.spec.ts`、`model-profiles.spec.ts`、`tests/ui/agent-delegation.spec.ts`；实际覆盖与待验平台见[本变更交付记录](../openspec/changes/add-bounded-agent-delegation/delivery.md)。
+展开会话中的委派工具记录，可查看角色、实际模型、状态、障碍、未完成项和实际成果并取消；成果沿共同资源入口打开，保留输入草稿。公共 `delegation.get/list/cancel` 按父会话查询或取消，列表默认25／最多100；展开行按事件有界刷新，不把子日志或完整工作包放入 snapshot。诊断从 `delegationId`、父 run／instance、子 instance／实际 PID、`run_instances` 停止状态、`reads`、`creations`、`writes` 与 `artifacts` 核对受理、进程、工具效果及刷新失败。停止未知继续保护项目释放，不能凭根 PID 消失认定安全。定向入口为 `tests/kernel/agent-delegation.spec.ts`、`delegation-races.spec.ts`、`model-profiles.spec.ts`、`tests/ui/agent-delegation.spec.ts`；实际覆盖与待验平台见[本变更交付记录](../openspec/changes/archive/2026-10-30-add-bounded-agent-delegation/delivery.md)。
 
 普通会话可直接聊天。项目以 `Project.trust` 的 `pending | trusted | restricted` 状态统一控制 Agent 对项目材料的读取、写入和模型外发；只有 `trusted` 项目允许这些操作。受限项目仍允许人工浏览和编辑。新建或显式添加时先询问信任、受限添加或取消；旧项目首次进入提示一次，之后受限项目普通重开不重复询问。设置中可授信或撤销信任；撤销阻止后续 Agent 操作，不取消在途调用、不回滚已保存内容，也不自动重启。新建会话、附加文件引用后发送，Agent 实际使用材料与成果来自工具记录。流式输出、追加指令的受理／消费、取消与继续均使用内核持久状态。关窗不取消工作；重启将未完成工作标为中断，用户明确继续后才核查 checkpoint 和当前文件。checkpoint 不可用时保留原记录，以新尝试接续；旧指令可由分页工具发现。
 
@@ -431,7 +443,7 @@ pnpm kernel session --project PROJECT_ID --session SESSION_ID
 pnpm kernel cancel --project PROJECT_ID --session SESSION_ID
 ```
 
-请求受理立即返回指令／执行引用；回执丢失时保留原 `--instruction-id` 查询或补交。工作台刷新后会核对持久的待确认输入，未能确认时提供“按原身份补交”，保留当前草稿。缺失用量为未知；请求默认 180 秒、模型并发 1，安全临时失败最多额外两次重试，不重放已输出的流或未知副作用。取消只确认本地调度与工具停止，不代表远端已停止计费。当前执行默认最多 32 次模型请求，触限保留成果并等待继续。
+请求受理立即返回指令／执行引用；回执丢失时保留原 `--instruction-id` 查询或补交。工作台刷新后会核对持久的待确认输入，未能确认时提供“按原身份补交”，保留当前草稿。缺失用量为未知；单次模型请求期限为600秒，与Anthropic SDK默认一致，由models同一常量约束SDK和完整响应正文；模型并发1，安全临时失败最多额外两次重试，不重放已输出的流或未知副作用。超时不自动重试，保留原成果和checkpoint供显式继续；SDK自身等待与取得准入后的正文期限不构成整项科研总期限。取消只确认本地调度与工具停止，不代表远端已停止计费。当前执行默认最多32次模型请求，触限保留成果并等待继续。
 
 内置科研方法通过 `discover_research_methods` 发现摘要、`load_research_method` 按身份与版本读取正文。普通方法可直接使用；明确能力工具 `invoke_research_capability` 自动核对输入和项目 `trusted` 状态，复用同一模型额度与安全文件工具。首项 `scholoom.material-analysis`（`1.0.0`）接受 `materialPaths`（1–10 个项目文本）、`outputPath` 和 `goal`，例如要求“按材料分析方法读取 input.md，分析结果依据与限制并保存 analysis.md”。无需先创建研究任务。
 
@@ -439,11 +451,29 @@ pnpm kernel cancel --project PROJECT_ID --session SESSION_ID
 
 材料分析内容与来源位于 `packages/research/src/builtin/`，随科研包构建复制，仍使用内置 JSON 形式 YAML 声明及既有能力入口。科研业务 Graph 采用源码注册，节点指导及资源随整体实现版本维护；用户／项目自定义 Graph 后置。当前能力记录在项目数据库中，沿既有备份与独立副本恢复保存。
 
+### 科研 Graph
+
+`scholoom.literature-analysis@1` 是单篇文献分析生产图，由宿主与 worker 同源注册。Agent 根据自然对话取得唯一原文 Evidence，配置已有项目成果目录 `outputDirectory`、`language`（默认 `zh-CN`）、`scoreOnly`（默认 false）及可选 `identifier`；目录需由已有文件操作创建。首批接受文本或PDF，不接受任务输入快照。完整模式生成 Digest、评分、参考文献、引文JSON／Markdown、匹配元数据及过程文件；仅评分模式只保存评分及过程。产物保存在项目，未替代库级分析记录。
+
+业务步骤由 TypeScript LangGraph 承载，语义节点复用共同模型配置、根预算及指令消费。确定性 Python 桥只调用固定源 runtime，不取得模型凭据；进程纳入共享准入、取消及停止确认。宿主配置目录的 `literature-runtime.json` 使用 `{ "python": "/absolute/path/to/prepared/python" }`，解释器需预先准备源运行依赖（Jinja2、jsonschema，PDF另需解析器）；未配置时明确不可用，不自动安装依赖。完整 Python 转换图及 CLI 另需应用 `pyproject.toml` 声明的 LangGraph 等依赖。
+
+单篇原文快照最多8MiB、PDF最多100页；准备上下文及单次原生JSON输出最多1MiB，含原文双份视图，超过时明确停止，不能由原文件大小推断一定可分析。公开文件每项最多256KiB。过程目录及原操作回执留在项目私有目录；效果未知时只核查原身份，不自动重放。来源版本变化、删除或源校验失败保留现场，明确核查后用“继续核查：具体处理说明”接续。所有已返回成果角色都参与保存／关联／可读性检查。
+
+`packages/research/workflows/literature-analysis-graph` 同时保留由项目 skill-to-graph 转换的独立 Python 应用，运行入口及源契约映射见其 README／CONTRACT。完整源快照保持不变，Biome 排除第三方内容，Python 缓存不入版本控制。独立 MiniMax 样本、失败与修正现场、内容审查及生产验证范围见[转换交付记录](../openspec/changes/archive/2026-11-04-convert-literature-analysis-to-graph/delivery.md)。定向验证设置 `SCHOOLOOM_LITERATURE_PYTHON` 后运行 `pnpm test:kernel tests/kernel/literature-runtime.spec.ts tests/kernel/literature-analysis.spec.ts`；双宿主静态产品夹具为 `tests/fixtures/literature-analysis/playwright.config.ts`。未设置解释器时相关实跑用例明确跳过。
+
+普通会话的Agent使用 `discover_research_workflows`、`load_research_workflow` 和 `start_research_workflow`，根据对话组装预设流程输入；`read_research_workflow_calls`核查原工作。工具在harness meta保存稳定请求，当前Agent进程与子执行退出后宿主重新核查授权、材料版本与当前会话，再经内部`research.startGraph`交接。取消或当前工作已变化时不启动，未知状态保留原记录，不在重启或新指令时自动重放。派生指令由宿主标记`origin:'agent'`，界面不把它投影为用户输入。流程完成后的新对话不继承业务图checkpoint，仍从持久材料和真实会话承接。
+
 科研图通过 `research.graphs` 分页发现、`research.graph` 精确读取版本描述；`research.graphCalls` 按项目／会话及可选 invocationId 查询业务调用、真实执行与交付检查，默认每页25条、最多100条，响应最多512KiB。每项执行历史默认25条，`nextExecutionOffset` 可随指定调用的 `executionOffset` 继续读取。查询会按调用者当前资源权限核查材料与成果，保留实际依据和失败诊断，不启动执行或自动补关联；`usable` 不表示科研充分性已评估。恢复副本的旧资源引用保留原来源并提示核查，不自动访问原项目或重新开工。
 
-人工产品请求通过唯一的 `research.requestGraph` 提交：`{projectId,sessionId,invocationId,instructionId,graphId,version,config,materials,text}`，返回 `{invocationId,instructionId,runId}`。仅接受宿主绑定的product/human身份；图、开放配置、会话、read/send权限及材料ref/basis均复核。相同输入补交复用受理，不同请求不能抢占现有等待；worker继续即时授权。最终受理检查在harness指令／run事务写入前同步执行，检查闭包不进入RPC载荷。内部 `research.startGraph` 仍仅供host/system，执行Agent工具没有人工启动操作。TaskRef/workItemId、任务entry basis和sourceLinkIds归项目服务端编排，确认后只交本操作的明确材料；任务详情动作与process材料整合仍由项目线验收。默认目录为空，校准图只由测试静态注入。
+人工产品请求通过唯一的 `research.requestGraph` 提交：`{projectId,sessionId,invocationId,instructionId,graphId,version,config,materials,text}`，返回 `{invocationId,instructionId,runId}`。仅接受宿主绑定的product/human身份；图、开放配置、会话、read/send权限及材料ref/basis均复核。相同输入补交复用受理，不同请求不能抢占现有等待；worker继续即时授权。最终受理检查在harness指令／run事务写入前同步执行，检查闭包不进入RPC载荷。内部 `research.startGraph` 仍仅供host/system，执行Agent工具没有人工启动操作。TaskRef/workItemId、任务entry basis和sourceLinkIds归项目服务端编排，确认后只交本操作的明确材料；任务详情及 process 导航沿同一项目端口，校准图只由测试静态注入。
 
-宿主内部 `research.startGraph` 接受稳定 invocationId／instructionId、精确图版本、开放配置及 ResourceEvidence，复用 `harness.startGraph`；普通消息仍沿 `session.send` 接续，取消沿原会话入口。`harness.executions` 只供已登记内部宿主消费，按 runId、instructionId 或 originInstructionId 三种明确选择器之一查询同会话历史；按原指令查询同时返回所属原消息，核对未知回执。来源由宿主建立，普通接续继承，显式新启动另起来源，不能凭相同配置推断调用关系。科研记录不复制运行状态、进程或 checkpoint。生产 Graph 集合仍为空，固定校准图仅在 `tests/fixtures/research-graph-worker` 的科研目录及 worker 同源装配；`research-graphs.spec.ts` 验证真实科研模块、broker、项目／库、首次成果、等待、取消和恢复，不能据此宣称真实综合流程或任务整合已交付。
+宿主内部 `research.startGraph` 接受稳定 invocationId／instructionId、精确图版本、开放配置及 ResourceEvidence，复用 `harness.startGraph`；普通消息仍沿 `session.send` 接续，取消沿原会话入口。`harness.executions` 只供已登记内部宿主消费，按 runId、instructionId 或 originInstructionId 三种明确选择器之一查询同会话历史；按原指令查询同时返回所属原消息，核对未知回执。来源由宿主建立，普通接续继承，显式新启动另起来源，不能凭相同配置推断调用关系。科研记录不复制运行状态、进程或 checkpoint。固定校准图仅在 `tests/fixtures/research-graph-worker` 的科研目录及 worker 同源装配；`research-graphs.spec.ts` 验证其模块接线。
+
+生产 `scholoom.project-literature-synthesis@1` 由 `apps/kernel/src/research-graphs/` 同源装配到宿主和 worker。配置为 `question`、可选 `constraints`、`reportTarget`／`processTarget`（`{kind:'create',path}` 或 `{kind:'update',resource:{ref,basis}}`）、可选 `prior`（最多10项当前项目 Evidence）及必填 `requireIndependentReview`，由 Agent 根据对话和实际材料组织。准备、取材、综合、自查、保存和交付由实际图承载。来源失败的续做沿原来源核查协议，其他可续问题使用“继续核查：具体决定”，含糊继续保持等待。要求独立复核而尚未完成时保持不完整。
+
+节点经源码选择的严格schema及SDK结果工具提交判断；普通文本无效时，原业务图在同职责内只纠正一次，并经正常beforeModel和完整指令消费确认，再次无效则等待。结果工具不注册领域写操作，截断输出不保存候选；SDK终结AI只给简短确认，完整调用及结果回执保留。机械结构化提交不证明研究判断正确，图内自查也不等同独立内容审阅。
+
+新会话补材料由 Agent 读取原任务、报告和过程后建立新调用，明确 prior 和 update Evidence。报告与过程沿原 FileEdit 和所属 run 关联；任务导航需原任务输入快照或明确任务关联操作，自然对话启动不自动改写任务。原调用和历史依据保留。保存先落持久候选与原依据，再进入独立保存节点；回执丢失不能按当前内容认领成功或重写。诊断读取 `research.graphCalls`／当前 `GraphProgress`、所属文件历史及任务链接，分别核实际正文范围、角色保存、关联与当前版本。`tests/kernel/project-literature-synthesis.spec.ts` 覆盖实际图及恢复窗口，`tests/ui/project-literature-synthesis.spec.ts` 覆盖 Browser／Electron 自然对话、真实等待和新会话续做；外部受控 HTTP 的通过不表示真实科研质量已验收。
 
 `pnpm test:kernel` 使用外部 HTTP 模型夹具，内部图、工具、文件和数据库均为真实实现。真实模型验收需显式运行 `SCHOOLOOM_LIVE_MODEL_TEST=1 pnpm test:kernel tests/kernel/minimax-live.spec.ts`，只使用隔离合成样本；默认测试不会使用真实 Key。该验证检查接线及可判定结果，不代表完整科研质量验收。
 
@@ -485,9 +515,33 @@ UI 测试期间保持源码和共享包构建产物稳定；改动或重新构�
 
 模型UI夹具`tests/model-kernel.ts::startModelKernel`保留可调用的异步stop，真实子进程经私有IPC启动serveKernel；停止绑定原实例并等自有child close。失败或停止时保存`model-kernel-execution`安全附件，按所属project／session／run／instance关联初始化、指令消费、模型准入和首输出；HTTP请求数没有观察者时为null，准入事件不等于已发送HTTP。`tests/ui/fixture.ts`的按需`uiRpc`观察真实uiPage的发送、回执和快照，场景在关闭内核前调用save，保存错误由fixture收尾报告。两端都明确数量／时间上限、丢弃及缺证，不能用早期queued快照推断永久阻塞或将内核PID当worker PID。
 
-报告文件的`resources.report`及普通资源读取核对入口、依赖和声明来源；`ReportResources.freeze`保留同次核准的入口及依赖字节，不复制来源正文。`files.edit/history`核可信历史原Evidence／正文／位置，整组返回前重查全部来源；旧摘录按所指版本受理，不先依赖当前报告清单。跨项目报告只读且所有依赖／来源必须在原目标，沿既有登记身份核查，不扩大目标范围；声明库或第三项目来源仍不可用。诊断入口为`report-production.spec.ts`、`report-resources.spec.ts`及`target-reader/target-races/delegated-reports.spec.ts`，同步保存／undo回执的旧报告保护仍保留。
+报告文件的`resources.report`及普通资源读取核对入口、依赖和声明来源；`ReportResources.freeze`保留同次核准的入口及依赖字节，不复制来源正文。`files.edit/history`核可信历史原Evidence／正文／位置，整组返回前重查全部来源；旧摘录按所指版本受理，不先依赖当前报告清单。公开`files.save`／`files.undo`核查旧报告声明来源，沿原保存临界区核对正文、路径与Evidence，并在发布前及实际写入后、结果返回前复核授权；写入后、返回前撤权时返回`outcomeUnknown`，不交付历史正文，保留已完成修改供核查，不重放或回滚。跨项目报告只读且所有依赖／来源必须在原目标，沿既有登记身份核查，不扩大目标范围；声明库或第三项目来源仍不可用。诊断入口为`report-production.spec.ts`、`report-resources.spec.ts`及`target-reader/target-races/delegated-reports.spec.ts`。
 
-`tests/ui/report-isolation.spec.ts`是未采纳隔离候选的调查入口，仅在`SCHOOLOOM_REPORT_ISOLATION_PROBE=1`时运行。它记录实际HTTP／UDP、宿主访问、桥及CPU样本，包含已知STUN外发反例；用例通过表示调查可重复，不表示产品已隔离。生产活动报告保持不可用，正式承载仍按报告change设计。
+`tests/ui/report-isolation.spec.ts`是未采纳隔离候选的调查入口，仅在`SCHOOLOOM_REPORT_ISOLATION_PROBE=1`时运行。它记录实际HTTP／UDP、宿主访问、桥及CPU样本，包含已知STUN外发反例；用例通过表示调查可重复。正式活动报告使用下述受保护安装及独立执行链，隔离证据沿报告交付核对。
+
+editor的`createReportDOM`接收同源有限帧，`createReportPresentation`在同一可信文档内处理原生输入、实际源确认和消费信用；普通Node的报告源入口由`packages/editor/build-reports.mjs`构建。这些Module的[双宿主结构／输入夹具](../tests/fixtures/report-dom/README.md)与[源程序／事件对照](../tests/fixtures/report-program/README.md)可独立运行，身份和权限替身、合成composition与真实系统部署分开记录。正式ReportView已接入共同ResourceView、源码编辑器、composer和原更新／草稿模块；通用Node跨账户系统链及双宿主产品主路径已有实际证据，局部夹具仍只证明各自范围。
+
+内核的`ReportViews`通过`resources.reportOpen/Get/Exchange/Read/Stop`承接真实工作台连接，以同一ProcessAdmission及ReportControlClient执行；公共请求不能选程序、策略或系统路径。完整核查后的descriptor带`report:true`，内容标识与执行可用性分开；未配置服务时界面明确`unavailable`并保留源码入口及草稿。Read返回同次freeze的字节，原版本由实际文件历史核查，重复open每次重验授权。连接关闭请求原停止，C失联仍等待已受理读取再关闭领域仓储，未知容量不提前释放。入口为`tests/kernel/report-views.spec.ts`、`report-runtime.spec.ts`和双宿主`tests/ui/report-resources.spec.ts`；各自替身及未验证范围见报告delivery。
+
+正常boot从已有私有`host-settings.json`读取可选`reports: { installationFile: "/受保护安装目录/installed.json" }`；沿原version／kernelDirectory／zotero字段，不覆盖已有配置。K只接受root保护的`scholoom-interactive-report@1`及`linux-x64-node-v1`登记和本机K账户绑定，控制socket由安装布局派生。配置有效安装后，Linux Browser与真实Electron可在共同资源tab使用活动HTML／JS报告；普通HTML阅读不执行脚本。报告选择经共同composer由用户确认发送，文件保存、来源授权和执行仍归原领域及harness管理。原fixed-native-t1和fixed-node-t1均是校准程序，不能填作通用报告运行端。实际安装及修复范围见报告delivery；系统部署授权有效，本机sudo认证由用户完成。
+
+通用报告支持有界HTML／JS，不承诺完整Web平台兼容；依赖跨进程同步取消原生默认输入的脚本明确`unavailable`，保留已确认成果与未提交草稿。当前活动报告交付范围为Linux双宿主；macOS受管执行明确不可用，Windows后置。
+
+报告start受理不代表数据通道已running；可信runtime沿原视图查询确认后才交换数据。提供者恢复时，未确认停止对象沿原屏障处理，已持久停止对象的OS后清理在有界串行队列推进，关闭仍等待清理完成后释放记录与写锁。内核冷启动的业务／执行及broker校验沿原schema按需编译并复用Ajv缓存，每次调用仍核参数和结果。
+
+ReportView无页面草稿换版时只将当前有界browse交新版作为恢复候选，准确新版自身状态优先；连续换版不要求页面回发state。旧批注draft和共同显式项继续属于原版本，撤权或关闭清空本视图候选。真实系统IME及Orca／AT-SPI至production presentation的Linux双宿主限定验证见报告delivery；读屏采用原生HTML对照及真实语音模块，null音频、辅助功能开启方式和原轮失败分别记录。帧／ACK替身不算完整P或产品验收。
+
+`node tests/fixtures/report-system-service/prepare.mjs --report`准备独立通用报告包，复用正式editor bootstrap与相同Node闭包，随包保留许可／来源；同包`install.mjs <bundle.json>`默认输出准确登记和系统动作计划，管理员追加`--apply`才安装并执行一次有界bootstrap验收。通用P最长8小时，固定校准仍20秒；安装验收30秒内主动停止并核持久回执和容量，成功写`bootstrap-passed.json`。具体策略、离线检查及边界见[安装夹具](../tests/fixtures/report-system-service/README.md)；启动验收不代替正式ReportView与完整I5。
+
+正式产品验收入口为`node tests/fixtures/report-product/run.mjs <受保护通用安装的installed.json>`；使用正常boot、真实静态产品及C/M/P，两个宿主串行，模型仅在回环HTTP提供受控响应。文献对比、共同composer→普通worker保存、更新保护、准确原版重开及新会话接续沿同一用例；配置和输出均在独立cache，安装资格失败不回退到无隔离源程序。双宿主主路径及选择／容量组已实际通过，关窗接续等分组结果沿报告交付记录，入口见[夹具说明](../tests/fixtures/report-product/README.md)。产品机械链路、系统隔离、DOM／IME／读屏模块及目录包证据分别记录，受控模型不证明科研质量。
+
+CSS与资源由`report-styles.ts`和`createReportStyleAssets`承接：成熟AST校验、同次冻结资源及有界Blob生命周期，源style/link保持惰性，有限html/head映射不能改变私有CSP或核心容器。这些Module已接正式ReportView及真实K/C/M的冻结资源路径；具体支持范围、许可和分次结果沿报告change的design／delivery，独立样式夹具不能代替完整产品验收。
+
+报告内部控制接线入口为`apps/kernel/src/report-control.ts`及`report-service.ts`，K保留唯一进程准入及可信freeze，C持原provider／records／assets，M只接固定OS动作。Linux原生`report-channel`随platform构建，消费受保护Unix socket及账户凭据，按共同2MiB上限流式接帧；socket activation的监听端凭据按PID1核对。`report-channel.spec.ts`、`report-control.spec.ts`和`report-control-binding.spec.ts`验证真实socket／独立C进程、配置与帧、准备／停止／断线、尝试代次；同UID夹具及OS controller替身与实际跨账户系统证据分开，范围见报告delivery。
+
+原v1用户scope与新v2 `linux-system-service-v1`记录严格分开，根和回执双向拒绝跨路线写入；新根显式provision，旧根不自动迁移。`isolated-report-system-records.spec.ts`验证真实文件／锁、系统记录绑定和缺M时的拒绝。系统helper通过`node packages/platform/build-report-system.mjs <含include/systemd的SDK根> <管理程序输出> [<系统launcher输出>]`独立构建，使用libsystemd；普通开发构建不自动获取SDK或启用服务。SDK及普通UID检查入口为`node --test tests/fixtures/report-system-native/check.mjs`，此前已通过的固定root采证／停止校准见[原夹具](../tests/fixtures/report-system-manager/README.md)，不重复运行原unknown实例。
+
+完整C／M固定native正常路径及取消／K连接恢复的安装与验收见[系统服务接线](../tests/fixtures/report-system-service/README.md)。`check.mjs`只构建独立包并离线检查，具体包的`install.mjs`默认列计划，管理员`--apply`创建独立控制账户、受保护程序和四份固定服务配置，再降到K运行一次有界合成验收，不enable或自动重试。当前change的必要部署已获用户授权，本机sudo认证仍由用户完成。M保存原父范围后才启动服务；恢复携带已有scope，缺scope时只等原root父身份排空，不能采纳接替范围。完整排空凭据先持久，再清理原单元；同boot保留该凭据以便重连。原生flock由实际writer保留的FileHandle持有，短命辅助进程退出不会丢锁；root单元及OS元数据通过完整暂存、`RENAME_NOREPLACE`和目录sync发布，残留tmp不作凭据。真实跨账户的固定正常路径及pre-G代表恢复已通过；[Node／WorkerDOM运行校准](../tests/fixtures/report-node-runtime/README.md)独立核精确文件视图、管道、实际配额和syscall候选。通用安装、初始化恢复、网络拒绝、忙循环停止及恢复代表已取得实际K/C/M/P停止确认与零容量证据；正式ReportView及Linux双宿主产品主路径另有验收。准确分组结果、首次失败及未验收范围沿报告delivery，不从bootstrap或固定样本推断完整产品通过。
 
 同一隔离配置会在多个 UI 用例间重启内核，已登记的测试项目随结果目录保留到该配置退役；删除目录前须先解除空闲项目登记，或确认整个配置及内核已结束。缺失的登记项目仍须按程序恢复规则保留未知占用，测试不能放宽此保护。项目名按用例及宿主区分，项目定位优先稳定身份。
 

@@ -5,10 +5,9 @@ import type {
   Effort,
   ErrorInfo,
   FileLocation,
+  LibrarySource,
   ModelOption,
   ResourceDescriptor,
-  TaskGraphInputs,
-  TaskGraphOutputs,
   TaskLink,
   TaskPort,
   TaskRead,
@@ -72,6 +71,11 @@ export interface WorkbenchNotice {
   content: ReactNode;
 }
 
+export type TaskCatalogCandidate = {
+  libraryId: string;
+  source: Pick<LibrarySource, 'id' | 'version' | 'revision'>;
+};
+
 export interface WorkbenchSession {
   delegations?: {
     revision: number;
@@ -116,12 +120,13 @@ export interface WorkbenchSession {
   projectId?: string;
   fileRevision?: number;
   taskPort?: TaskPort;
-  taskGraphs?: {
-    readInput: (
-      input: import('@scholoom/protocol').ResourceEvidence,
-    ) => Promise<import('@scholoom/protocol').ResourceOutputs['resources.read']>;
-    list: (input: TaskGraphInputs['tasks.graphs']) => Promise<TaskGraphOutputs['tasks.graphs']>;
-    run: (input: TaskGraphInputs['tasks.runGraph']) => Promise<TaskGraphOutputs['tasks.runGraph']>;
+  taskCatalog?: {
+    list: (input: { query: string; offset: number; limit: number }) => Promise<{
+      libraryId: string;
+      sources: LibrarySource[];
+      nextOffset?: number;
+    }>;
+    read: (input: { libraryId: string; sourceId: string }) => Promise<LibrarySource>;
   };
   taskRevision?: number;
   taskWatchError?: string;
@@ -131,7 +136,7 @@ export interface WorkbenchSession {
   ) => Promise<import('@scholoom/protocol').ResourceCreationOutputs['resources.creation']>;
   associateTask?: (
     entry: TaskRead,
-    path: string,
+    path: string | TaskCatalogCandidate,
     role: TaskLink['role'],
     note: string,
   ) => Promise<TaskRead>;

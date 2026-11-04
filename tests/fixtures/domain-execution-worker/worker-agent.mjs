@@ -4,6 +4,7 @@ import { ExecutionGraphs, startExecutionWorker } from '../../../packages/harness
 
 const require = createRequire(new URL('../../../packages/harness/package.json', import.meta.url));
 const { Annotation, MessagesAnnotation, END, START, StateGraph } = require('@langchain/langgraph');
+const { HumanMessage } = require('@langchain/core/messages');
 
 export const agentGraphs = new ExecutionGraphs([
   {
@@ -12,7 +13,14 @@ export const agentGraphs = new ExecutionGraphs([
       version: '1',
       stateFormatVersion: '1',
       requiresModel: true,
-      configSchema: { type: 'object', additionalProperties: false },
+      configSchema: {
+        type: 'object',
+        properties: {
+          boundedTools: { type: 'boolean' },
+          scopedMaterials: { type: 'boolean' },
+        },
+        additionalProperties: false,
+      },
     },
     create(input, { signal, checkpointer, agent }) {
       const state = Annotation.Root({
@@ -32,7 +40,17 @@ export const agentGraphs = new ExecutionGraphs([
             })}\n`,
           );
           return agent.invoke(value, config, {
-            tools: ['write_file'],
+            tools: input.graph.config.boundedTools ? ['read_context_resource'] : ['write_file'],
+            ...(input.graph.config.scopedMaterials ? { materials: [] } : {}),
+            ...(input.graph.config.boundedTools
+              ? {
+                  prepareToolResult(_name, _args, result) {
+                    return Buffer.byteLength(result) > 32768
+                      ? JSON.stringify({ error: { code: 'tooLarge', retryWithSmallerRange: true } })
+                      : result;
+                  },
+                }
+              : {}),
             systemPrompt:
               'Use the specified synthetic file once and preserve the full instructions.',
           });
@@ -53,7 +71,9 @@ export const agentGraphs = new ExecutionGraphs([
             before.createdAt
               ? null
               : {
-                  messages: [],
+                  messages: input.instructions.map(
+                    (item) => new HumanMessage({ id: item.instructionId, content: item.text }),
+                  ),
                   instructionIds: input.instructionIds,
                   instructionRunId: input.attemptId,
                   instructions: input.instructions,

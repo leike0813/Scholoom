@@ -338,7 +338,7 @@ M2共同接点：当前文件来源hook是同步形态，真实`harness.executio
 
 ## 第十一轮验收后的安排
 
-六树增量已冻结、建立本地检查点并合入dev，33个单线文件逐字节保留；生态按约无增量。两路独立审查未发现本片确证缺陷，完整构建、包及tools类型、架构、生成映射、OpenSpec检查通过。主线生命周期／来源／Agent组合11/11及可信进程夹具1/1通过。文献真实进程重启首组Browser通过，Electron在原包解压时遇到EDQUOT；保留失败后迁到本机磁盘上的独立临时目录，仅补验Electron1/1通过，两个宿主各有通过依据，不写成一次2/2。具体结果见[文献交付](../../openspec/changes/complete-library-catalog-workbench/delivery.md)。日志及冻结输入在`/tmp/scholoom-round11-acceptance-Jx5Oez/`，Electron补验在`/home/joshua/.cache/scholoom-round11-ui-euNa9W/`。
+六树增量已冻结、建立本地检查点并合入dev，33个单线文件逐字节保留；生态按约无增量。两路独立审查未发现本片确证缺陷，完整构建、包及tools类型、架构、生成映射、OpenSpec检查通过。主线生命周期／来源／Agent组合11/11及可信进程夹具1/1通过。文献真实进程重启首组Browser通过，Electron在原包解压时遇到EDQUOT；保留失败后迁到本机磁盘上的独立临时目录，仅补验Electron1/1通过，两个宿主各有通过依据，不写成一次2/2。具体结果见[文献交付](../../openspec/changes/archive/2026-10-30-complete-library-catalog-workbench/delivery.md)。日志及冻结输入在`/tmp/scholoom-round11-acceptance-Jx5Oez/`，Electron补验在`/home/joshua/.cache/scholoom-round11-ui-euNa9W/`。
 
 最新完成[Checks40540362614](https://github.com/leike0813/Scholoom/actions/runs/40540362614)，源码938c33f：Linux内核748通过／26跳过，UI125通过／33失败／6跳过；Windows内核677通过／55失败／42跳过；macOS job成功。这是本轮增量之前的基线；不按不同运行失败数推新增缺陷或共同根因。Windows来源校准窄项已接收，启动稳定性和新阶段目标回执继续开放。文献测试侧A不代表标准CLI持久配置B；活动报告仍不可用，不关闭完整changes、I3／I5／I6或科研质量。
 
@@ -696,7 +696,7 @@ Codex／gpt-6.1-sol／high保持。所有树先停止并保全原提交祖先，
 
 该批四任务及补充的保存核查、Agent子图初次探针已全部接收并结清retained；前两工件来源12de30a已合入且保全祖先。新`add-project-literature-synthesis`已有proposal、汇合investigation和三份delta共10项要求，尚缺最终design／tasks，不称apply-ready。实际来源、初次探针的不兼容反例、两份独立审查与未验边界均由该change的investigation维护；本批初设链接漂移已修正，未将文档或合成框架验证当真实科研结果。
 
-原任务config下的子接续恢复门有限探针已接收：两个有效场景各exit0，未确认adopted补ACK继续失败不推进，成功task skip仍保留覆盖且工具不重做。真实框架／原saver／SQLite与宿主镜像的证据边界由新change investigation维护，不当真实IPC通过。主线已据此结束探针规划，制定 [实施设计](../../openspec/changes/add-project-literature-synthesis/design.md)及 [任务](../../openspec/changes/add-project-literature-synthesis/tasks.md)。
+原任务config下的子接续恢复门有限探针已接收：两个有效场景各exit0，未确认adopted补ACK继续失败不推进，成功task skip仍保留覆盖且工具不重做。真实框架／原saver／SQLite与宿主镜像的证据边界由新change investigation维护，不当真实IPC通过。主线已据此结束探针规划，制定 [实施设计](../../openspec/changes/archive/2026-10-31-add-project-literature-synthesis/design.md)及 [任务](../../openspec/changes/archive/2026-10-31-add-project-literature-synthesis/tasks.md)。
 
 下一波按任务1.1先落实最小共同契约并验证，再同步已结清树至同一准确基线及所需产物；随后派发文献1.2（长文本）、Agent2.1（共用装配及恢复）、任务3.1（题录来源／快照）、项目4.1（精确角色成果核查）、交互4.2（当前会话等待／成果）。共享文件写集见design；Task／科研port在application.ts的局部由主线顺序整合，其他树不并写相同区。图线5.1等这些实际接口合入后实施，不从候选草案猜helper；生态线保留，没有独立任务时不填充。Prompt与同步／启动证据保存本轮cache，不另造任务账本。
 

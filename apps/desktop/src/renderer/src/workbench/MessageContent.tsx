@@ -1,8 +1,9 @@
 import { useAuiState } from '@assistant-ui/react';
-import type { Artifact, Message, ResourceRef } from '@scholoom/protocol';
+import type { Artifact, Message, ResourceRef, Run } from '@scholoom/protocol';
 import { createContext, useContext, useState } from 'react';
 import { ContextItemLocation } from './ContextItemLocation';
 import { MarkdownText } from './MarkdownText';
+import { graphPrompt, graphResults, graphStateLabel } from './projection';
 import { resourceSourceLabels } from './resource-controller';
 import type { WorkbenchSession } from './session';
 
@@ -11,6 +12,132 @@ export const MessageFiles = createContext<{
   openFile: WorkbenchSession['openMessageFile'];
   openResource?: ((ref: ResourceRef) => Promise<void>) | undefined;
 }>({ documentKey: '', openFile: undefined });
+
+export function GraphRunContent({ run }: { run: Run }) {
+  const { openResource } = useContext(MessageFiles);
+  const [error, setError] = useState('');
+  const [page, setPage] = useState(0);
+  const rows = graphResults(run);
+  const currentPage = Math.min(page, Math.max(0, Math.ceil(rows.length / 25) - 1));
+  const prompt = graphPrompt(run);
+  const failure =
+    run.error ??
+    (run.graphProgress?.kind === 'graph.failed' ? run.graphProgress.error.message : undefined);
+  return (
+    <section aria-label="研究进展">
+      <strong>研究进展 · {graphStateLabel(run)}</strong>
+      {prompt !== undefined ? <p className="message-user-text">{prompt}</p> : null}
+      {failure ? <p>{failure}</p> : null}
+      {rows.length ? (
+        <section aria-label="研究成果">
+          <p>研究成果</p>
+          {rows.slice(currentPage * 25, (currentPage + 1) * 25).map((row) => {
+            const resource =
+              row.result?.resource ??
+              (row.creation && 'resource' in row.creation ? row.creation.resource : undefined);
+            const association =
+              row.result?.association ??
+              (row.creation && 'association' in row.creation
+                ? row.creation.association
+                : undefined);
+            const creation = row.creation;
+            const creationError = creation && 'error' in creation ? creation.error : undefined;
+            return (
+              <div
+                className="artifact-card"
+                key={JSON.stringify([
+                  row.role,
+                  resource?.ref,
+                  resource?.basis,
+                  creation?.operationId,
+                  row.result?.editId,
+                ])}
+              >
+                <div className="artifact-card__info">
+                  <span className="artifact-card__name">
+                    {row.role === 'report'
+                      ? '报告'
+                      : row.role === 'process'
+                        ? '研究过程'
+                        : (row.role ?? '成果')}
+                    {resource ? ` · ${resource.name}` : ''}
+                  </span>
+                  {resource?.path ? (
+                    <span className="artifact-card__path">{resource.path}</span>
+                  ) : null}
+                  <span>
+                    {creation
+                      ? {
+                          complete: '已保存',
+                          prepared: '待确认保存',
+                          unknown: '保存结果待确认',
+                          failed: '保存失败',
+                        }[creation.state]
+                      : row.result?.editId
+                        ? '已保存'
+                        : '待确认保存'}
+                    {association?.state === 'confirmed'
+                      ? ''
+                      : association?.state === 'pending'
+                        ? ' · 成果记录待更新'
+                        : ' · 成果记录待确认'}
+                  </span>
+                </div>
+                {resource ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn"
+                      aria-label={`打开当前成果 ${resource.name}`}
+                      disabled={
+                        !openResource || !resource.capabilities.read || !!resource.unavailableReason
+                      }
+                      onClick={() => {
+                        setError('');
+                        void openResource?.(resource.ref).catch((reason: unknown) =>
+                          setError(reason instanceof Error ? reason.message : '成果无法打开。'),
+                        );
+                      }}
+                    >
+                      打开当前成果
+                    </button>
+                    <span className="artifact-card__note">打开的是文件当前版本。</span>
+                    {resource.unavailableReason ? (
+                      <p className="artifact-card__note">{resource.unavailableReason}</p>
+                    ) : null}
+                  </>
+                ) : null}
+                {creationError ? (
+                  <p className="artifact-card__note">{creationError.message}</p>
+                ) : null}
+              </div>
+            );
+          })}
+          {rows.length > 25 ? (
+            <nav aria-label="研究成果分页">
+              <button
+                type="button"
+                disabled={currentPage === 0}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                上一页
+              </button>
+              <span>第 {currentPage + 1} 页</span>
+              <button
+                type="button"
+                disabled={(currentPage + 1) * 25 >= rows.length}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                下一页
+              </button>
+            </nav>
+          ) : null}
+        </section>
+      ) : null}
+      {error ? <p role="alert">{error}</p> : null}
+    </section>
+  );
+}
 
 export function MessageArtifacts() {
   const artifacts = useAuiState((state) => state.message.metadata.custom.artifacts) as
@@ -120,7 +247,7 @@ export function MessageFacts() {
   return (
     <footer className="message-facts">
       {source.role === 'user' ? (
-        <span>{source.state === 'accepted' ? '已受理' : '已消费'}</span>
+        <span>{source.state === 'accepted' ? '已受理' : '已采用'}</span>
       ) : null}
       <button
         type="button"
@@ -156,11 +283,15 @@ export function MessageFacts() {
                   ? item.kind === 'text'
                     ? '草稿摘录'
                     : '草稿对象'
-                  : item.kind}
+                  : item.kind === 'text'
+                    ? '摘录'
+                    : item.kind === 'object'
+                      ? '选中内容'
+                      : item.kind === 'region'
+                        ? '区域选区'
+                        : '材料'}
               </span>
-              <span>
-                {resourceSourceLabels[item.ref.source]} · {item.basis}
-              </span>
+              <span>{resourceSourceLabels[item.ref.source]}</span>
               {item.ref.source === 'render' ? (
                 <button
                   type="button"
