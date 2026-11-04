@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scholoom-literature-analysis-graph"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["langgraph==1.2.16", "langchain==1.4.7", "langchain-anthropic==1.7.9", "jinja2>=3.1,<4", "jsonschema>=4.26,<5"]
+
+[project.optional-dependencies]
+pdf = ["pymupdf4llm>=2.1"]
+cli = ["langgraph-cli[inmem]==0.4.37"]
+
+[tool.setuptools.packages.find]
+include = ["skill_graph*"]

@@ -38,9 +38,18 @@
       "allows": ["@scholoom/protocol"],
       "systemAdapters": [
         { "path": "src/private-resource-tree.ts", "apis": ["child_process"] },
-        { "path": "src/isolated-report-controller.ts", "apis": ["child_process", "fs/promises"] },
+        {
+          "path": "src/isolated-report-controller.ts",
+          "apis": ["child_process", "fs", "fs/promises"]
+        },
         { "path": "src/isolated-report-records.ts", "apis": ["fs", "fs/promises"] },
-        { "path": "src/isolated-report-assets.ts", "apis": ["fs", "fs/promises"] },
+        { "path": "src/isolated-report-assets.ts", "apis": ["child_process", "fs", "fs/promises"] },
+        { "path": "src/isolated-report-runtime.ts", "apis": ["fs", "fs/promises"] },
+        { "path": "src/isolated-report-data.ts", "apis": ["fs", "fs/promises"] },
+        { "path": "src/report-channel.ts", "apis": ["child_process"] },
+        { "path": "src/system-report-stop.ts", "apis": ["child_process"] },
+        { "path": "src/system-report-controller.ts", "apis": ["fs", "fs/promises"] },
+        { "path": "src/system-report-os.ts", "apis": ["child_process", "fs", "fs/promises"] },
         {
           "path": "src/command.ts",
           "apis": ["process.env"]
@@ -94,6 +103,11 @@
         "resources.describe",
         "resources.report",
         "resources.reportVersion",
+        "resources.reportOpen",
+        "resources.reportGet",
+        "resources.reportExchange",
+        "resources.reportRead",
+        "resources.reportStop",
         "resources.read",
         "resources.save",
         "resources.document",
@@ -284,11 +298,16 @@
         "research.method",
         "research.attempts",
         "research.invoke",
+        "research.literatureRuntime",
         "research.progress",
         "library.check",
         "library.selection",
         "library.checkSelection",
         "library.list",
+        "library.changeTrash",
+        "library.trash",
+        "library.trashHistory",
+        "library.trashResult",
         "library.get",
         "library.ingest",
         "library.batch",
@@ -362,7 +381,10 @@
         "@scholoom/protocol/resources",
         "@scholoom/platform/node"
       ],
-      "systemAdapters": [{ "path": "src/content.ts", "apis": ["fs/promises"] }],
+      "systemAdapters": [
+        { "path": "src/content.ts", "apis": ["fs/promises"] },
+        { "path": "src/literature-runtime.ts", "apis": ["fs/promises"] }
+      ],
       "provides": [],
       "consumes": [
         "project.check",
@@ -400,6 +422,7 @@
         "@scholoom/protocol"
       ],
       "systemAdapters": [
+        { "path": "src/report-installation.ts", "apis": ["fs", "fs/promises"] },
         {
           "path": "src/application.ts",
           "apis": ["fs/promises", "process.env"]

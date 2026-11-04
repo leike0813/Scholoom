@@ -1,6 +1,7 @@
 import type { KernelClient } from '@scholoom/client';
 import type { LibraryAttachment, LibraryBatch } from '@scholoom/protocol';
 import { useEffect, useRef, useState } from 'react';
+import { AttachmentTrashActions } from './library/TrashActions';
 import { ReadingRecordsPanel } from './ReadingRecordsPanel';
 import { readerKindForName } from './reader-material';
 
@@ -44,12 +45,14 @@ export function AttachmentImport({
   writable,
   sourceId,
   onBatch,
+  onError,
 }: {
   client: KernelClient;
   enabled: boolean;
   writable: boolean;
   sourceId?: string;
   onBatch: (batch: LibraryBatch) => void;
+  onError?: (message: string) => void;
 }) {
   const [paths, setPaths] = useState('');
   const [purpose, setPurpose] = useState<string>(PURPOSES[0]);
@@ -62,7 +65,7 @@ export function AttachmentImport({
 
   const submit = () => {
     const submitted = paths;
-    setError('');
+    (onError ?? setError)('');
     setBusy(true);
     void (async () => {
       const list = pathsOf(submitted);
@@ -81,7 +84,7 @@ export function AttachmentImport({
       // 迟到回执只清空未再编辑的输入，等待期间的新输入保留。
       if (latestPaths.current === submitted) setPaths('');
     })()
-      .catch((reason: unknown) => setError(messageOf(reason)))
+      .catch((reason: unknown) => (onError ?? setError)(messageOf(reason)))
       .finally(() => setBusy(false));
   };
 
@@ -377,6 +380,14 @@ export function AttachmentsPanel({
                     </button>
                   </>
                 ) : null}
+                <AttachmentTrashActions
+                  key={`${attachment.id}:${attachment.materialVersionId}`}
+                  client={client}
+                  target={{ kind: 'attachment', id: attachment.id }}
+                  title={attachment.name}
+                  writable={writable && readable}
+                  onChanged={() => setReload((value) => value + 1)}
+                />
               </div>
               {rowError?.id === attachment.id ? (
                 <p className="business-error" role="alert">

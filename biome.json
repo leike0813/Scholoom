@@ -11,7 +11,8 @@
       "!**/dist",
       "!**/out",
       "!**/release",
-      "!packages/editor/vendor"
+      "!packages/editor/vendor",
+      "!packages/research/workflows/literature-analysis-graph/source"
     ]
   },
   "formatter": {

@@ -13,6 +13,9 @@ interface LibraryToolbarProps {
   onPrevious: () => void;
   onNext: () => void;
   onNewEntry: () => void;
+  managementId: string;
+  managementOpen: boolean;
+  onToggleManagement: () => void;
   readable: boolean;
 }
 
@@ -29,6 +32,7 @@ export function LibraryToolbar(props: LibraryToolbarProps) {
         onChange={(event) => props.onQueryChange(event.target.value)}
       />
       <select
+        className="ui-control"
         aria-label="按集合筛选"
         value={props.collectionId}
         onChange={(event) => props.onCollectionChange(event.target.value)}
@@ -44,6 +48,7 @@ export function LibraryToolbar(props: LibraryToolbarProps) {
         ))}
       </select>
       <input
+        className="ui-control"
         aria-label="按标签筛选"
         placeholder="标签"
         maxLength={100}
@@ -71,7 +76,22 @@ export function LibraryToolbar(props: LibraryToolbarProps) {
           ▶
         </button>
       </div>
-      <button type="button" className="btn btn-sm" aria-label="新建题录" onClick={props.onNewEntry}>
+      <button
+        type="button"
+        className="btn btn-sm"
+        aria-label="文献库管理"
+        aria-expanded={props.managementOpen}
+        aria-controls={props.managementId}
+        onClick={props.onToggleManagement}
+      >
+        文献库管理
+      </button>
+      <button
+        type="button"
+        className="btn btn-sm btn-primary"
+        aria-label="新建题录"
+        onClick={props.onNewEntry}
+      >
         + 新建题录
       </button>
     </div>

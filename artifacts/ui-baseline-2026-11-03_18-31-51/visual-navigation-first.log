@@ -1,0 +1,47 @@
+[WebServer] (node:2435873) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+(node:2435814) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 1 test using 1 worker
+
+(node:2436058) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2436058) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✘  1 [visual-browser] › ../../../../.cache/scholoom-ui-baseline-nRlT0v/visual/baseline.spec.ts:8:1 › capture real library and task graph form in light dark and narrow views (2.0m)
+
+
+  1) [visual-browser] › ../../../../.cache/scholoom-ui-baseline-nRlT0v/visual/baseline.spec.ts:8:1 › capture real library and task graph form in light dark and narrow views 
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.click: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for getByRole('navigation', { name: '题录详情分区' }).getByRole('button', { name: '标签', exact: true })
+
+
+      33 |   await lib.getByRole('option',{name:'查看题录 Agent workflows for reproducible research',exact:true}).click();
+      34 |   const sections=page.getByRole('navigation',{name:'题录详情分区'});
+    > 35 |   await sections.getByRole('button',{name:'标签',exact:true}).click();
+         |                                                             ^
+      36 |   await expect(sections.getByRole('button',{name:'标签',exact:true})).toHaveAttribute('aria-current','location');
+      37 |   await sections.getByRole('button',{name:'题录',exact:true}).click();
+      38 |   await page.getByRole('tab',{name:'文献详情',exact:true}).click();
+        at /home/joshua/.cache/scholoom-ui-baseline-nRlT0v/visual/baseline.spec.ts:35:61
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-baseline-nRlT0v/visual-results/baseline-capture-real-libr-b21af-light-dark-and-narrow-views-visual-browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../.cache/scholoom-ui-baseline-nRlT0v/visual-results/baseline-capture-real-libr-b21af-light-dark-and-narrow-views-visual-browser/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-baseline-nRlT0v/visual-results/baseline-capture-real-libr-b21af-light-dark-and-narrow-views-visual-browser/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../.cache/scholoom-ui-baseline-nRlT0v/visual-results/baseline-capture-real-libr-b21af-light-dark-and-narrow-views-visual-browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [visual-browser] › ../../../../.cache/scholoom-ui-baseline-nRlT0v/visual/baseline.spec.ts:8:1 › capture real library and task graph form in light dark and narrow views 

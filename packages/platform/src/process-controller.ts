@@ -95,7 +95,7 @@ function stop(): Promise<void> {
       await new Promise<void>((resolve) => {
         process.send?.({ type: 'stopped', detail: detail() }, () => resolve());
       });
-    if (process.connected) process.disconnect();
+    // The host closes IPC after receiving this receipt; keep it open until that acknowledgement.
   })().catch(() => {
     fail(
       execution && (execution.exitCode !== null || execution.signalCode !== null)

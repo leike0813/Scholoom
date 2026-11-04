@@ -52,8 +52,15 @@ export function publishExecutionStage(
 }
 
 type RemoteOptions = {
+  literatureRuntime?: (
+    input: ExecutionControlInputs['execution.literatureRuntime'],
+    signal: AbortSignal,
+  ) => ReturnType<ExecutionControlProviders['execution.literatureRuntime']>;
   diagnosticScope?: DiagnosticScope;
   model?: ModelExecution;
+  acquireModel?: (
+    materials: ExecutionControlInputs['model.acquire']['materials'],
+  ) => Promise<string>;
   backend: BackendProtocolV2;
   middleware?: AgentOptions['middleware'];
   systemPrompt?: string;
@@ -137,6 +144,8 @@ export class RemoteAgent {
     let peer: RpcPeer;
     const contexts = new Map<string, ReturnType<typeof AsyncLocalStorage.snapshot>>();
     const resourcesInFlight = new Set<Promise<unknown>>();
+    const literatureInFlight = new Set<Promise<unknown>>();
+    const literatureController = new AbortController();
     const middleware = (options.middleware ?? []) as readonly {
       name: string;
       beforeModel?: (...args: never[]) => unknown;
@@ -317,10 +326,14 @@ export class RemoteAgent {
           })),
         };
       },
-      'model.acquire': async () => {
+      'model.acquire': async ({ materials }) => {
         if (!options.model)
           throw new OperationError('credentialUnavailable', '本图没有模型执行资格。');
-        const lease = await options.model.acquire();
+        if (materials && !options.acquireModel)
+          throw new OperationError('permissionDenied', '执行未开放源码图模型范围。');
+        const lease = options.acquireModel
+          ? await options.acquireModel(materials)
+          : await options.model.acquire();
         try {
           options.signal.throwIfAborted();
           options.authorize?.();
@@ -425,6 +438,11 @@ export class RemoteAgent {
             if (control?.[0] === 'execution.wrapTool')
               return graphProviders[control[0]](control[1]);
             if (control?.[0] === 'execution.custom') return graphProviders[control[0]](control[1]);
+            if (control?.[0] === 'execution.literatureRuntime' && options.literatureRuntime)
+              return options.literatureRuntime(
+                control[1],
+                AbortSignal.any([options.signal, literatureController.signal]),
+              );
             throw new OperationError('permissionDenied', '执行能力不可用。');
           };
           const runner = token ? contexts.get(token) : undefined;
@@ -434,12 +452,16 @@ export class RemoteAgent {
               () => observe(`${method}.response`),
               (error: unknown) => observe(`${method}.rejected`, error),
             );
-          if (method.startsWith('resources.')) {
+          if (method.startsWith('resources.') || method === 'execution.literatureRuntime') {
             resourcesInFlight.add(done);
             void done.then(
               () => resourcesInFlight.delete(done),
               () => resourcesInFlight.delete(done),
             );
+          }
+          if (method === 'execution.literatureRuntime') {
+            literatureInFlight.add(done);
+            void done.finally(() => literatureInFlight.delete(done)).catch(() => {});
           }
           return done;
         },
@@ -589,6 +611,10 @@ export class RemoteAgent {
       valid = false;
       clearTimeout(healthTimer);
       options.signal.removeEventListener('abort', stop);
+      literatureController.abort(
+        new OperationError('shuttingDown', '所属图执行已退出，停止文献运行时。'),
+      );
+      await Promise.allSettled([...literatureInFlight]);
       try {
         await this.finishExecution(owned, leases, peer);
       } finally {

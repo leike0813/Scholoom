@@ -40,7 +40,7 @@ export function CatalogItemForm({
     if (!record(parsed) || typeof parsed.title !== 'string') throw new Error();
     metadata = parsed as CslMetadata;
   } catch {
-    return <p role="status">请先在 CSL JSON 中检查题录格式，原草稿已保留。</p>;
+    return <p role="status">题录草稿格式无效，原草稿已保留；请重新读取题录后再编辑。</p>;
   }
   const update = (key: string, next: unknown) => {
     setDateError(undefined);
@@ -59,9 +59,9 @@ export function CatalogItemForm({
     );
   };
   return (
-    <div className="metadata-edit-form">
+    <div className="ui-form">
       <label>
-        类型（CSL）
+        文献类型
         <select
           aria-label={name('类型')}
           value={type}
@@ -69,7 +69,7 @@ export function CatalogItemForm({
         >
           <option value="">未指定</option>
           {type && !catalogEditorTypes.some(([id]) => id === type) && (
-            <option value={type}>{type}</option>
+            <option value={type}>其他类型（保留）</option>
           )}
           {catalogEditorTypes.map(([id, label]) => (
             <option key={id} value={id}>
@@ -82,12 +82,7 @@ export function CatalogItemForm({
         const current = metadata[field.key];
         const applicable = !field.types || field.types.includes(type);
         if (!applicable && current === undefined) return null;
-        if (!applicable || (current !== undefined && typeof current !== 'string'))
-          return (
-            <p key={field.key}>
-              {field.label}：{JSON.stringify(current)}（保留原值，可在JSON中编辑）
-            </p>
-          );
+        if (!applicable || (current !== undefined && typeof current !== 'string')) return null;
         return (
           <label key={field.key} htmlFor={`${formId}-${field.key}`}>
             {field.label}
@@ -121,11 +116,7 @@ export function CatalogItemForm({
             !('date-parts' in date) &&
             !('raw' in date));
         if (!editable && !parts)
-          return (
-            <p key={key}>
-              {label}：{JSON.stringify(date)}（保留原值，可在JSON中编辑）
-            </p>
-          );
+          return <p key={key}>{label}：当前日期格式暂未支持在表单中编辑，原值已保留。</p>;
         const mode = parts
           ? 'parts'
           : date === undefined
@@ -218,12 +209,7 @@ export function CatalogItemForm({
                     移除结束日期
                   </button>
                 </details>
-                {circa === undefined ? (
-                  <p>
-                    约略标记：{JSON.stringify(record(date) ? date.circa : undefined)}
-                    （保留原值，可在JSON中编辑）
-                  </p>
-                ) : (
+                {circa === undefined ? null : (
                   <label>
                     约略标记
                     <select
@@ -268,18 +254,8 @@ export function CatalogItemForm({
         <summary>创建者</summary>
         {catalogEditorRoles.map(([role, label, types]) => {
           const creators = metadata[role];
-          if (types && !types.includes(type))
-            return creators === undefined ? null : (
-              <p key={role}>
-                {label}：{JSON.stringify(creators)}（保留原值，可在JSON中编辑）
-              </p>
-            );
-          if (creators !== undefined && !Array.isArray(creators))
-            return (
-              <p key={role}>
-                {label}：{JSON.stringify(creators)}（保留原值，可在JSON中编辑）
-              </p>
-            );
+          if (types && !types.includes(type)) return null;
+          if (creators !== undefined && !Array.isArray(creators)) return null;
           return (
             <fieldset key={role}>
               <legend>{label}</legend>
@@ -294,12 +270,13 @@ export function CatalogItemForm({
                   fields.some(
                     (field) => creator[field] !== undefined && typeof creator[field] !== 'string',
                   )
-                )
+                ) {
                   // biome-ignore lint/suspicious/noArrayIndexKey: CSL names have no IDs; these rows have no local state.
-                  return <p key={index}>{JSON.stringify(creator)}（保留原值，可在JSON中编辑）</p>;
+                  return <p key={index}>第 {index + 1} 位创建者暂时无法在这里编辑，原值已保留。</p>;
+                }
                 return (
                   // biome-ignore lint/suspicious/noArrayIndexKey: CSL names have no IDs; all inputs are controlled by the full draft.
-                  <div key={index} className="metadata-edit-form">
+                  <div key={index} className="ui-form">
                     {fields.map((field) => (
                       <label key={field}>
                         {field === 'literal'
@@ -400,7 +377,7 @@ export function CatalogItemForm({
                 );
               })}
               {Array.isArray(creators) && creators.length > 100 && (
-                <p>仅显示前100位，完整名单可在JSON中编辑。</p>
+                <p>仅显示前100位创建者，完整名单已保留。</p>
               )}
               <div className="file-view-controls">
                 <button

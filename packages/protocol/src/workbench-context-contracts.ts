@@ -89,6 +89,7 @@ export const contextItemsSchema = {
 } as const;
 export const instructionContextSchema = object(
   {
+    origin: { const: 'agent' },
     instructionId: id,
     source: workbenchSourceSchema,
     contextItems: contextItemsSchema,

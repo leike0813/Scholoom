@@ -39,9 +39,17 @@ import type {
   ResearchProgressPort,
   ResearchToolsPort,
 } from '@scholoom/protocol/research';
-import { ResearchRecords, ResearchRuntime, researchDelegationRoles } from '@scholoom/research/node';
+import {
+  graphArtifactOperation,
+  LiteratureRuntime,
+  ResearchRecords,
+  ResearchRuntime,
+  researchDelegationRoles,
+} from '@scholoom/research/node';
 import { executionGraphs } from './execution-graphs.js';
 import { type FileExecutionFacts, type FoundationMethod, ManualApplication } from './manual.js';
+import type { ReportViewInstallation } from './report-views.js';
+import { researchGraphs } from './research-graphs/index.js';
 import type { IsolatedZotero, ZoteroRuntime } from './zotero.js';
 
 type RuntimeMethod = Exclude<
@@ -54,6 +62,7 @@ export class KernelApplication extends ManualApplication {
   readonly modelConfigs: ModelConfigStore;
   readonly harness: Harness;
   readonly research: ResearchRuntime;
+  private readonly literatureRuntime: LiteratureRuntime;
   private readonly originFacts:
     | ((
         context: CallContext,
@@ -76,9 +85,17 @@ export class KernelApplication extends ManualApplication {
       delegationRoles?: readonly DelegationRole[];
       isolatedZotero?: IsolatedZotero;
       zoteroRuntime?: ZoteroRuntime;
+      reportInstallation?: ReportViewInstallation;
+      literaturePython?: string;
     } = {},
   ) {
-    super(directory, options.taskResearch, options.isolatedZotero, options.zoteroRuntime);
+    super(
+      directory,
+      options.taskResearch,
+      options.isolatedZotero,
+      options.zoteroRuntime,
+      options.reportInstallation,
+    );
     this.originFacts = options.fileExecutionFacts;
     process.env.LANGSMITH_TRACING = 'false';
     process.env.LANGCHAIN_TRACING_V2 = 'false';
@@ -86,6 +103,36 @@ export class KernelApplication extends ManualApplication {
     const configs = new ModelConfigStore(join(directory, 'credentials'));
     this.modelConfigs = configs;
     this.models = new ModelAccess(this.credentials, configs, options.modelEndpoint);
+    this.literatureRuntime = new LiteratureRuntime({
+      python: options.literaturePython,
+      processes: this.processes,
+      directory: (context, origin) =>
+        join(
+          this.projects.get(context.projectId!).internal,
+          'literature-analysis',
+          graphArtifactOperation(origin, context.sessionId!),
+        ),
+      check: async (context) => {
+        this.harness.checkExecutionContext(context);
+        await this.modulePort(context, 'research').call('project.check', {
+          projectId: context.projectId!,
+          access: 'send',
+        });
+        const graph = (
+          await this.harness.executions({
+            projectId: context.projectId!,
+            sessionId: context.sessionId!,
+            runId: context.runId!,
+            limit: 1,
+          })
+        ).runs[0]?.graph;
+        if (graph?.materials?.some((item) => item.ref.source === 'library')) {
+          this.library.check('read');
+          this.library.check('send');
+        }
+      },
+      resources: (context) => this.executionResources(context),
+    });
     this.research = new ResearchRuntime(
       (projectId, sessionId) => {
         this.projects.get(projectId).touch();
@@ -112,6 +159,9 @@ export class KernelApplication extends ManualApplication {
                 projectId: input.projectId,
                 sessionId: input.sessionId,
                 ...(context?.workbenchSource ? { workbenchSource: context.workbenchSource } : {}),
+                ...(context?.instructionOrigin
+                  ? { instructionOrigin: context.instructionOrigin }
+                  : {}),
                 ...(context?.signal ? { signal: context.signal } : {}),
               },
               'research',
@@ -185,30 +235,9 @@ export class KernelApplication extends ManualApplication {
           request: {
             authorize: async (input, context) => {
               const taskCheck = context.signal && this.graphAdmissions.get(context.signal);
-              const resources = this.instructionResources({
-                moduleId: 'harness',
-                role: 'host',
-                principal: { kind: 'agent', id: input.sessionId },
-                projectId: input.projectId,
-                sessionId: input.sessionId,
-                ...(context.signal ? { signal: context.signal } : {}),
-              });
-              resources.check(input.materials);
-              for (const material of input.materials) {
-                const current = await resources.port.describe(material.ref);
-                if (
-                  !isDeepStrictEqual(current.ref, material.ref) ||
-                  current.basis !== material.basis
-                )
-                  throw new OperationError('contentChanged', '科研材料身份或版本已变化。');
-                if (!current.capabilities.read)
-                  throw new OperationError(
-                    'unavailable',
-                    current.unavailableReason ?? '科研材料当前不可读。',
-                  );
-              }
+              const checkMaterials = await this.authorizeGraphMaterials(input, context);
               return () => {
-                resources.check(input.materials);
+                checkMaterials();
                 taskCheck?.();
               };
             },
@@ -246,7 +275,7 @@ export class KernelApplication extends ManualApplication {
           },
         },
       },
-      options.researchGraphs,
+      options.researchGraphs ?? researchGraphs,
     );
     this.harness = new Harness(
       this.harnessStorage(),
@@ -309,9 +338,60 @@ export class KernelApplication extends ManualApplication {
         settle: (context) => this.programs.settleExecution(context),
       },
       (context) => this.zoteroTools(context),
+      async (input, check, signal) => {
+        const checkMaterials = await this.authorizeGraphMaterials(input, { signal });
+        this.graphAdmissions.set(signal, () => {
+          check();
+          checkMaterials();
+        });
+        try {
+          return await this.modulePort(
+            {
+              moduleId: 'research',
+              role: 'host',
+              principal: { kind: 'system', id: 'research' },
+              projectId: input.projectId,
+              sessionId: input.sessionId,
+              instructionOrigin: 'agent',
+              signal,
+            },
+            'research',
+          ).call('research.startGraph', input);
+        } finally {
+          this.graphAdmissions.delete(signal);
+        }
+      },
+      (input, context) =>
+        this.modulePort(context, 'harness').call('research.literatureRuntime', input),
     );
     this.broker.register('runtime', this.handlers);
     this.broker.register('runtime-internal', {
+      'research.literatureRuntime': async (input, context) => {
+        this.harness.checkExecutionContext(context);
+        const current = (
+          await this.harness.executions({
+            projectId: context.projectId!,
+            sessionId: context.sessionId!,
+            runId: context.runId!,
+            limit: 1,
+          })
+        ).runs[0];
+        const graph = current?.graph;
+        if (
+          graph?.graphId !== 'scholoom.literature-analysis' ||
+          graph.originInstructionId !== input.originInstructionId
+        )
+          throw new OperationError('permissionDenied', '文献runtime不属于当前源码图。');
+        if (
+          input.source &&
+          !graph.materials?.some(
+            (item) =>
+              item.basis === input.source?.basis && isDeepStrictEqual(item.ref, input.source.ref),
+          )
+        )
+          throw new OperationError('permissionDenied', '原文不属于本次受理材料。');
+        return this.literatureRuntime.call(input, context);
+      },
       'harness.executionFacts': (_input, context) => this.harness.executionFacts(context),
       'harness.executions': (input, context) => {
         if (
@@ -338,6 +418,7 @@ export class KernelApplication extends ManualApplication {
           context.workbenchSource,
           input.execution,
           context.signal ? this.graphAdmissions.get(context.signal) : undefined,
+          context.instructionOrigin,
         );
       },
       'models.status': () => this.models.status(),
@@ -421,6 +502,32 @@ export class KernelApplication extends ManualApplication {
       }
     );
   }
+  private async authorizeGraphMaterials(
+    input: ResearchModuleInputs['research.startGraph'],
+    context: Pick<CallContext, 'signal'>,
+  ): Promise<() => void> {
+    const resources = this.instructionResources({
+      moduleId: 'harness',
+      role: 'host',
+      principal: { kind: 'agent', id: input.sessionId },
+      projectId: input.projectId,
+      sessionId: input.sessionId,
+      ...(context.signal ? { signal: context.signal } : {}),
+    });
+    resources.check(input.materials);
+    for (const material of input.materials) {
+      const current = await resources.port.describe(material.ref);
+      if (!isDeepStrictEqual(current.ref, material.ref) || current.basis !== material.basis)
+        throw new OperationError('contentChanged', '科研材料身份或版本已变化。');
+      if (!current.capabilities.read)
+        throw new OperationError(
+          'unavailable',
+          current.unavailableReason ?? '科研材料当前不可读。',
+        );
+    }
+    return () => resources.check(input.materials);
+  }
+
   startGraph(
     input: HarnessModuleInputs['harness.startGraph'],
   ): Promise<HarnessModuleOutputs['harness.startGraph']> {

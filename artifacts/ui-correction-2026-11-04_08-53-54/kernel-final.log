@@ -1,0 +1,19 @@
+
+Running 12 tests using 1 worker
+
+(node:3407313) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 tests/kernel/graph-session-view.spec.ts:47:1 › current graph projects once without a saved message, fabricated source or ordinary timing (16ms)
+  ✓   2 tests/kernel/graph-session-view.spec.ts:101:1 › role, old save and creation evidence retain incomplete effects and exact saved basis (14ms)
+  ✓   3 tests/kernel/graph-session-view.spec.ts:121:1 › workflow instructions remain persisted without appearing as user-authored messages (2ms)
+  ✓   4 tests/kernel/graph-session-view.spec.ts:139:1 › graph view keeps unknown, pending and failed effects after execution ends and opens only the original ref (1.2s)
+  ✓   5 tests/kernel/research-conversation.spec.ts:16:3 › conversation hands off a preset workflow after the agent exits (start) (26.2s)
+  ✓   6 tests/kernel/research-conversation.spec.ts:16:3 › conversation hands off a preset workflow after the agent exits (cancel) (10.9s)
+  ✓   7 tests/kernel/research-conversation.spec.ts:16:3 › conversation hands off a preset workflow after the agent exits (changed) (6.1s)
+  ✓   8 tests/kernel/research-conversation.spec.ts:16:3 › conversation hands off a preset workflow after the agent exits (new-instruction) (11.7s)
+  ✓   9 tests/kernel/research-conversation.spec.ts:16:3 › conversation hands off a preset workflow after the agent exits (new-during-prepare) (5.6s)
+  ✓  10 tests/kernel/research-handoff-lifecycle.spec.ts:9:3 › workflow authorization receives cancellation and remains owned through cancel (6.2s)
+  ✓  11 tests/kernel/research-handoff-lifecycle.spec.ts:9:3 › workflow authorization receives cancellation and remains owned through close (6.3s)
+  ✓  12 tests/kernel/research-handoff-lifecycle.spec.ts:9:3 › workflow authorization receives cancellation and remains owned through release (6.2s)
+
+  12 passed (1.5m)

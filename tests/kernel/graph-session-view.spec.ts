@@ -118,6 +118,24 @@ test('role, old save and creation evidence retain incomplete effects and exact s
   expect(graphResults({ ...value, state: 'completed' })).toEqual(rows);
 });
 
+test('workflow instructions remain persisted without appearing as user-authored messages', () => {
+  const base = {
+    sessionId: 'session',
+    role: 'user' as const,
+    state: 'consumed' as const,
+    materials: [],
+    createdAt: new Date().toISOString(),
+  };
+  const messages = [
+    { ...base, id: 'user', text: '比较这些材料' },
+    { ...base, id: 'internal', text: 'Internal workflow configuration', origin: 'agent' as const },
+  ];
+  expect(toThreadMessages(messages, []).map((message) => message.content)).toEqual([
+    '比较这些材料',
+  ]);
+  expect(messages).toHaveLength(2);
+});
+
 test('graph view keeps unknown, pending and failed effects after execution ends and opens only the original ref', async ({
   page,
 }) => {
@@ -145,17 +163,16 @@ test('graph view keeps unknown, pending and failed effects after execution ends 
   });
   await page.setContent('<div id="root"></div>');
   await page.addScriptTag({ content: bundle.outputFiles[0]?.text ?? '' });
-  const view = page.getByRole('region', { name: '科研图状态', exact: true });
+  const view = page.getByRole('region', { name: '研究进展', exact: true });
   await expect(view).toContainText('执行结束');
-  await expect(view).toContainText('关联结果未知');
-  await expect(view).toContainText('关联待核查');
-  await expect(view).toContainText('创建失败');
+  await expect(view).toContainText('成果记录待确认');
+  await expect(view).toContainText('成果记录待更新');
+  await expect(view).toContainText('保存失败');
   await expect(view).not.toContainText(wait.prompt);
   await view.getByRole('button', { name: '打开当前成果 report.md', exact: true }).first().click();
   expect(await page.evaluate(() => Reflect.get(window, 'opened'))).toEqual([resource.ref]);
   await expect(view.getByRole('alert')).toBeVisible();
-  await view.getByText('保存时资源依据', { exact: true }).first().click();
-  await expect(view.getByText(/saved-version/)).toBeVisible();
+  await expect(view).not.toContainText('saved-version');
   const many = incompleteRun();
   assert(many.graphProgress);
   many.graphProgress.evidence = {

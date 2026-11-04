@@ -111,7 +111,7 @@ export function TaskCatalogPicker({
               candidateValue(selected.libraryId, selected.source),
           ) ? (
             <option value={candidateValue(selected.libraryId, selected.source)}>
-              已选：{selected.source.id} · {selected.source.version} · 修订{' '}
+              已选题录（题名未读取） · 版本 {selected.source.version} · 修订{' '}
               {selected.source.revision}
             </option>
           ) : null}

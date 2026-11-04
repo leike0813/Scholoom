@@ -1,0 +1,21 @@
+
+Running 14 tests using 1 worker
+
+(node:3247633) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 tests/kernel/execution-history.spec.ts:14:3 › concurrent same graph replay checks the accepted binding after admission (764ms)
+  ✓   2 tests/kernel/execution-history.spec.ts:14:3 › concurrent config graph replay checks the accepted binding after admission (137ms)
+  ✓   3 tests/kernel/execution-history.spec.ts:14:3 › concurrent graph graph replay checks the accepted binding after admission (151ms)
+  ✓   4 tests/kernel/execution-history.spec.ts:102:1 › execution history rejects invalid selectors and pagination at the direct entry (161ms)
+  ✓   5 tests/kernel/execution-history.spec.ts:158:1 › execution history follows real graph attempts, independent starts and restart (16.6s)
+  ✓   6 tests/kernel/execution-history.spec.ts:316:1 › execution history bounds encoded pages and preserves unlinked legacy records (209ms)
+  ✓   7 tests/kernel/graph-session-view.spec.ts:47:1 › current graph projects once without a saved message, fabricated source or ordinary timing (9ms)
+  ✓   8 tests/kernel/graph-session-view.spec.ts:101:1 › role, old save and creation evidence retain incomplete effects and exact saved basis (7ms)
+  ✓   9 tests/kernel/graph-session-view.spec.ts:121:1 › workflow instructions remain persisted without appearing as user-authored messages (3ms)
+  ✓  10 tests/kernel/graph-session-view.spec.ts:139:1 › graph view keeps unknown, pending and failed effects after execution ends and opens only the original ref (1.3s)
+  ✓  11 tests/kernel/research-conversation.spec.ts:10:3 › conversation hands off a preset workflow after the agent exits (start) (23.5s)
+  ✓  12 tests/kernel/research-conversation.spec.ts:10:3 › conversation hands off a preset workflow after the agent exits (cancel) (11.9s)
+  ✓  13 tests/kernel/research-conversation.spec.ts:10:3 › conversation hands off a preset workflow after the agent exits (changed) (5.8s)
+  ✓  14 tests/kernel/research-conversation.spec.ts:10:3 › conversation hands off a preset workflow after the agent exits (new-instruction) (10.8s)
+
+  14 passed (1.3m)

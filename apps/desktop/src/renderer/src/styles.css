@@ -17,6 +17,9 @@
   --text-secondary: #6e6e6e;
   --text-tertiary: #a3a3a3;
   --accent: #2f6feb;
+  --action-primary-bg: #262626;
+  --action-primary-hover: #444444;
+  --action-primary-text: #ffffff;
   --syntax-keyword: #6f42c1;
   --syntax-string: #0a6b3c;
   --syntax-number: #9a4d00;
@@ -41,6 +44,12 @@
   --font-size-document: 15px;
   --font-size-control: 13px;
   --space-unit: 4px;
+  --control-height: 32px;
+  --control-height-sm: 28px;
+  --control-padding-x: 12px;
+  --control-padding-y: 6px;
+  --control-opacity-disabled: 0.5;
+  --duration-control: 100ms;
 
   --radius: 8px;
   --radius-sm: 6px;
@@ -154,6 +163,9 @@
     --text-secondary: #9a9a9a;
     --text-tertiary: #6e6e6e;
     --accent: #5b8def;
+    --action-primary-bg: #e8e8e8;
+    --action-primary-hover: #ffffff;
+    --action-primary-text: #181818;
     --syntax-keyword: #c5a3ef;
     --syntax-string: #9bd3a5;
     --syntax-number: #e6b673;
@@ -194,6 +206,9 @@
   --text-secondary: #9a9a9a;
   --text-tertiary: #6e6e6e;
   --accent: #5b8def;
+  --action-primary-bg: #e8e8e8;
+  --action-primary-hover: #ffffff;
+  --action-primary-text: #181818;
   --syntax-keyword: #c5a3ef;
   --syntax-string: #9bd3a5;
   --syntax-number: #e6b673;
@@ -491,15 +506,98 @@ button {
   display: inline-flex;
   align-items: center;
   gap: var(--space-unit);
-  padding: var(--space-unit) calc(var(--space-unit) * 2);
+  padding: var(--control-padding-y) var(--control-padding-x);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
+  background: var(--elevated);
+  color: var(--text-primary);
+  font-size: var(--font-size-control);
+  cursor: pointer;
+  transition: background-color var(--duration-control);
 }
 .btn:not(:disabled):hover {
   background: var(--surface-hover);
 }
+.btn:not(:disabled):active {
+  background: var(--surface-active);
+}
 .btn:disabled {
   color: var(--text-tertiary);
-  cursor: default;
+  opacity: var(--control-opacity-disabled);
+  cursor: not-allowed;
+}
+.btn-sm {
+  min-height: var(--control-height-sm);
+  padding: var(--space-unit) calc(var(--space-unit) * 2);
+  font-size: var(--font-size-meta);
+}
+.btn-primary {
+  background: var(--action-primary-bg);
+  color: var(--action-primary-text);
+  border-color: var(--action-primary-bg);
+}
+.btn-primary:not(:disabled):hover,
+.btn-primary:not(:disabled):active {
+  background: var(--action-primary-hover);
+  border-color: var(--action-primary-hover);
+}
+.btn-primary:disabled {
+  color: var(--action-primary-text);
+}
+.ui-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(var(--space-unit) * 2);
+}
+.ui-form {
+  display: grid;
+  gap: calc(var(--space-unit) * 3);
+  min-width: 0;
+}
+.ui-form label {
+  display: grid;
+  gap: var(--space-unit);
+  min-width: 0;
+}
+.ui-form :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
+.ui-control {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: var(--control-padding-y) calc(var(--space-unit) * 2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text-primary);
+  font: var(--font-size-control) / 1.5 var(--font-ui);
+}
+.ui-form textarea {
+  resize: vertical;
+}
+.ui-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: calc(var(--space-unit) * 3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.ui-form :is(h3, p) {
+  margin-block: 0;
+}
+.ui-form details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ui-form summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+  padding-block: var(--space-unit);
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
 }
 .btn[aria-busy="true"]::after {
   content: "";

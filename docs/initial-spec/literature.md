@@ -28,17 +28,13 @@
 
 ### Requirement: L-02 身份、分组与删除保护
 
-题录稳定身份、明确版本的去重/冲突、版本关联及集合标签见[题录库规格](../../openspec/specs/literature-catalog/spec.md)。疑似重复 SHALL 交由人或获授权 Agent 判断合并；删除条目或附件默认进入可恢复回收站，永久删除按明确范围与授权执行，并保留项目已保存研究事实及必要历史。
+题录稳定身份、明确版本的去重/冲突、版本关联、集合标签及回收删除事实见[题录库规格](../../openspec/specs/literature-catalog/spec.md)，附件回收、恢复及外链保护见[附件规格](../../openspec/specs/literature-attachments/spec.md)，实现范围见[交付记录](../../openspec/changes/archive/2026-11-04-add-library-trash-and-recovery/delivery.md)。疑似重复 SHALL 交由人或获授权 Agent 判断合并。
 
 既有条目集合成员与标签的原子更正、撤销重做及独立恢复语义已转入[题录库规格](../../openspec/specs/literature-catalog/spec.md#requirement-有界原子组织更正)。
 
 #### Scenario: 预印本与正式版同时存在
 - **WHEN** 收录已知预印本对应的正式发表版
 - **THEN** 保留版本差异并关联来源，不把二者当成完全相同材料覆盖
-
-#### Scenario: 移除外部链接附件
-- **WHEN** 用户移除库内附件链接
-- **THEN** 移除关联，删除外部原文件另行处理，不隐含在移除链接操作中
 
 ### Requirement: L-03 人与 Agent 共享阅读成果
 

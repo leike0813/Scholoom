@@ -47,6 +47,9 @@ export type Inputs = {
   'execution.instructions': FromSchema<
     (typeof executionControlOperations)['execution.instructions']['params']
   >;
+  'execution.literatureRuntime': FromSchema<
+    (typeof executionControlOperations)['execution.literatureRuntime']['params']
+  >;
   'execution.modelUpdate': FromSchema<
     (typeof executionControlOperations)['execution.modelUpdate']['params']
   >;
@@ -118,6 +121,9 @@ export type Outputs = {
   >;
   'execution.instructions': FromSchema<
     (typeof executionControlOperations)['execution.instructions']['result']
+  >;
+  'execution.literatureRuntime': FromSchema<
+    (typeof executionControlOperations)['execution.literatureRuntime']['result']
   >;
   'execution.modelUpdate': FromSchema<
     (typeof executionControlOperations)['execution.modelUpdate']['result']

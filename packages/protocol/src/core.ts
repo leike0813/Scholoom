@@ -23,6 +23,8 @@ export type CallContext = {
   readonly workDomain?: Readonly<WorkDomain>;
   readonly targetRead?: Readonly<TargetReadScope>;
   readonly workbenchSource?: Readonly<WorkbenchSource>;
+  /** Host-created workflow instruction, never accepted from a user send payload. */
+  readonly instructionOrigin?: 'agent';
   readonly signal?: AbortSignal;
 };
 export type OperationSemantics = {

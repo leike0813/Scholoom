@@ -1,0 +1,211 @@
+[WebServer] (node:3302004) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+(node:3301942) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 31 tests using 1 worker
+
+(node:3303177) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3303177) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓   1 [ui-browser] › tests/ui/agent-delegation.spec.ts:15:3 › user observes actual delegation, opens its saved report and retains the conversation draft (24.9s)
+  ✓   2 [ui-browser] › tests/ui/agent-delegation.spec.ts:15:3 › user observes actual delegation, cancels its child and retains the conversation draft (27.9s)
+  ✓   3 [ui-browser] › tests/ui/attachments.spec.ts:86:1 › 用户摄取本机材料、添加多用途附件、分页查看并下载原字节 (15.8s)
+  ✓   4 [ui-browser] › tests/ui/attachments.spec.ts:252:1 › 外链移动后显示缺失，人工重定位核对内容并保留材料版本 (7.3s)
+  ✓   5 [ui-browser] › tests/ui/context-bridge.spec.ts:24:1 › catalog product ingestion correction and multiselection reach the original session tools and survive restart (45.4s)
+  ✓   6 [ui-browser] › tests/ui/context-bridge.spec.ts:355:1 › a global composer keeps explicit library material while the tool reads the changed selection and a trusted project (25.1s)
+  ✓   7 [ui-browser] › tests/ui/context-bridge.spec.ts:588:1 › annotated project text sends without a main instruction and persists after reload (26.6s)
+  ✓   8 [ui-browser] › tests/ui/context-bridge.spec.ts:729:1 › an accepted annotation with a held reply protects the next main draft until confirmation (17.9s)
+  ✓   9 [ui-browser] › tests/ui/context-bridge.spec.ts:784:1 › a late send receipt keeps context added or commented after the send (24.9s)
+  ✓  10 [ui-browser] › tests/ui/harness.spec.ts:82:1 › user invokes a declared research capability and opens its checked report (29.0s)
+  ✘  11 [ui-browser] › tests/ui/harness.spec.ts:150:1 › user configures, edits safely and receives a real persisted Agent result (25.6s)
+(node:3326897) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3326897) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  12 [ui-browser] › tests/ui/harness.spec.ts:364:1 › late send failure restores its original conversation and storage failures keep the newest draft (15.9s)
+  ✓  13 [ui-browser] › tests/ui/harness.spec.ts:425:1 › busy conversation accepts additions, cancellation survives reload and continuation is explicit (40.1s)
+  ✘  14 [ui-browser] › tests/ui/library.spec.ts:12:1 › native CSL fields and ordered host names preserve raw authority across type changes (22.3s)
+(node:3332934) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3332934) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  15 [ui-browser] › tests/ui/library.spec.ts:183:1 › manual typed fields, creators and calendar parts preserve library originals and conflict drafts (12.0s)
+  ✓  16 [ui-browser] › tests/ui/library.spec.ts:384:1 › typed CSL edits preserve unsupported values through save and reload (9.5s)
+  ✓  17 [ui-browser] › tests/ui/library.spec.ts:466:1 › user imports, edits and groups real library metadata without losing the conversation draft (13.3s)
+  ✓  18 [ui-browser] › tests/ui/library.spec.ts:648:1 › library selection, collection navigation and columns survive bounded view changes (12.0s)
+  ✓  19 [ui-browser] › tests/ui/library.spec.ts:881:1 › library object drafts and selection survive organization across windows and late failures (12.8s)
+  ✓  20 [ui-browser] › tests/ui/program-runs.spec.ts:6:1 › manual program and task tabs preserve real resources, runs and project drafts (20.0s)
+  ✘  21 [ui-browser] › tests/ui/project-literature-synthesis.spec.ts:20:1 › project literature synthesis starts from conversation and continues with new evidence in a new session (51.4s)
+(node:3348027) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3348027) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  22 [ui-browser] › tests/ui/research-tasks.spec.ts:34:1 › research tasks share file authority, source navigation and project drafts in both hosts (22.4s)
+  ✓  23 [ui-browser] › tests/ui/research-tasks.spec.ts:227:1 › sent task context retains its original evidence and receiver after a real task save conflict (20.0s)
+  ✓  24 [ui-browser] › tests/ui/research-tasks.spec.ts:399:1 › unavailable task library source keeps its reference and existing materials across a fresh session (15.2s)
+  ✓  25 [ui-browser] › tests/ui/research-tasks.spec.ts:534:1 › late task creation keeps its original operation across project switch and reload (11.5s)
+  ✓  26 [ui-browser] › tests/ui/resource-opening.spec.ts:14:1 › project documents and library text share opening while project sessions and drafts stay independent (18.4s)
+  ✓  27 [ui-browser] › tests/ui/task-graph-launch.spec.ts:23:1 › a natural request hands off to the real calibration worker and preserves the report (27.0s)
+  ✘  28 [ui-browser] › tests/ui/task-graphs.spec.ts:55:1 › task details preserve entry drafts and appended context without launching a research graph in both hosts (2.0m)
+(node:3363261) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3363261) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  29 [ui-browser] › tests/ui/task-graphs.spec.ts:95:1 › task details select real catalog candidates, reject stale revisions and expose sources without fake attachments in both hosts (8.8s)
+  ✓  30 [ui-browser] › tests/ui/task-graphs.spec.ts:195:1 › a static saved unknown request remains intact without an old graph form or replay (9.6s)
+  -  31 [ui-browser] › tests/ui/zotero-original.spec.ts:25:1 › single original actions use the real library and BBT, preserve CSL drafts, and query lost writes without replay
+
+
+  1) [ui-browser] › tests/ui/harness.spec.ts:150:1 › user configures, edits safely and receives a real persisted Agent result 
+
+    Error: expect(received).toContain(expected) // indexOf
+
+    Expected substring: "合成样本"
+    Received string:    ""
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      218 |     await expect
+      219 |       .poll(() => readFile(join(project, 'result.md'), 'utf8').catch(() => ''))
+    > 220 |       .toContain('合成样本');
+          |        ^
+      221 |     expect(runtimeErrors).toEqual([]);
+      222 |     await expect(
+      223 |       uiPage.getByRole('button', { name: '打开成果 result.md', exact: true }),
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/harness.spec.ts:220:8
+
+    attachment #1: ui-window-rpc (application/json) ────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/harness-user-configures-ed-40e23-real-persisted-Agent-result-ui-browser/attachments/ui-window-rpc-066ec8705a34045a12a990ab41bb2c7be2093553.json
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: model-kernel-execution (application/json) ───────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/harness-user-configures-ed-40e23-real-persisted-Agent-result-ui-browser/attachments/model-kernel-execution-c279e6705c9b0533d49306cfdfc4699ab4a7a411.json
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/harness-user-configures-ed-40e23-real-persisted-Agent-result-ui-browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/harness-user-configures-ed-40e23-real-persisted-Agent-result-ui-browser/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/harness-user-configures-ed-40e23-real-persisted-Agent-result-ui-browser/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/harness-user-configures-ed-40e23-real-persisted-Agent-result-ui-browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [ui-browser] › tests/ui/library.spec.ts:12:1 › native CSL fields and ordered host names preserve raw authority across type changes 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('region', { name: '题录详情', exact: true }).getByRole('alert')
+    Expected substring: "准确题名"
+    Received string:    "仅开放宿主配置中明确指定的隔离期刊库。"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toContainText" getByRole('region', { name: '题录详情', exact: true }).getByRole('alert') with timeout 5000ms
+      - waiting for getByRole('region', { name: '题录详情', exact: true }).getByRole('alert')
+        14 × locator resolved to <p role="alert" class="business-error">仅开放宿主配置中明确指定的隔离期刊库。</p>
+           - unexpected value "仅开放宿主配置中明确指定的隔离期刊库。"
+
+
+      172 |     await detail.getByText('原值与导出', { exact: true }).click();
+      173 |     await detail.getByRole('button', { name: '核对所选原值', exact: true }).click();
+    > 174 |     await expect(detail.getByRole('alert')).toContainText('准确题名');
+          |                                             ^
+      175 |     await expect(detail.getByRole('alert')).not.toContainText('unavailable');
+      176 |     await expect(detail.getByLabel('题录题名', { exact: true })).toHaveValue(title);
+      177 |     await expect(detail.getByLabel('题录短题名', { exact: true })).toHaveValue('Changed short');
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/library.spec.ts:174:45
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/library-native-CSL-fields--6cda5-thority-across-type-changes-ui-browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/library-native-CSL-fields--6cda5-thority-across-type-changes-ui-browser/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/library-native-CSL-fields--6cda5-thority-across-type-changes-ui-browser/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/library-native-CSL-fields--6cda5-thority-across-type-changes-ui-browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [ui-browser] › tests/ui/project-literature-synthesis.spec.ts:20:1 › project literature synthesis starts from conversation and continues with new evidence in a new session 
+
+    Error: {"id":"6ebea4cc-559d-48b5-a33b-56321b59ed6b","sessionId":"21b458d3-c7ae-414e-acea-0a8787c13017","attempt":2,"state":"failed","modelConfig":{"model":"MiniMax-M3.1-Flash","effort":"medium"},"graph":{"originInstructionId":"390e7246-53f6-4588-b0d7-6daded71ff86","graphId":"scholoom.project-literature-synthesis","version":"1","config":{"question":"加入不同条件来源C，重读旧过程和报告，解释保留或修订判断的理由。","reportTarget":{"kind":"update","resource":{"ref":{"source":"project","projectId":"5b513335-fc8e-4805-8329-2c315d86fa8d","fileId":"68b65eef-462a-4712-9084-9e205365256d"},"basis":"53:124636244:123:1793754779723491865:1793754779732492326"}},"processTarget":{"kind":"update","resource":{"ref":{"source":"project","projectId":"5b513335-fc8e-4805-8329-2c315d86fa8d","fileId":"c5727733-a329-4986-ace4-5d9632ace706"},"basis":"53:124636255:1739:1793754780355524271:1793754780376525348"}},"requireIndependentReview":false,"prior":[{"ref":{"source":"project","projectId":"5b513335-fc8e-4805-8329-2c315d86fa8d","fileId":"68b65eef-462a-4712-9084-9e205365256d"},"basis":"53:124636244:123:1793754779723491865:1793754779732492326"},{"ref":{"source":"project","projectId":"5b513335-fc8e-4805-8329-2c315d86fa8d","fileId":"c5727733-a329-4986-ace4-5d9632ace706"},"basis":"53:124636255:1739:1793754780355524271:1793754780376525348"}]},"materials":[{"ref":{"source":"project","projectId":"5b513335-fc8e-4805-8329-2c315d86fa8d","fileId":"b619de2b-3a1a-4747-b8c3-fdd3cc3dad6e"},"basis":"53:124634790:56:1793754751196028717:1793754751198028819"},{"ref":{"source":"project","projectId":"5b513335-fc8e-4805-8329-2c315d86fa8d","fileId":"cc3aabf9-a9f6-4eda-891d-cb5255ff747b"},"basis":"53:124636324:74:1793754782090613232:1793754782093613386"}],"stateFormatVersion":"1","checkpointRef":"6ebea4cc-559d-48b5-a33b-56321b59ed6b"},"graphProgress":{"kind":"graph.failed","attemptId":"6ebea4cc-559d-48b5-a33b-56321b59ed6b","error":{"code":"unavailable","message":"操作暂不可用；请查询当前状态后重试。"},"evidence":{"inputs":[{"ref":{"source":"project","projectId":"5b513335-fc8e-4805-8329-2c315d86fa8d","fileId":"b619de2b-3a1a-4747-b8c3-fdd3cc3dad6e"},"basis":"53:124634790:56:1793754751196028717:1793754751198028819"},{"ref":{"source":"project","projectId":"5b513335-fc8e-4805-8329-2c315d86fa8d","fileId":"cc3aabf9-a9f6-4eda-891d-cb5255ff747b"},"basis":"53:124636324:74:1793754782090613232:1793754782093613386"}],"reads":[],"contentReads":[],"results":[],"roleResults":[],"creations":[]}},"remoteOutcome":"completed","error":"操作暂不可用；请查询当前状态后重试。"}
+
+      176 |           async () => {
+      177 |             const run = (await snapshot(scope)).run;
+    > 178 |             if (run?.state === 'failed') throw new Error(JSON.stringify(run));
+          |                                                ^
+      179 |             return run?.state;
+      180 |           },
+      181 |           { timeout: 30000 },
+        at expect.poll.timeout (/home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/project-literature-synthesis.spec.ts:178:48)
+        at waitState (/home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/project-literature-synthesis.spec.ts:174:7)
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/project-literature-synthesis.spec.ts:329:5
+
+    attachment #1: ui-window-rpc (application/json) ────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/project-literature-synthes-711a2-w-evidence-in-a-new-session-ui-browser/attachments/ui-window-rpc-47bfc2bb306c25be26950f8069d4b7804a259030.json
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: model-kernel-execution (application/json) ───────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/project-literature-synthes-711a2-w-evidence-in-a-new-session-ui-browser/attachments/model-kernel-execution-9f9f688991b92b5bb8a25674b3a6d33f2382dc82.json
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/project-literature-synthes-711a2-w-evidence-in-a-new-session-ui-browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/project-literature-synthes-711a2-w-evidence-in-a-new-session-ui-browser/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/project-literature-synthes-711a2-w-evidence-in-a-new-session-ui-browser/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/project-literature-synthes-711a2-w-evidence-in-a-new-session-ui-browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [ui-browser] › tests/ui/task-graphs.spec.ts:55:1 › task details preserve entry drafts and appended context without launching a research graph in both hosts 
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.click: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for getByRole('region', { name: '研究任务详情', exact: true }).getByRole('button', { name: '附加到指令', exact: true })
+
+
+      63 |     const editor = uiPage.getByRole('textbox', { name: `文件内容 ${f.read.path}`, exact: true });
+      64 |     await editor.fill(`${f.read.content}\n尚未保存的样本条件。`);
+    > 65 |     await f.detail.getByRole('button', { name: '附加到指令', exact: true }).click();
+         |                                                                        ^
+      66 |     const context = uiPage
+      67 |       .locator('.agent-dock')
+      68 |       .getByRole('region', { name: '附加上下文', exact: true });
+        at /home/joshua/Workspace/Code/JavaScript/Scholoom/tests/ui/task-graphs.spec.ts:65:72
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/task-graphs-task-details-p-1f7eb-esearch-graph-in-both-hosts-ui-browser/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/task-graphs-task-details-p-1f7eb-esearch-graph-in-both-hosts-ui-browser/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/task-graphs-task-details-p-1f7eb-esearch-graph-in-both-hosts-ui-browser/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../.cache/scholoom-ui-correction-XdMb40/browser-results/task-graphs-task-details-p-1f7eb-esearch-graph-in-both-hosts-ui-browser/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4 failed
+    [ui-browser] › tests/ui/harness.spec.ts:150:1 › user configures, edits safely and receives a real persisted Agent result 
+    [ui-browser] › tests/ui/library.spec.ts:12:1 › native CSL fields and ordered host names preserve raw authority across type changes 
+    [ui-browser] › tests/ui/project-literature-synthesis.spec.ts:20:1 › project literature synthesis starts from conversation and continues with new evidence in a new session 
+    [ui-browser] › tests/ui/task-graphs.spec.ts:55:1 › task details preserve entry drafts and appended context without launching a research graph in both hosts 
+  1 skipped
+  26 passed (12.7m)

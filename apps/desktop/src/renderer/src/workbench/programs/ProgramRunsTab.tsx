@@ -42,10 +42,55 @@ const presenceLabel = {
   unknown: '未知',
 };
 const stopLabel = { pending: '待确认', confirmed: '已确认', unknown: '未知' };
-const kindLabel = {
+const runKindLabel = {
   program: '程序',
   environmentCheck: '环境检查',
   environmentPreparation: '环境准备',
+};
+const environmentKindLabel: Record<ProgramEnvironment['kind'], string> = {
+  node: 'Node.js',
+  python: 'Python',
+  conda: 'Conda',
+  uv: 'uv Python',
+};
+const dateFormat = new Intl.DateTimeFormat('zh-CN', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
+const environmentName = (environment: ProgramEnvironment | undefined) =>
+  environment
+    ? `${environmentKindLabel[environment.kind]}${environment.version ? ` ${environment.version}` : ''}`
+    : '环境信息不可用';
+const environmentNameOf = (id: string | undefined, environments: ProgramEnvironment[]) =>
+  environmentName(environments.find((environment) => environment.environmentId === id));
+const readArgs = (text: string) => {
+  try {
+    const value: unknown = JSON.parse(text);
+    return Array.isArray(value) && value.every((item) => typeof item === 'string')
+      ? (value as string[])
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+const displayedArgs = (args: readonly string[]) =>
+  args.length ? args.map((arg) => (arg === '' ? '（空字符串）' : arg)).join('\n') : '无';
+const runTarget = (run: ProgramRun, environments: ProgramEnvironment[]) =>
+  run.kind === 'program'
+    ? run.command?.args[0] || '脚本信息不可用'
+    : environmentNameOf(run.environmentId, environments);
+const runTime = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '时间未知' : dateFormat.format(date);
+};
+const exitLabel = (exit: ProgramRun['exit']) => {
+  if (!exit) return '尚无退出记录';
+  const parts = [];
+  if (exit.code !== undefined && exit.code !== null) parts.push(`退出码 ${exit.code}`);
+  if (exit.signal) parts.push(`信号 ${exit.signal}`);
+  if (exit.reason === 'timeout') parts.push('执行超时');
+  return parts.join(' · ') || '结束信息不完整';
 };
 
 export function ProgramRunsTab(props: ProgramRunsTabProps) {
@@ -62,6 +107,7 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
   const disabled = !readable || !!busy;
   const selectedRun = run?.value;
   const currentPlan = plan?.value;
+  const draftArgs = readArgs(draft.args);
   const planMatchesEnvironment = currentPlan?.environmentId === draft.environmentId;
   const environmentList = environments?.value?.environments ?? [];
   const field = (name: keyof ProgramDraft, label: string, multiline = false) => (
@@ -129,13 +175,13 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
               <option value="">选择环境</option>
               {draft.environmentId &&
               !environmentList.some((item) => item.environmentId === draft.environmentId) ? (
-                <option value={draft.environmentId}>{draft.environmentId}（当前页未列出）</option>
+                <option value={draft.environmentId} disabled>
+                  所选环境信息不可用
+                </option>
               ) : null}
               {environmentList.map((environment) => (
                 <option key={environment.environmentId} value={environment.environmentId}>
-                  {environment.kind} · {environment.environmentId} ·{' '}
-                  {availabilityLabel[environment.availability]}
-                  {environment.version ? ` · ${environment.version}` : ''}
+                  {environmentName(environment)} · {availabilityLabel[environment.availability]}
                 </option>
               ))}
             </select>
@@ -159,7 +205,48 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
               下一页环境
             </button>
           </nav>
-          {field('args', '参数（JSON 字符串数组）', true)}
+          <fieldset className="program-runs-form">
+            <legend>程序参数</legend>
+            {draftArgs?.map((arg, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: 参数位置就是编辑身份，值可重复或为空。
+              <div key={index}>
+                <label htmlFor={`${formId}-arg-${index}`}>
+                  <span>参数 {index + 1}</span>
+                  <textarea
+                    id={`${formId}-arg-${index}`}
+                    value={arg}
+                    onChange={(event) => {
+                      const next = [...draftArgs];
+                      next[index] = event.target.value;
+                      edit('args', JSON.stringify(next));
+                    }}
+                    rows={1}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() =>
+                    edit(
+                      'args',
+                      JSON.stringify(draftArgs.filter((_, position) => position !== index)),
+                    )
+                  }
+                >
+                  移除参数 {index + 1}
+                </button>
+              </div>
+            ))}
+            {draftArgs?.length === 0 ? <p className="empty-hint">无附加参数。</p> : null}
+            {draftArgs === undefined ? <p role="alert">已保存的参数无法读取。</p> : null}
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => edit('args', JSON.stringify([...(draftArgs ?? []), '']))}
+            >
+              添加参数
+            </button>
+          </fieldset>
           {field('cwd', '工作目录（项目相对路径）')}
           {field('outputs', '声明输出（每行一条项目路径；留空表示无声明输出）', true)}
           <details>
@@ -191,11 +278,7 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
 
       {controller.pending ? (
         <div className="program-runs-pending" role="status">
-          <p>有待核对的启动请求：{controller.pending.operationId}。请先确认受理结果。</p>
-          <details>
-            <summary>查看原请求</summary>
-            <pre>{JSON.stringify(controller.pending, null, 2)}</pre>
-          </details>
+          <p>有待核对的启动请求，原运行配置已保留。请先确认受理结果。</p>
           <div className="program-runs-toolbar">
             <button
               type="button"
@@ -223,18 +306,10 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
         <ul className="program-runs-list" aria-label="已登记环境">
           {environmentList.map((environment) => (
             <li key={environment.environmentId}>
-              <strong>
-                {environment.kind} · {environment.environmentId}
-              </strong>
-              <span>
-                {' '}
-                · {availabilityLabel[environment.availability]}
-                {environment.version ? ` · ${environment.version}` : ''}
-              </span>
+              <strong>{environmentName(environment)}</strong>
+              <span> · {availabilityLabel[environment.availability]}</span>
               {environment.diagnostic ? (
-                <p role="status">
-                  {environment.diagnostic.code}：{environment.diagnostic.message}
-                </p>
+                <p role="status">{environment.diagnostic.message}</p>
               ) : null}
               {environment.programRunId ? (
                 <button
@@ -286,7 +361,7 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
         </div>
         {currentPlan ? (
           <section className="program-runs-plan" aria-label="环境准备计划">
-            <h3>准备计划 · {currentPlan.planId}</h3>
+            <h3>准备计划 · {environmentNameOf(currentPlan.environmentId, environmentList)}</h3>
             {!planMatchesEnvironment ? (
               <p role="status">此计划属于其他环境，请选择对应环境或重新检查所选环境。</p>
             ) : null}
@@ -302,14 +377,9 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
             </p>
             <dl>
               <dt>环境</dt>
-              <dd>{currentPlan.environmentId}</dd>
+              <dd>{environmentNameOf(currentPlan.environmentId, environmentList)}</dd>
               <dt>解释器</dt>
-              <dd>
-                {currentPlan.interpreter?.executableId ?? '尚未确认'}{' '}
-                {currentPlan.interpreter?.version ?? ''}
-              </dd>
-              <dt>准备目标</dt>
-              <dd>{currentPlan.targetId ?? '尚未确认'}</dd>
+              <dd>{currentPlan.interpreter?.version ?? '版本尚未确认'}</dd>
               <dt>联网范围</dt>
               <dd>
                 {currentPlan.network?.length
@@ -338,22 +408,41 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
               <dd>{currentPlan.authorizationId ? '已授权' : '尚未授权'}</dd>
             </dl>
             <details>
-              <summary>声明依据、依赖与实际动作</summary>
-              <pre>
-                {JSON.stringify(
-                  {
-                    declarations: currentPlan.declarations,
-                    dependencies: currentPlan.dependencies,
-                    actions: currentPlan.actions,
-                  },
-                  null,
-                  2,
-                )}
-              </pre>
+              <summary>准备依据、依赖与实际动作</summary>
+              <p>声明依据：{currentPlan.declarations?.length ?? 0} 项</p>
+              <div className="tool-call__label">依赖</div>
+              {currentPlan.dependencies?.length ? (
+                <ul>
+                  {currentPlan.dependencies.map((dependency) => (
+                    <li
+                      key={`${dependency.name}:${dependency.version ?? ''}:${dependency.source ?? ''}`}
+                    >
+                      {dependency.name}
+                      {dependency.version ? ` ${dependency.version}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>尚未确认额外依赖。</p>
+              )}
+              <div className="tool-call__label">实际动作</div>
+              {currentPlan.actions?.length ? (
+                <ul>
+                  {currentPlan.actions.map((action) => (
+                    <li key={JSON.stringify(action)}>
+                      <p>工作目录：{action.cwd}</p>
+                      {action.version ? <p>环境版本：{action.version}</p> : null}
+                      <pre>{displayedArgs(action.args)}</pre>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>尚未确认实际动作。</p>
+              )}
             </details>
             {currentPlan.error ? (
               <p className="business-error" role="alert">
-                {currentPlan.error.code}：{currentPlan.error.message}
+                {currentPlan.error.message}
               </p>
             ) : null}
             <div className="program-runs-toolbar">
@@ -429,10 +518,10 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
                 onClick={() => controller.selectRun(item.programRunId)}
               >
                 <span>
-                  {kindLabel[item.kind]} · {item.programRunId}
+                  {runKindLabel[item.kind]} · {runTarget(item, environmentList)}
                 </span>
                 <span>
-                  {programStateLabel[item.state]} · {item.createdAt}
+                  {programStateLabel[item.state]} · {runTime(item.createdAt)}
                 </span>
               </button>
             </li>
@@ -442,7 +531,11 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
 
       {selectedId ? (
         <section aria-label="所选运行详情">
-          <h3>运行 · {selectedId}</h3>
+          <h3>
+            {selectedRun
+              ? `${runKindLabel[selectedRun.kind]} · ${runTarget(selectedRun, environmentList)}`
+              : '运行详情'}
+          </h3>
           {!selectedRun && readable && !run?.error ? <p role="status">正在读取运行详情…</p> : null}
           {selectedRun ? (
             <>
@@ -451,6 +544,8 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
                 <dd>{programStateLabel[selectedRun.state]}</dd>
                 <dt>当前阶段</dt>
                 <dd>{phaseLabel[selectedRun.phase]}</dd>
+                <dt>运行环境</dt>
+                <dd>{environmentNameOf(selectedRun.environmentId, environmentList)}</dd>
                 <dt>停止确认</dt>
                 <dd>{stopLabel[selectedRun.stop]}</dd>
                 {selectedRun.backgroundOwner ? (
@@ -466,11 +561,7 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
                       }{' '}
                       · {selectedRun.backgroundOwner.at}
                       {selectedRun.backgroundOwner.error ? (
-                        <span role="status">
-                          {' '}
-                          · {selectedRun.backgroundOwner.error.code}：
-                          {selectedRun.backgroundOwner.error.message}
-                        </span>
+                        <span role="status"> · {selectedRun.backgroundOwner.error.message}</span>
                       ) : null}
                     </dd>
                   </>
@@ -478,7 +569,7 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
                 <dt>解释器版本</dt>
                 <dd>{selectedRun.command?.version ?? '未确认'}</dd>
                 <dt>程序退出</dt>
-                <dd>{selectedRun.exit ? JSON.stringify(selectedRun.exit) : '尚无退出记录'}</dd>
+                <dd>{exitLabel(selectedRun.exit)}</dd>
                 <dt>输出核查</dt>
                 <dd>
                   {selectedRun.outputAssessment
@@ -492,24 +583,37 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
               </dl>
               {selectedRun.error ? (
                 <p className="business-error" role="alert">
-                  {selectedRun.error.code}：{selectedRun.error.message}
+                  {selectedRun.error.message}
                 </p>
               ) : null}
               <details>
-                <summary>实际命令与声明输入依据</summary>
-                <pre>
-                  {JSON.stringify(
-                    {
-                      command: selectedRun.command,
-                      code: selectedRun.code,
-                      inputs: selectedRun.inputs,
-                      dependencyCoverage: selectedRun.dependencyCoverage,
-                      request: selectedRun.request,
-                    },
-                    null,
-                    2,
-                  )}
-                </pre>
+                <summary>实际命令</summary>
+                {selectedRun.command ? (
+                  <dl>
+                    <dt>{selectedRun.kind === 'program' ? '脚本' : '命令'}</dt>
+                    <dd>{runTarget(selectedRun, environmentList)}</dd>
+                    <dt>工作目录</dt>
+                    <dd>{selectedRun.command.cwd}</dd>
+                    {selectedRun.command.version ? (
+                      <>
+                        <dt>环境版本</dt>
+                        <dd>{selectedRun.command.version}</dd>
+                      </>
+                    ) : null}
+                    <dt>参数</dt>
+                    <dd>
+                      <pre>
+                        {displayedArgs(
+                          selectedRun.kind === 'program'
+                            ? selectedRun.command.args.slice(1)
+                            : selectedRun.command.args,
+                        )}
+                      </pre>
+                    </dd>
+                  </dl>
+                ) : (
+                  <p>尚未取得实际命令。</p>
+                )}
               </details>
               <div className="program-runs-toolbar">
                 {controller.canHandoff ? (
@@ -578,11 +682,7 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
                         打开输出 {output.declaredPath}
                       </button>
                     ) : null}
-                    {output.error ? (
-                      <p role="status">
-                        {output.error.code}：{output.error.message}
-                      </p>
-                    ) : null}
+                    {output.error ? <p role="status">{output.error.message}</p> : null}
                   </li>
                 ))}
               </ul>
@@ -611,13 +711,11 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
           {logs?.value ? (
             <>
               {logs.value.truncatedBefore > 0 ? (
-                <p role="status">
-                  日志保留起点：{logs.value.truncatedBefore}，较早片段可能已截断。
-                </p>
+                <p role="status">较早的日志片段可能已截断。</p>
               ) : null}
               {logs.value.error ? (
                 <p className="business-error" role="alert">
-                  {logs.value.error.code}：{logs.value.error.message}
+                  {logs.value.error.message}
                 </p>
               ) : null}
               {logs.value.lastLogAt ? <p>最后日志：{logs.value.lastLogAt}</p> : null}
@@ -628,7 +726,7 @@ function ProgramRunsPanel(props: ProgramRunsTabProps) {
                         <span
                           key={entry.seq}
                           data-stream={entry.stream}
-                        >{`[${entry.seq} ${entry.stream}] ${entry.text}\n`}</span>
+                        >{`[${entry.stream === 'stderr' ? '错误输出' : '输出'}] ${entry.text}\n`}</span>
                       ))
                     : '当前页暂无日志。'}
                 </pre>

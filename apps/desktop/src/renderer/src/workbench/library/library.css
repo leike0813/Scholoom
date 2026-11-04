@@ -17,6 +17,10 @@
   border-bottom: 1px solid var(--border);
 }
 
+.library-management[hidden] {
+  display: none;
+}
+
 .library-management > .project-controls {
   margin: 0;
 }
@@ -41,6 +45,11 @@
 
 .library-toolbar > button {
   white-space: nowrap;
+}
+
+.library-toolbar > .ui-control {
+  width: auto;
+  flex: 0 1 calc(var(--space-unit) * 30);
 }
 
 .library-search {
@@ -285,41 +294,6 @@
   color: var(--text-tertiary);
 }
 
-/* 按钮 */
-.btn {
-  padding: 6px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--elevated);
-  color: var(--text-primary);
-  font-size: var(--font-size-control);
-  cursor: pointer;
-  transition: background-color 0.1s;
-}
-
-.btn:hover:not(:disabled) {
-  background: var(--surface-hover);
-}
-
-.btn:active:not(:disabled) {
-  background: var(--surface-active);
-}
-
-.btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.btn-sm {
-  padding: 4px 8px;
-  font-size: var(--font-size-meta);
-}
-
 /* 集合筛选 */
 .collection-filter {
   position: relative;
@@ -483,6 +457,11 @@
 
 .sidenav-button:hover {
   background: var(--surface-hover);
+}
+
+.sidenav-button svg {
+  width: calc(var(--space-unit) * 4);
+  height: calc(var(--space-unit) * 4);
 }
 
 .sidenav-button.active {

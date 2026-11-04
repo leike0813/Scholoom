@@ -1,3 +1,4 @@
+import { literatureRuntimeOperation } from './literature-runtime.js';
 import { fileReferenceSchema } from './project-file-contracts.js';
 import {
   researchAttemptSchema,
@@ -7,6 +8,17 @@ import {
 } from './research-contracts.js';
 import { id, object, ok, text } from './schema.js';
 export const researchModuleOperations = {
+  'research.literatureRuntime': {
+    ...literatureRuntimeOperation,
+    params: {
+      ...literatureRuntimeOperation.params,
+      properties: {
+        ...literatureRuntimeOperation.params.properties,
+        originInstructionId: id,
+      },
+      required: [...literatureRuntimeOperation.params.required, 'originInstructionId'],
+    },
+  },
   'research.startGraph': {
     params: researchGraphStartSchema,
     result: researchGraphReceiptSchema,
