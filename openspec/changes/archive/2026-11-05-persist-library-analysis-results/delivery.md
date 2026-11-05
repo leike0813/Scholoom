@@ -1,5 +1,32 @@
 # 实际交付与交接
 
+## 主线产品路径最终接收（2026-11-05）
+
+本变更10/10完成。文献树被模型容量错误中断后，主线检查实际未提交文件，保全为2fbc545，经1a60c6b无冲突接入；与RIS合入后的a9a8077为本轮实际验证源码。用户持续授权检查、开发、归档、提交及同步；原未跟踪artifacts进度文件保留。下列各片记录保留其当时结果，当前状态以本节及tasks为准。
+
+沿design第3.3片及4.1完成：分析成果区一次“保存到文献库”，用途与请求在发出前冻结；未知状态核查原请求，库提交和项目采用分别反馈。按原instruction精确查询仍核原project/session，当前会话授权与原run出处分开。待处理索引有界保存，原A会话归档后，B会话刷新可补原采用文件而不重跑模型。文献详情按页发现，展开才查角色，确定修订正文走共同只读资源。普通界面不展示内部协议结构。
+
+proposal完成判据1、3的原库证明、幂等、发布、回收、迁移及恢复沿前片已接收结果，并在本轮受影响路径回归；判据2、4经真实产品入口full人工及score对话、跨项目重开、原项目产物移走后仍读取库正文闭合。score不产生Digest；用途只记录采用意图，不声称原模型完成额外定向研究。没有改变源@1图及stateFormat。
+
+### 主线实际验证
+
+证据根`/home/joshua/.cache/scholoom-product-main-final-20261105/`，Linux、Node24.12.0，隔离配置／库／项目／输出。只用已安装直接Node入口，没有安装器、依赖变更或开发服务器。
+
+- 直接`node node_modules/typescript/bin/tsc -p <package>/tsconfig.json`依次重建protocol、platform、broker、client、projects、library、models、programs、editor、harness、research及kernel，刷新research资源、迁移及architecture；各build日志保存在证据根。tools和desktop类型检查通过，desktop既有electron-vite生产构建通过。`node scripts/check-architecture.ts`：14 modules／328 files／0 findings／0 exceptions；37个变更文件Biome检查无error，保留10条既有非空断言warning。
+- `TMPDIR=<证据根> SCHOOLOOM_LITERATURE_PYTHON=/home/joshua/.cache/scholoom/literature-analysis-graph/venv/bin/python node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/{ris-product,ris-writer,library-formats,bibliography-conversion,editor-runtime,platform-command-contracts,managed-commands,research-graphs,analysis-acceptance,analysis-resources,citation-security}.spec.ts --workers 1 --reporter=list,json`：137/137、0跳过／失败／flaky，`kernel.json`。包含full/score接纳、稳定原请求、采用部分失败、原产物移动、资源生命周期及最终交付前撤权的回归。花括号是本记录的路径简写。
+- 同入口`--config tests/fixtures/library-analysis-product/playwright.config.ts --reporter=list,json --output <证据根>/analysis-ui`，端口6482、独立profile：4/4，Browser／真实Electron各full人工和score对话。`analysis-ui.json`及截图保留浅／深／窄、空态／等待、库详情和跨项目重开。真实Python图、worker、broker、SQLite、资源及用户操作；仅外部模型HTTP受控替换。full还验证未知查询、采用文件冲突、A归档后B恢复原请求。
+- 关联RIS双宿主4/4见另一变更的最终接收，不将重复覆盖累加为新的分析用例。没有重新进行真实MiniMax科研质量验收，沿用户已接受样本结论。
+
+### 独立审查与已知边界
+
+Standards与Spec两轴分别由独立原生Agent核完整改动及调用链，均无确证P1/P2；Spec还以最小探针核额外执行参数和失败结果。审查不代替上述实跑。工作树首轮遮罩点击及digest换行断言失败、当前session授权修正后的复验记录分别在`/home/joshua/.cache/scholoom/analysis-product-g3341-20261105/results/`保留；主线最终全四场景通过，没有据失败改写业务契约。
+
+visual_reader逐图检查六张浅／深／窄及重开／RIS截图，保存与下载主动作可见、正文可读；报告的窄弹窗上部控件裁切经父Agent看图及测试代码复核，是先scrollIntoViewIfNeeded到下载动作后的独立滚动区取景。所述品牌首字母裁切与父Agent原图不符；右侧长标签截断沿既有最小尺寸规则，不据截图推断新增布局缺陷。未做数值对比度或整套布局性能验收。
+
+两变更各自严格校验通过；同步后全库普通规格校验27/27，严格模式24/27，agent-harness、research-capabilities及ui-workbench-shell的原有长requirement警告仍保留，不称全库严格通过。七份delta逐项与正式规格核对一致，共同literature-catalog的格式及分析要求均保留；归档后本批Markdown相对链接核查无缺失，diff检查通过。
+
+Linux开发产品路径完成；Windows、macOS、签名安装包和真实模型新质量评价未验。本轮静态生产资源及Electron不等于完整分发验收。生态树未授权隐式安装的独立偏差和目录包限制见书目变更最终接收，不作为本主线依赖准备依据。后续依已确认Linux收口范围处理整合和发布证据，不自动新增搜索或知识维护功能。
+
 ## 主线第3.2片接收、修复及产品入口安排（2026-11-05）
 
 以4d9de6a接收bfd2b8e，以4d57112接收独立RIS模块84e1b50，代码无冲突。用户持续授权检查、修复、接入、提交及下一阶段并行；原未跟踪artifacts进度文件保留。3.2整体7/10，3.3／4仍未完成，不归档。下一片沿design“第3.3片与4.1”由literature-workbench实施，主线先维护共享UI规范；RIS生态线只写另一change的执行／书目／导出组件。
@@ -75,7 +102,7 @@ manual将两项库只读操作注入资源端口，并为资源及报告落实�
 
 实际接线对应[design第3.1片](design.md#第31片核验原图后显式接纳)：公共`research.acceptAnalysis`输入当前`projectId/sessionId`、原`originSessionId/invocationId/runId`以及目标`libraryId/requestId/analysisId/expectedRevision/purpose`，拒绝自由正文、actor、method、model和provenance。普通Agent工具为`accept_library_analysis`，宿主绑定当前项目／会话，只在明确保存意图下使用；人工经同一认证JSON-RPC操作。图完成本身不入库，保存不再调用模型。purpose是项目采用用途，不能倒推@1执行了问题定向分析。
 
-research从自己的GraphCall、原instruction及指定已完成run核图／配置／材料一致、原`run.graph.libraryId`、唯一库原文ref/basis、实际contentReads和run.modelConfig；每个模式按真实角色复用verifySave核FileEdit.afterEvidence、原execution来源和project.artifacts关联，再按确切basis读取实际完整内容。full七角色、score_only两角色均不得跨run拼接；process只随已核角色保存。方法映射限定已固定的@1：源提交`c5951a302ef052dee67f8acec2ca570eda4b7851`、runner`1.2.0`，依据沿[原包说明](../../../packages/research/workflows/literature-analysis-graph/README.md)与原转换delivery；没有默认模型、当前库／会话出处回填或历史文件fallback。
+research从自己的GraphCall、原instruction及指定已完成run核图／配置／材料一致、原`run.graph.libraryId`、唯一库原文ref/basis、实际contentReads和run.modelConfig；每个模式按真实角色复用verifySave核FileEdit.afterEvidence、原execution来源和project.artifacts关联，再按确切basis读取实际完整内容。full七角色、score_only两角色均不得跨run拼接；process只随已核角色保存。方法映射限定已固定的@1：源提交`c5951a302ef052dee67f8acec2ca570eda4b7851`、runner`1.2.0`，依据沿[原包说明](../../../../packages/research/workflows/literature-analysis-graph/README.md)与原转换delivery；没有默认模型、当前库／会话出处回填或历史文件fallback。
 
 当前操作者／执行保留在宿主核验闭包，继续经`acceptVerifiedAnalysis → library.acceptAnalysis`发布，原图出处保持旧session/run；同项目新会话可接纳旧图。Agent读操作沿既有harness身份，当前执行、项目信任和库read/write/send在异步后及发布临界区复核。人工保存不要求启动模型。库回执沿现有公共操作读取，不需要扩大library DTO／回执或增加ledger。
 

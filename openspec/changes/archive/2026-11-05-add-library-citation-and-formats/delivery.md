@@ -1,8 +1,32 @@
 # 实际交付与交接
 
+## 主线RIS产品路径最终接收（2026-11-05）
+
+本变更11/11完成。生态树被502服务错误中断，主线核对未提交实现后保全为f1e21ab，由a9a8077接入；与文献UI合并后的主线在既有授权六包环境完成独立复核。下列历史切片的“尚未接线”描述记录当时状态，当前以本节和tasks为准。
+
+design第1.4片已落实：内部固定Node/entry、空argv，经broker／ManagedCommands／ManagedNode执行；排队与实际启动前核原工作域及授权。editor复用容量及损失诊断，非零／畸形／超限结果不发布text。库输出核已保存修订和正式键，缺键拒绝，RIS不套BibTeX字符限制。候选reader与实际Pandoc独立读回的归一分开报告。人工、项目Agent及全局Agent共享权威；原弹窗启用.ris及真实下载，不修改题录草稿或用户文件。
+
+### 主线实际验证与分发边界
+
+证据根`/home/joshua/.cache/scholoom-product-main-final-20261105/`。准确构建、137项组合内核及内部／外部边界见另一变更的“主线产品路径最终接收”。本轮137/137包括8项真实RIS产品及15项writer、原书目、权限、固定命令及取消／unknown回归；普通和全局Agent仅在外部模型HTTP替换，受管进程、broker、库和Pandoc真实。`kernel.json`无失败／跳过／flaky。
+
+`TMPDIR=<证据根>/ris-tmp SCHOOLOOM_UI_TMPDIR=<同目录> SCHOOLOOM_UI_PORT=6484 SCHOOLOOM_UI_DATA_DIR=<证据根>/ris-ui-profile SCHOOLOOM_UI_OUTPUT_DIR=<证据根>/ris-ui PLAYWRIGHT_JSON_OUTPUT_FILE=<证据根>/ris-ui.json node node_modules/@playwright/test/cli.js test --config tests/fixtures/library-citation-formats/playwright.config.ts --reporter=list,json`：4/4。Browser／真实Electron各验证格式导入、CSL引用／书目、实际剪贴板、RIS下载字节、损失提示、无效样式、撤权、原键请求未知及切对象迟到回执；浅／深／窄和RIS截图保留。不调用模型完成格式转换；原生保存对话框的覆盖确认未自动化。
+
+两轴独立审查均无确证P1/P2；类型／架构及定向Biome通过。六张视觉检查及父Agent对窄窗滚动取景的核对见另一变更最终接收：主动作可见，独立滚动不当作控件丢失。主线未运行安装器、未复制生态树node_modules、未新增依赖。此前独立writer真实Linux解包资源／CJS加载证据及本轮生态树完整受管运行证据可证明资源路径可运行，不能证明干净整包发布。源码及普通运行验收完成，最终干净目录包、date/name版权通知／外部来源／date完整源码对应关系和其它平台沿发布限制保留。
+
+### 生态树依赖操作偏差
+
+生态树执行一次被禁止的`pnpm exec biome check`，触发workspace依赖恢复。原始回执`/home/joshua/.cache/scholoom-ris-product-20261105/unauthorized-install-receipt.json`显示all20 workspace projects、+9/-2、resolved907/reused775/downloaded9/added9；安装窗口manifest包括既定六包及semver5.7.3、semver6.3.2、tslib2.9.1。每包网络事件与全局store写入范围未完全核清，不能将manifest列表等同逐包下载证明。tracked根锁文件已恢复，安装树元数据／链接未还原；现场保留，不擅自删改。
+
+该树`package-final`及`packaged-proof.json`标记`installationTreeDeviation=true`，仅作Node24包内CJS、固定entry／broker／ManagedNode／library／Pandoc运行证据。该偏差已向用户明确报告，不从此前六包许可推定获准。主线使用此前已批准精确六包绑定，标准构建及本轮验证均直接Node运行，无新的安装行为；不把生态树目录包当作规范依赖环境或公开发布通过。
+
+### 后续
+
+正式规格同步后归档本功能变更；后续独立处理干净环境分发证据和上游许可来源。没有升级任何包、开放任意参数或网络输入，也没有Windows／macOS、签名安装包、三平台发布或新增真实模型质量结论。历史失败／修复及前片授权保留于下文。
+
 ## 主线独立 writer 模块接收（2026-11-05）
 
-84e1b50由4d57112无冲突接入，第5节完成、整体10/11，公开RIS导出仍未接线，1.4不勾、不归档。用户的精确六包离线授权持续有效；主线从已核验树只复制六个新包目录及两个editor相对链接，不覆盖现有路径、不下载或恢复其它依赖。实际主线lock与旧importer／package／snapshot核对、唯一补丁逐字核对及证据见[persist主线3.2接收](../persist-library-analysis-results/delivery.md#主线第32片接收修复及产品入口安排2026-11-05)。
+84e1b50由4d57112无冲突接入，第5节完成、整体10/11，公开RIS导出仍未接线，1.4不勾、不归档。用户的精确六包离线授权持续有效；主线从已核验树只复制六个新包目录及两个editor相对链接，不覆盖现有路径、不下载或恢复其它依赖。实际主线lock与旧importer／package／snapshot核对、唯一补丁逐字核对及证据见[persist主线3.2接收](../2026-11-05-persist-library-analysis-results/delivery.md#主线第32片接收修复及产品入口安排2026-11-05)。
 
 主线真实writer15项、原Pandoc书目6项均在118组合首轮通过；首轮109/118及9项旧worker就绪超时、后续77项资源／报告修复复验及双宿主4项结果分别保留，不以合并统计掩盖失败。规范／契约独审对RIS模块无确证P1/P2；资源外发P2已在所属路径修复。已有Linux解包目录writer/entry与主线dist一致，独立Node24完整含分隔形状的中文／非BMP键冒烟通过；未在主线重新打包或宣称对外发布。date/name的真实许可／外部来源限制沿third-party README保留。
 
@@ -10,7 +34,7 @@
 
 ## 主线固定 argv 接入验收（2026-11-05）
 
-主线以fdc8a3c接收b9c60bb，保留已合入库笔记、库成果及3.1；只处理design中同一依赖授权的文档冲突，代码无冲突。直接Node/tsc重建受影响kernel及共同protocol／harness／research，刷新运行资产。实际组合命令和模拟边界详见[persist主线3.1验收](../persist-library-analysis-results/delivery.md#主线第31片接入验收2026-11-05)，证据在`/home/joshua/.cache/scholoom-analysis-acceptance-main-20261105/`。
+主线以fdc8a3c接收b9c60bb，保留已合入库笔记、库成果及3.1；只处理design中同一依赖授权的文档冲突，代码无冲突。直接Node/tsc重建受影响kernel及共同protocol／harness／research，刷新运行资产。实际组合命令和模拟边界详见[persist主线3.1验收](../2026-11-05-persist-library-analysis-results/delivery.md#主线第31片接入验收2026-11-05)，证据在`/home/joshua/.cache/scholoom-analysis-acceptance-main-20261105/`。
 
 本轮88/88通过、0跳过，含固定argv两通用入口、排队绑定／有效执行变化、异步beforeLaunch、真实进程树取消、故障后停止unknown及库／科研接纳原回归。类型、架构、定向格式、OpenSpec及diff通过；无新的RIS产品／UI测试。规范与契约两轴独立审查均无确证P1/P2，原普通命令与同源授权保持。
 

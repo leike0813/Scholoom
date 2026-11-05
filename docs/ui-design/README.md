@@ -267,7 +267,7 @@ Markdown 支持本地栅格图片与数学公式；远端图片显示未加载�
 
 文献详情提供按当前题录惰性加载的“分析成果”，每页25条，不预读正文；摘要区分通用／采用用途、完整分析／仅评分与保存时间。展开指定成果后读取确切修订、来源健康及角色清单，再通过共同只读资源打开。来源异常与已存正文分开；仅评分不出现摘要入口。切换对象丢弃迟到响应；原会话、指令草稿和库tab保持独立，不展示原始出处JSON。跨项目打开、分屏及重开仍指同一库／成果／修订／角色。
 
-本节对应 [执行工作台变更](../../openspec/changes/archive/2026-10-15-complete-agent-execution-workbench/proposal.md)。科研方法、插件、任务审批和受管程序界面沿各自能力交付；上述分析保存与发现入口的实施状态见[persist-library-analysis-results](../../openspec/changes/persist-library-analysis-results/tasks.md)。
+本节对应 [执行工作台变更](../../openspec/changes/archive/2026-10-15-complete-agent-execution-workbench/proposal.md)。科研方法、插件、任务审批和受管程序界面沿各自能力交付；上述分析保存与发现入口的实施状态见[persist-library-analysis-results](../../openspec/changes/archive/2026-11-05-persist-library-analysis-results/tasks.md)。
 
 ### 有界委派与命名模型配置
 

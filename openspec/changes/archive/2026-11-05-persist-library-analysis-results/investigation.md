@@ -13,19 +13,19 @@
 依据等级：
 
 - **当前源码事实**：下列路径均在本树，行号仅用于本次基线定位。库部分由只读 scout 调查，父代理抽查了资源引用、schema 版本门、备份和永久清理。
-- **历史实跑及用户接受**：[原 delivery](../archive/2026-11-04-convert-literature-analysis-to-graph/delivery.md#实际验证)记录生产接线的受控 HTTP 模型验证和独立应用的真实 MiniMax 验证，两层分开。生产内核定向组合最终 36 passed，Browser／Electron 自然对话 2 passed；真实完整分析与 score_only 从原失败现场接续完成，用户接受当前效果。不能表述成“真实模型在生产 GUI 完整路径已全部实跑”。本轮交接再次确认验收有效，不重开质量阻塞。
-- **当时的并行候选**：[笔记 proposal](../archive/2026-11-05-add-library-notes-workbench/proposal.md)和[design](../archive/2026-11-05-add-library-notes-workbench/design.md)用于原冲突调查；观察时仍是活跃未合入工作，文档记录基线 `1be5fc3`。后续实际接入和验收见同一归档delivery，当前接口以代码为准。
+- **历史实跑及用户接受**：[原 delivery](../2026-11-04-convert-literature-analysis-to-graph/delivery.md#实际验证)记录生产接线的受控 HTTP 模型验证和独立应用的真实 MiniMax 验证，两层分开。生产内核定向组合最终 36 passed，Browser／Electron 自然对话 2 passed；真实完整分析与 score_only 从原失败现场接续完成，用户接受当前效果。不能表述成“真实模型在生产 GUI 完整路径已全部实跑”。本轮交接再次确认验收有效，不重开质量阻塞。
+- **当时的并行候选**：[笔记 proposal](../2026-11-05-add-library-notes-workbench/proposal.md)和[design](../2026-11-05-add-library-notes-workbench/design.md)用于原冲突调查；观察时仍是活跃未合入工作，文档记录基线 `1be5fc3`。后续实际接入和验收见同一归档delivery，当前接口以代码为准。
 
 ### 已确认方向与当前正式契约
 
-已读取 [#33](../../../.scratch/scholoom-foundations/issues/33-layered-literature-knowledge.md#answer)、[#34](../../../.scratch/scholoom-foundations/issues/34-analysis-synthesis-maintenance.md#answer)、[#35](../../../.scratch/scholoom-foundations/issues/35-research-workspace-context.md#answer)，及[文献域 #02](../../../.scratch/domain-development/issues/02-literature-knowledge-scope.md#answer)、[项目域 #03](../../../.scratch/domain-development/issues/03-project-research-assets-scope.md#answer)、[科研域 #04](../../../.scratch/domain-development/issues/04-research-methods-scope.md#answer)的已确认部分：
+已读取 [#33](../../../../.scratch/scholoom-foundations/issues/33-layered-literature-knowledge.md#answer)、[#34](../../../../.scratch/scholoom-foundations/issues/34-analysis-synthesis-maintenance.md#answer)、[#35](../../../../.scratch/scholoom-foundations/issues/35-research-workspace-context.md#answer)，及[文献域 #02](../../../../.scratch/domain-development/issues/02-literature-knowledge-scope.md#answer)、[项目域 #03](../../../../.scratch/domain-development/issues/03-project-research-assets-scope.md#answer)、[科研域 #04](../../../../.scratch/domain-development/issues/04-research-methods-scope.md#answer)的已确认部分：
 
 - 可复用分析归 library；项目保存采用指针、采用理由和自己的判断；research／harness 保存原调用及实际执行，不复制库当前正文。库不保存项目反向引用表。
 - Digest 与 abstract 分层；通用及面向问题的分析可以并存，须保留目的、方法、来源、版本与条件。执行完成、可读和科研充分性分别表达。
-- 上次成功成果与当前更新障碍分开。正常知识修订不自动改写项目判断；材料异常按唯一[引用矩阵](../../../.scratch/domain-development/issues/03-project-research-assets-scope.md#材料引用行为矩阵)办理，需要用户决定时暂停等待。禁止 fallback、自动重跑和以临时文件承担接续权威。
+- 上次成功成果与当前更新障碍分开。正常知识修订不自动改写项目判断；材料异常按唯一[引用矩阵](../../../../.scratch/domain-development/issues/03-project-research-assets-scope.md#材料引用行为矩阵)办理，需要用户决定时暂停等待。禁止 fallback、自动重跑和以临时文件承担接续权威。
 - 自动维护是后续方向；本轮明确裁定的首批路径只含手动分析后显式保存、发现、读取和重开。
 
-正式规格已核对：[literature-catalog](../../specs/literature-catalog/spec.md)、[literature-attachments](../../specs/literature-attachments/spec.md)、[research-capabilities](../../specs/research-capabilities/spec.md)、[workbench-resources](../../specs/workbench-resources/spec.md)。现行科研规格明确首批 `@1` 保存项目文件，资源首次创建明确不创建库分析；库规格中的“分析是否生成”独立表达尚无成果实现。因此本切片需要新增契约，不能把既有 write 授权或 `resources.create` 解释为已经支持库知识写入。
+正式规格已核对：[literature-catalog](../../../specs/literature-catalog/spec.md)、[literature-attachments](../../../specs/literature-attachments/spec.md)、[research-capabilities](../../../specs/research-capabilities/spec.md)、[workbench-resources](../../../specs/workbench-resources/spec.md)。现行科研规格明确首批 `@1` 保存项目文件，资源首次创建明确不创建库分析；库规格中的“分析是否生成”独立表达尚无成果实现。因此本切片需要新增契约，不能把既有 write 授权或 `resources.create` 解释为已经支持库知识写入。
 
 ### 当前源码调用链
 
@@ -52,16 +52,16 @@ flowchart TD
 
 | 位置 | 已实现事实与可复用内容 | 接入限制 |
 | --- | --- | --- |
-| [kernel 注册](../../../apps/kernel/src/research-graphs/index.ts)、[worker 注册](../../../apps/kernel/src/execution-graphs.ts) | 描述和 GraphFactory 同源，生产集合含文献分析 `@1`、项目综合 `@1/@2` | 不需要另一套图目录或能力调用；综合审核不成为保存单篇成果前置 |
-| [GraphFactory](../../../apps/kernel/src/research-graphs/literature-analysis.ts)（33、79、191、306、409、442 行） | 项目工作域、唯一原文，取文→固定阶段→共同语义 consumer→确定性桥→受保护保存→等待／交付；开放配置为 outputDirectory、language、scoreOnly、identifier | outputDirectory 必须已存在；不接受 task-input。只有文本／PDF，PDF 最多 100 页；目前不接受全局工作域。purpose 尚非类型化分析配置，不能添加未开放参数 |
-| [harness consumer](../../../packages/harness/src/execution-driver.ts)（331–427 行）、[runtime 桥绑定](../../../packages/harness/src/runtime.ts)（1897 行） | 用同一模型、额度、checkpoint 和指令消费；宿主绑定 originInstructionId | 不能为保存到库再开一个模型执行器，不能从模型载荷信任执行身份 |
-| [宿主装配](../../../apps/kernel/src/application.ts)（106、184、369 行）、[LiteratureRuntime](../../../packages/research/src/literature-runtime.ts) | 原目录在项目 `.scholoom` 内，归会话和原指令；核真实执行及原材料，解释器显式配置，源快照最多 8 MiB；pending 先持久化，未知不重放 | Python 工作目录、脚本、凭据不由产品参数指定；源 DB／source.json 不作为 library 仓储 |
-| [科研调用查询](../../../packages/research/src/graph-runtime.ts)（277–445 行）、[交付检查](../../../packages/research/src/graph-delivery.ts) | 从原 invocation／instruction 找真实 run，核实际输入读取、角色保存、关联和完整读回；科研充分性为 notAssessed | 查询当前仍会复核来源与项目产物；原项目被恢复或产物变化可使当前 check 不完整，不抹除历史保存事实 |
-| [verifySave 装配](../../../apps/kernel/src/application.ts)（184–235 行） | 以原 FileEdit.afterEvidence、可信 execution origin、run 和 project.artifacts 核保存及关联 | 当前只确认 project 资源。`ResourceSaveResult` 虽是共同形状，也不能据此认领库保存；这是方案 B 的实质公共缺口 |
+| [kernel 注册](../../../../apps/kernel/src/research-graphs/index.ts)、[worker 注册](../../../../apps/kernel/src/execution-graphs.ts) | 描述和 GraphFactory 同源，生产集合含文献分析 `@1`、项目综合 `@1/@2` | 不需要另一套图目录或能力调用；综合审核不成为保存单篇成果前置 |
+| [GraphFactory](../../../../apps/kernel/src/research-graphs/literature-analysis.ts)（33、79、191、306、409、442 行） | 项目工作域、唯一原文，取文→固定阶段→共同语义 consumer→确定性桥→受保护保存→等待／交付；开放配置为 outputDirectory、language、scoreOnly、identifier | outputDirectory 必须已存在；不接受 task-input。只有文本／PDF，PDF 最多 100 页；目前不接受全局工作域。purpose 尚非类型化分析配置，不能添加未开放参数 |
+| [harness consumer](../../../../packages/harness/src/execution-driver.ts)（331–427 行）、[runtime 桥绑定](../../../../packages/harness/src/runtime.ts)（1897 行） | 用同一模型、额度、checkpoint 和指令消费；宿主绑定 originInstructionId | 不能为保存到库再开一个模型执行器，不能从模型载荷信任执行身份 |
+| [宿主装配](../../../../apps/kernel/src/application.ts)（106、184、369 行）、[LiteratureRuntime](../../../../packages/research/src/literature-runtime.ts) | 原目录在项目 `.scholoom` 内，归会话和原指令；核真实执行及原材料，解释器显式配置，源快照最多 8 MiB；pending 先持久化，未知不重放 | Python 工作目录、脚本、凭据不由产品参数指定；源 DB／source.json 不作为 library 仓储 |
+| [科研调用查询](../../../../packages/research/src/graph-runtime.ts)（277–445 行）、[交付检查](../../../../packages/research/src/graph-delivery.ts) | 从原 invocation／instruction 找真实 run，核实际输入读取、角色保存、关联和完整读回；科研充分性为 notAssessed | 查询当前仍会复核来源与项目产物；原项目被恢复或产物变化可使当前 check 不完整，不抹除历史保存事实 |
+| [verifySave 装配](../../../../apps/kernel/src/application.ts)（184–235 行） | 以原 FileEdit.afterEvidence、可信 execution origin、run 和 project.artifacts 核保存及关联 | 当前只确认 project 资源。`ResourceSaveResult` 虽是共同形状，也不能据此认领库保存；这是方案 B 的实质公共缺口 |
 
 ### 源版本、许可与公开产物映射
 
-沿[应用 README](../../../packages/research/workflows/literature-analysis-graph/README.md)及[源契约映射](../../../packages/research/workflows/literature-analysis-graph/CONTRACT.md)复用：独立源包提交 `c5951a302ef052dee67f8acec2ca570eda4b7851`，runner **1.2.0**；当时上层 zotero-agents 提交 `2b4d611c8`。源许可 AGPL-3.0，Scholoom 声明 AGPL-3.0-only；源快照保持完整，必要来源和许可继续随分发保留。本次不迁入新上游代码，不修改该快照。
+沿[应用 README](../../../../packages/research/workflows/literature-analysis-graph/README.md)及[源契约映射](../../../../packages/research/workflows/literature-analysis-graph/CONTRACT.md)复用：独立源包提交 `c5951a302ef052dee67f8acec2ca570eda4b7851`，runner **1.2.0**；当时上层 zotero-agents 提交 `2b4d611c8`。源许可 AGPL-3.0，Scholoom 声明 AGPL-3.0-only；源快照保持完整，必要来源和许可继续随分发保留。本次不迁入新上游代码，不修改该快照。
 
 下表的 `references/` 和 `assets/` 均相对 `packages/research/workflows/literature-analysis-graph/source/literature-analysis/`；表格是实际产物映射，**不是拟定库 DTO**。四类知识内容使用六份公开文件表达，另有一份 Scholoom 过程文件。
 
@@ -75,7 +75,7 @@ flowchart TD
 | literature_matching_metadata_path | literature_matching_metadata.json／matching | `assets/render_schemas/literature_matching_metadata.schema.json`：literature_matching_metadata.v1，key_terms／methods／problems／datasets／exclude_terms。保留源数据；存它不等于实现语义索引 |
 | 无源字段 | process.md／process | TS 工厂在 314–332 行生成，含原 ResourceEvidence、图身份／版本、源 provenance 和 contentReads；只作原过程依据，不是完整库 manifest 或可信执行收据 |
 
-直接映射见 [product_runtime.py](../../../packages/research/workflows/literature-analysis-graph/skill_graph/product_runtime.py) 的 ARTIFACTS 与 `_artifacts`（20、591 行）：单公开产物最多 256 KiB，总量及 stdout 最多 1 MiB，检查私有目录归属及 UTF-8，返回角色／文件名／内容。TS 图再次检查模式和数量，完整模式六份加 process，仅评分模式 score 加 process。源 [output.schema.json](../../../packages/research/workflows/literature-analysis-graph/source/literature-analysis/assets/output.schema.json) 不能代替对实际角色、保存收据和正文的核查。
+直接映射见 [product_runtime.py](../../../../packages/research/workflows/literature-analysis-graph/skill_graph/product_runtime.py) 的 ARTIFACTS 与 `_artifacts`（20、591 行）：单公开产物最多 256 KiB，总量及 stdout 最多 1 MiB，检查私有目录归属及 UTF-8，返回角色／文件名／内容。TS 图再次检查模式和数量，完整模式六份加 process，仅评分模式 score 加 process。源 [output.schema.json](../../../../packages/research/workflows/literature-analysis-graph/source/literature-analysis/assets/output.schema.json) 不能代替对实际角色、保存收据和正文的核查。
 
 原 delivery 的真实样本为 Sandve 等（2013）*Ten Simple Rules for Reproducible Computational Research*，使用 MiniMax-M3.1-Flash 中国区；原文、成功及失败现场保存在 `/home/joshua/.cache/scholoom/literature-analysis-graph/runs/`。完整成功目录 `full-pdf-clean-uvoriosz/reruns/20261104T053742Z-a296d9`，评分成功目录 `score-pdf-64vmen5q/reruns/20261104T053740Z-07b8b1`。原验收核过非空绝对产物路径、源 schema 和 result mirror；引文范围为 Introduction 第 11–23 行、14 项。这里引用已归档记录，未重读缓存或重新运行。作者／页码、评分适用性、匹配元数据和源公开引文字段等已知观察照原 delivery 保留，不手改产物或 DB 来提升“质量”，也不以此阻断本切片。
 
@@ -83,14 +83,14 @@ flowchart TD
 
 | 问题 | 本树已实现事实 | 对知识成果的真实缺口 |
 | --- | --- | --- |
-| 库／文献／材料身份 | [catalog.ts](../../../packages/library/src/catalog.ts) 的 initialize／source／material／prepareMaterial 与 [schema.ts](../../../packages/library/src/schema.ts)：库 identity、sourceId、attachmentId、materialVersionId 分开；材料创建即分配身份，实际字节另核。字段不是 contentVersion | 新成果须有自己的稳定身份及版本语义，不能复用附件／阅读记录身份。分析目的、方法、实际材料版本和局限不能只保存在临时 DB |
-| 原库归属证据 | [resource-contracts.ts](../../../packages/protocol/src/resource-contracts.ts)（4–26 行）：library ref 只有 attachmentId／materialVersionId，basis 为材料版本；没有 libraryId。[harness runtime](../../../packages/harness/src/runtime.ts) 的 rememberCatalog 为题录上下文另存会话库身份 | 题录上下文绑定不等于每个历史 Graph 材料都已有原库证据。新接纳须明确核验库身份；不能把当前 status.id 回填为旧执行的已知事实。历史缺证支持范围须由主线定，不按 DOI／文件名／内容相似度推定 |
-| 附件文件归属 | [material-files.ts](../../../packages/library/src/material-files.ts) 的 capture／read／relocate／discard；托管路径按附件身份定位，hash 核材料内容，外链同内容重定位保留版本 | 可复用受保护文件原语和版本核验思想，不能为利用附件复制器把知识成果登记成附件；不新增无用途 hash 门禁。知识文件的候选、发布与元数据提交须有同一归属和失败核查 |
-| 分层状态 | [library.ts](../../../packages/protocol/src/library.ts)（54 行）及 catalog.ts（1886 行）固定 analysisState=notGenerated；附件状态独立为 available／missing／changed／unavailable | 尚无分析列表、正文、用途区分、历史成果、当前障碍或材料依赖接口；题录 revision 不代表正文材料或知识成果的版本 |
-| 回收及删除证据 | [trash.ts](../../../packages/library/src/trash.ts) 的 apply、clearAttachment、clearSource；[library-trash.ts](../../../packages/protocol/src/library-trash.ts) 目标仅 source／attachment。父题录回收阻断附件读取；恢复父不恢复独立回收的子对象；永久删除有 purging／pending、可信操作者和删除历史 | 新成果的可回收对象范围、父题录与依赖材料删除后的行为需定。当前 clearSource 逐表删除、永久清理按附件分页，没有通用级联；不能假设成果会自动清理。不得建立项目反向表 |
+| 库／文献／材料身份 | [catalog.ts](../../../../packages/library/src/catalog.ts) 的 initialize／source／material／prepareMaterial 与 [schema.ts](../../../../packages/library/src/schema.ts)：库 identity、sourceId、attachmentId、materialVersionId 分开；材料创建即分配身份，实际字节另核。字段不是 contentVersion | 新成果须有自己的稳定身份及版本语义，不能复用附件／阅读记录身份。分析目的、方法、实际材料版本和局限不能只保存在临时 DB |
+| 原库归属证据 | [resource-contracts.ts](../../../../packages/protocol/src/resource-contracts.ts)（4–26 行）：library ref 只有 attachmentId／materialVersionId，basis 为材料版本；没有 libraryId。[harness runtime](../../../../packages/harness/src/runtime.ts) 的 rememberCatalog 为题录上下文另存会话库身份 | 题录上下文绑定不等于每个历史 Graph 材料都已有原库证据。新接纳须明确核验库身份；不能把当前 status.id 回填为旧执行的已知事实。历史缺证支持范围须由主线定，不按 DOI／文件名／内容相似度推定 |
+| 附件文件归属 | [material-files.ts](../../../../packages/library/src/material-files.ts) 的 capture／read／relocate／discard；托管路径按附件身份定位，hash 核材料内容，外链同内容重定位保留版本 | 可复用受保护文件原语和版本核验思想，不能为利用附件复制器把知识成果登记成附件；不新增无用途 hash 门禁。知识文件的候选、发布与元数据提交须有同一归属和失败核查 |
+| 分层状态 | [library.ts](../../../../packages/protocol/src/library.ts)（54 行）及 catalog.ts（1886 行）固定 analysisState=notGenerated；附件状态独立为 available／missing／changed／unavailable | 尚无分析列表、正文、用途区分、历史成果、当前障碍或材料依赖接口；题录 revision 不代表正文材料或知识成果的版本 |
+| 回收及删除证据 | [trash.ts](../../../../packages/library/src/trash.ts) 的 apply、clearAttachment、clearSource；[library-trash.ts](../../../../packages/protocol/src/library-trash.ts) 目标仅 source／attachment。父题录回收阻断附件读取；恢复父不恢复独立回收的子对象；永久删除有 purging／pending、可信操作者和删除历史 | 新成果的可回收对象范围、父题录与依赖材料删除后的行为需定。当前 clearSource 逐表删除、永久清理按附件分页，没有通用级联；不能假设成果会自动清理。不得建立项目反向表 |
 | 备份及独立恢复 | catalog.ts（1934–2051 行）SQLite backup 后按快照 attachments 分页复制 managed 字节，外链和缺失记 exclusions；恢复新库身份、默认关闭写入／外发，保留对象身份及材料版本 | 库内新成果文件不会因放进任意目录自动进入备份。需按已提交成果清单纳入内容／版本及缺项，并在独立副本重建；不能依赖原项目或源过程库。成果变更须推进库 revision／dirty，否则自动备份不会发现 |
 | 迁移 | catalog.ts（155–168 行）只接受 user_version≤6，迁移前备份，升级至 6；SQL 为 0000–0005，journal 顶层 version="7" 是格式版本 | 不预占 0006 或假定 v7 布局。必须先接入笔记后重查真实迁移链、版本门与备份；当前迁移前副本仅数据库，不自动保护未来正文文件 |
-| 资源读取及重开 | [ResourceAccess](../../../packages/editor/src/resource-access.ts)（72、196、284、368 行）经所属端口 describe／read／document；库只走附件且正文只读。[manual.ts](../../../apps/kernel/src/manual.ts) 注入窄 library 端口，GUI 与执行共用资源路径 | 当前 ResourceRef 仅 project／library附件／render，无成果分支；descriptor、稳定相等性、库身份、basis、外发授权和工作台重开都需共同契约。不借 project 或 note 引用兜底，不开放成果正文编辑来扩大首批范围 |
+| 资源读取及重开 | [ResourceAccess](../../../../packages/editor/src/resource-access.ts)（72、196、284、368 行）经所属端口 describe／read／document；库只走附件且正文只读。[manual.ts](../../../../apps/kernel/src/manual.ts) 注入窄 library 端口，GUI 与执行共用资源路径 | 当前 ResourceRef 仅 project／library附件／render，无成果分支；descriptor、稳定相等性、库身份、basis、外发授权和工作台重开都需共同契约。不借 project 或 note 引用兜底，不开放成果正文编辑来扩大首批范围 |
 
 内容可读性与来源状态必须分开：已成功成果保留其历史正文，不因一次更新失败被清空；重新取用原材料仍核原身份与版本。来源删除／缺失／撤权时不能把保存的摘要当作已重新读取原文。父对象回收期间是否禁止成果正文读取、独立材料删除是否保留成果但带阻碍、永久删除的清理范围，须由主线明确为行为场景；Agent 的后续依赖工作仍按引用矩阵暂停，不因历史成果可读绕过。
 

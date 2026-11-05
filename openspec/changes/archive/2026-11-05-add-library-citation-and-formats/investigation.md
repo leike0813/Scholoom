@@ -33,8 +33,8 @@ flowchart LR
 
 - 现有 Quarto Pandoc 有 RIS reader、没有 writer，bibliojson 4.1.0 无 RIS writer 的结论沿原调查；本轮仅静态复核其 `lib/index.d.ts`，未重复运行格式探针。
 - 本树 `pnpm-lock.yaml`、`node_modules/.pnpm` 均无 Citation.js 包；从 editor 的 `createRequire(...).resolve()` 核对 `@citation-js/core` 和 `@citation-js/plugin-ris` 均为 `MODULE_NOT_FOUND`。已有 `@babel/runtime@7.29.7` 不表示其它候选依赖已具备。
-- 本树 `apps/zotero-host/resources` 只含资源说明、版本清单和日期表，没有 `RIS.js`。当前 [Host.export](../../../apps/zotero-host/src/main/host.ts) 和 [protocol/zotero](../../../packages/protocol/src/zotero.ts) 仅提供 BBT 的 BibTeX／BibLaTeX；这不是已安装的通用 RIS 导出能力。本轮不读取用户 Zotero 安装／profile 或其他工作树。
-- 沿 [bibliography.ts](../../../packages/editor/src/bibliography.ts)／[runtime.ts](../../../packages/editor/src/runtime.ts) 复用现有 editor 领域入口：输入 256KiB／1000条、结果 1MiB（含诊断），warnings 有独立预算。现有 [platform.editorCommand](../../../packages/protocol/src/editor.ts) 只允许 `quarto`／`latexmk`，宿主 [commandWorkspace](../../../apps/kernel/src/manual.ts) 同样只登记这两项。新增 Node writer 不是改一个格式字符串即可接入，须另行核定固定执行入口和受管注册；不得开放通用 Node／Shell 或撤回主线授权修复。
+- 本树 `apps/zotero-host/resources` 只含资源说明、版本清单和日期表，没有 `RIS.js`。当前 [Host.export](../../../../apps/zotero-host/src/main/host.ts) 和 [protocol/zotero](../../../../packages/protocol/src/zotero.ts) 仅提供 BBT 的 BibTeX／BibLaTeX；这不是已安装的通用 RIS 导出能力。本轮不读取用户 Zotero 安装／profile 或其他工作树。
+- 沿 [bibliography.ts](../../../../packages/editor/src/bibliography.ts)／[runtime.ts](../../../../packages/editor/src/runtime.ts) 复用现有 editor 领域入口：输入 256KiB／1000条、结果 1MiB（含诊断），warnings 有独立预算。现有 [platform.editorCommand](../../../../packages/protocol/src/editor.ts) 只允许 `quarto`／`latexmk`，宿主 [commandWorkspace](../../../../apps/kernel/src/manual.ts) 同样只登记这两项。新增 Node writer 不是改一个格式字符串即可接入，须另行核定固定执行入口和受管注册；不得开放通用 Node／Shell 或撤回主线授权修复。
 
 ### 两个已核定的上游选项
 
@@ -87,7 +87,7 @@ core 的 [fetchFile 模块][C10] 导入 sync-fetch-undici，网络能力会进�
 
 ### 可执行验收样本与可观察预期（待实现阶段运行）
 
-复用本树 [bibliography-fixture.ts](../../../tests/bibliography-fixture.ts) 的独立手写 `citationRecord`，CSL 字段以 [官方输入 schema](https://github.com/citation-style-language/schema/blob/master/schemas/input/csl-data.json) 为依据。A 的固定标签预期来自上述上游 simple fixture＋converters，而非本项目新 writer 的输出；保留上游 MIT 归属。依赖获准并真实准备后，可从本树执行以下 Node 24 检查；**本轮未运行**：
+复用本树 [bibliography-fixture.ts](../../../../tests/bibliography-fixture.ts) 的独立手写 `citationRecord`，CSL 字段以 [官方输入 schema](https://github.com/citation-style-language/schema/blob/master/schemas/input/csl-data.json) 为依据。A 的固定标签预期来自上述上游 simple fixture＋converters，而非本项目新 writer 的输出；保留上游 MIT 归属。依赖获准并真实准备后，可从本树执行以下 Node 24 检查；**本轮未运行**：
 
 ```sh
 node --input-type=module <<'JS'

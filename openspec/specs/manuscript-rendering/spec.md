@@ -79,3 +79,31 @@ stateDiagram-v2
 
 - **WHEN** 有效全局会话在库授权内导入书目或生成引用
 - **THEN** 沿原工作域执行固定书目转换并取得结果，不要求伪造项目身份，不开放未绑定的通用命令或目标项目写入；执行失效和目标只读访问仍被拒绝
+
+### Requirement: 独立固定 RIS writer 模块
+
+editor 的独立 writer SHALL 复用指定补丁后的成熟 text writer，仅接受有界纯 CSL JSON 对象数组，保留完整正式键及可表达中文／非 BMP 文本，不自动生成、缩写或重命名键。输入控制字符、非法 Unicode、共享／循环引用、无效键或超限 SHALL 在发布 text 前明确失败；候选 reader 的归一损失仅作诊断，不能据其截断否决实际完整输出的键。成功结果 SHALL 仅含有界 text／warnings，字段损失与诊断截断可识别，不宣称无损。
+
+独立 entry SHALL 只消费有界 UTF-8 JSON stdin，拒绝额外执行参数，错误使用共同 errorInfo 且不返回 text。缺依赖及 signal 终止不能当作成功。普通 Node 接入只取得固定 entry URL，不加载候选依赖；公共书目操作、库、broker 及 UI 的 RIS 支持沿下述共同受管导出契约接线验证。
+
+#### Scenario: 候选 reader 截断可表达的键
+
+- **WHEN** 固定输入的正式键含值内分隔形状或超过旧 writer 的20单元限制
+- **THEN** 实际 RIS 输出保持完整且不碰撞，候选 reader 的变化单列诊断，独立读取器按独立预期核对
+
+#### Scenario: 非法输入与完整结果超限
+
+- **WHEN** 输入试图插入记录／标签、不是纯 JSON 树、缺少正式键，或完整 text／warnings JSON 超出容量
+- **THEN** 返回有界结构化错误且不发布 text，不改输入、不以替换字符或删字段冒充成功
+
+### Requirement: 共同受管 RIS 导出
+
+书目转换、库选择输出及工作台 SHALL 经同一受管固定writer支持RIS导出；库输出只使用明确保存的题录修订及正式键，缺键失败，不改名、不借sourceId补位。宿主 SHALL 固定Node及entry，内部调用不接受执行参数；工作域、授权、容量、取消和停止未知沿原共同执行契约。字段损失及候选／独立reader的归一 SHALL 分开诊断；失败不发布text，界面保持选择、草稿及旧请求归属。
+
+#### Scenario: 正式键导出与独立读回
+- **WHEN** 用户选择有正式键的文献并明确导出RIS
+- **THEN** 通过真实受管writer产生可下载.ris，完整键及可表达Unicode保留，独立读回差异明确，不调用模型
+
+#### Scenario: 固定入口与原授权失效
+- **WHEN** 调用方试图替换入口或追加参数，或排队期间原workspace／执行身份／权限变化
+- **THEN** 拒绝执行或交付；缺包、非零退出和停止未知不得作为成功，保留需核查的原占用及已有成果

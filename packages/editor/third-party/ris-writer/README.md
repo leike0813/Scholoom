@@ -1,6 +1,6 @@
 # RIS writer 的固定复用来源
 
-本目录随独立 writer entry 分发。它记录实际使用的六包闭包，不表示库／工作台 RIS 导出已经接线或完成三平台分发验收。
+本目录随独立 writer entry 分发，记录实际使用的六包闭包。库／工作台 RIS 导出经固定受管入口执行；Linux开发产品路径与三平台分发验收分别记录。
 
 | 包 | 精确版本 | 上游来源及许可 |
 | --- | --- | --- |
@@ -15,4 +15,4 @@ date/name 的对应发布包及上述源码树没有独立 LICENSE 或明确版�
 
 name 的上游 input 源码包含外部姓名处理材料来源注释，发布源码原样保留。date 归档包含所指提交中未找到同路径源码的 lib/formats/edtf.js；发布版本／完整性与官方元数据对应，未宣称逐文件等同于该提交。版本专属版权通知、外部来源义务和完整源码对应关系仍是对外分发前需核清的限制。
 
-模块仅从固定 CSL 对象数组加载已声明的 CJS main，不接受 URL 输入探测、插件或调用方配置。warnings 的 candidateRoundTrip 比较来自 Citation.js 自带 reader，可能同时反映 writer 损失和 reader 归一；不称为独立无损证明。实际独立 Pandoc reader 另有日期和空白归一，应在受管产品接线时单独核对。当前普通内核只取得固定 entry URL，不因此加载六包。
+模块仅从固定 CSL 对象数组加载已声明的 CJS main，不接受 URL 输入探测、插件或调用方配置。warnings 的 candidateRoundTrip 比较来自 Citation.js 自带 reader，可能同时反映 writer 损失和 reader 归一；不称为独立无损证明。受管产品路径另用独立 Pandoc reader 读回，日期和空白归一单独报告。普通内核只取得固定 entry URL，不因此加载六包。

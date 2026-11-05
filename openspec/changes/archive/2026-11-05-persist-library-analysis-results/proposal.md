@@ -38,8 +38,8 @@
 
 ## 决策与授权依据
 
-- 已确认内容与归属：[分层知识 #33](../../../.scratch/scholoom-foundations/issues/33-layered-literature-knowledge.md#answer)、[分析维护 #34](../../../.scratch/scholoom-foundations/issues/34-analysis-synthesis-maintenance.md#answer)、[工作区承接 #35](../../../.scratch/scholoom-foundations/issues/35-research-workspace-context.md#answer)、[文献职责](../../../.scratch/domain-development/issues/02-literature-knowledge-scope.md#answer)、[项目资产及引用矩阵](../../../.scratch/domain-development/issues/03-project-research-assets-scope.md#材料引用行为矩阵)、[科研 Graph 职责](../../../.scratch/domain-development/issues/04-research-methods-scope.md#answer)。自动维护是后续已确认产品方向，本次手动持久化切片不承诺实现它。
-- 复用及验收事实：[convert-literature-analysis-to-graph delivery](../archive/2026-11-04-convert-literature-analysis-to-graph/delivery.md)。用户已接受当前样本效果，保留源局限，不再次将语义质量当作本功能开工阻塞。
+- 已确认内容与归属：[分层知识 #33](../../../../.scratch/scholoom-foundations/issues/33-layered-literature-knowledge.md#answer)、[分析维护 #34](../../../../.scratch/scholoom-foundations/issues/34-analysis-synthesis-maintenance.md#answer)、[工作区承接 #35](../../../../.scratch/scholoom-foundations/issues/35-research-workspace-context.md#answer)、[文献职责](../../../../.scratch/domain-development/issues/02-literature-knowledge-scope.md#answer)、[项目资产及引用矩阵](../../../../.scratch/domain-development/issues/03-project-research-assets-scope.md#材料引用行为矩阵)、[科研 Graph 职责](../../../../.scratch/domain-development/issues/04-research-methods-scope.md#answer)。自动维护是后续已确认产品方向，本次手动持久化切片不承诺实现它。
+- 复用及验收事实：[convert-literature-analysis-to-graph delivery](../2026-11-04-convert-literature-analysis-to-graph/delivery.md)。用户已接受当前样本效果，保留源局限，不再次将语义质量当作本功能开工阻塞。
 - 2026-11-04原调查工作包仅授权proposal／investigation，8e16cbc已经交付。2026-11-05用户要求“各工作树已完成工作，请检查并推进下一阶段”，主线完成笔记接入后收束方案A，并沿持续开发、并行、提交及同步授权推进本变更；当前首片为规划齐备后的原库身份依据，后续按实际接口逐片派发，不扩大依赖安装、系统部署或真实模型调用范围。
 - 当前首片基线为主线保全快进后的 `42279ac`，开工时 Git 干净；原 `8e16cbc` 调查已合入，库笔记已接入并归档。`openspec list --json` 确认 root 为本工作树。
 - 2026-11-05本轮交接授权补齐全部规划，随后仅实施新 registered 执行的宿主原库身份绑定，允许必要 protocol／harness／kernel、原回归及实际说明并提交。不新增库表，不改 library／editor／UI，不修改其它树；不安装依赖、开开发服务器、调用真实模型、push、再同步／切分支或归档。其余接纳、存储及资源任务等待主线接收首片后另行安排唯一写者。
