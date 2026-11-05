@@ -22,11 +22,11 @@
 
 ## Capabilities
 
-以下是后续需要细化的行为范围，本轮不写 delta specs，也不声明 `skip_specs`。
+本变更的行为契约由下列 delta specs 承载，不声明 `skip_specs`。
 
 ### New Capabilities
 
-- `library-analysis-results`：候选 capability，独立库分析成果的显式接纳、版本／来源核查、有界发现读取和生命周期；名称及与现有规格的拆分由主线确定。
+- `library-analysis-results`：独立库分析成果的显式接纳、版本／来源核查、有界发现读取和生命周期。
 
 ### Modified Capabilities
 
@@ -34,12 +34,12 @@
 - `workbench-resources`：独立库成果的共同资源读取／重开，与普通只读附件和笔记区分。
 - `research-capabilities`：交接原图真实角色成果与调用出处；独立表达项目分析交付和库保存结果，不改变既有 `@1` 调用的保存契约。
 
-`literature-attachments` 的材料身份、版本和状态作为依赖复用；是否需要增补行为规格，待主线选择生命周期接缝后确定，不能先赋予附件知识成果语义。
+`literature-attachments` 的材料身份、版本和状态作为依赖复用，其合同保持；分析成果的生命周期单独定义，不赋予附件知识成果语义。
 
 ## 决策与授权依据
 
 - 已确认内容与归属：[分层知识 #33](../../../.scratch/scholoom-foundations/issues/33-layered-literature-knowledge.md#answer)、[分析维护 #34](../../../.scratch/scholoom-foundations/issues/34-analysis-synthesis-maintenance.md#answer)、[工作区承接 #35](../../../.scratch/scholoom-foundations/issues/35-research-workspace-context.md#answer)、[文献职责](../../../.scratch/domain-development/issues/02-literature-knowledge-scope.md#answer)、[项目资产及引用矩阵](../../../.scratch/domain-development/issues/03-project-research-assets-scope.md#材料引用行为矩阵)、[科研 Graph 职责](../../../.scratch/domain-development/issues/04-research-methods-scope.md#answer)。自动维护是后续已确认产品方向，本次手动持久化切片不承诺实现它。
 - 复用及验收事实：[convert-literature-analysis-to-graph delivery](../archive/2026-11-04-convert-literature-analysis-to-graph/delivery.md)。用户已接受当前样本效果，保留源局限，不再次将语义质量当作本功能开工阻塞。
 - 2026-11-04原调查工作包仅授权proposal／investigation，8e16cbc已经交付。2026-11-05用户要求“各工作树已完成工作，请检查并推进下一阶段”，主线完成笔记接入后收束方案A，并沿持续开发、并行、提交及同步授权推进本变更；当前首片为规划齐备后的原库身份依据，后续按实际接口逐片派发，不扩大依赖安装、系统部署或真实模型调用范围。
-- 基线：dev `6749cb2`，本树合并提交 `eb084c1e84a622526411237a794e8e09ccdcc9e0`。本轮开始 Git 干净，`openspec list --json` 确认 root 为本工作树，`openspec list --specs --json` 已核对现有 capability。
-- `literature-workbench` 独占活跃 `add-library-notes-workbench` 的 notes／schema／migrations；未提交设计只用来识别依赖。本轮不改该树、library schema／migrations、protocol 或其他生产代码，不安装依赖、运行服务／模型、push、同步／切分支、reset 或归档。
+- 当前首片基线为主线保全快进后的 `42279ac`，开工时 Git 干净；原 `8e16cbc` 调查已合入，库笔记已接入并归档。`openspec list --json` 确认 root 为本工作树。
+- 2026-11-05本轮交接授权补齐全部规划，随后仅实施新 registered 执行的宿主原库身份绑定，允许必要 protocol／harness／kernel、原回归及实际说明并提交。不新增库表，不改 library／editor／UI，不修改其它树；不安装依赖、开开发服务器、调用真实模型、push、再同步／切分支或归档。其余接纳、存储及资源任务等待主线接收首片后另行安排唯一写者。

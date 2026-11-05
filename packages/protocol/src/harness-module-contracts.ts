@@ -2,7 +2,7 @@ import { delegationInternalOperations } from './delegation-contracts.js';
 import {
   graphExecutionSchema,
   graphResumeInputSchema,
-  registeredGraphSchema,
+  registeredGraphSelectionSchema,
 } from './graph-contracts.js';
 import {
   harnessSnapshotSchema,
@@ -98,7 +98,7 @@ export const harnessModuleOperations = {
   },
   'harness.startGraph': {
     params: object(
-      { ...session, instructionId: id, text: content, execution: registeredGraphSchema },
+      { ...session, instructionId: id, text: content, execution: registeredGraphSelectionSchema },
       ['projectId', 'sessionId', 'instructionId', 'text', 'execution'],
     ),
     result: object({ instructionId: id, runId: id }, ['instructionId', 'runId']),

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, rename, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -198,6 +198,7 @@ test('execution history follows real graph attempts, independent starts and rest
       .poll(async () => (await app.snapshot(scope)).run?.state, { timeout: 20000 })
       .toBe('waiting');
     expect((await app.snapshot(scope)).run?.graph?.originInstructionId).toBe(first.instructionId);
+    expect((await app.snapshot(scope)).run?.graph?.libraryId).toBeUndefined();
     expect(await app.startGraph(first)).toEqual(accepted);
     const ordinary = {
       ...scope,
@@ -312,6 +313,381 @@ test('execution history follows real graph attempts, independent starts and rest
     await app.close();
   }
 });
+
+for (const legacy of [false, true]) {
+  test(`library graph history ${legacy ? 'preserves legacy absence during resume' : 'binds the original library across restart and a restored library'}`, async () => {
+    // @ts-expect-error Source fixture is deliberately not production registration.
+    const { graphs } = await import('../fixtures/domain-execution-worker/graphs.mjs');
+    const root = await mkdtemp(join(tmpdir(), 'scholoom-history-library-'));
+    const profile = join(root, 'profile');
+    const options = {
+      environment: {},
+      executionGraphs: graphs,
+      workerEntry: new URL('../fixtures/domain-execution-worker/worker.mjs', import.meta.url),
+    };
+    let app = new KernelApplication(profile, options);
+    try {
+      await app.initialize();
+      const project = await app.call('project.create', {
+        path: join(root, 'project'),
+        trust: 'trusted',
+      });
+      const session = await app.call('session.create', { projectId: project.id });
+      const scope = { projectId: project.id, sessionId: session.id };
+      await app.call('library.grant', { read: true, write: true, send: true, autoBackup: false });
+      const path = join(root, 'paper.txt');
+      await writeFile(path, 'Independent library evidence for graph history.');
+      const batch = await app.call('library.importFiles', {
+        batchId: randomUUID(),
+        paths: [path],
+        storage: 'managed',
+        purpose: '正文',
+        version: 'unspecified',
+        origin: 'history-fixture',
+      });
+      await expect
+        .poll(async () => (await app.call('library.batch', { batchId: batch.id })).batch.state)
+        .toBe('completed');
+      const attachmentId = (await app.call('library.batch', { batchId: batch.id })).entries[0]
+        ?.attachmentId;
+      assert(attachmentId);
+      const attachment = await app.call('library.attachment', { attachmentId });
+      const materials = [
+        {
+          ref: {
+            source: 'library' as const,
+            attachmentId,
+            materialVersionId: attachment.materialVersionId,
+          },
+          basis: attachment.materialVersionId,
+        },
+      ];
+      const first = {
+        ...scope,
+        instructionId: randomUUID(),
+        text: 'Read the original library and wait.',
+        execution: {
+          kind: 'registered' as const,
+          graphId: 'durable-resource',
+          version: '1',
+          config: { outputPath: 'library-result.md', operationId: randomUUID() },
+          materials,
+          workDomain: { kind: 'project' as const, ...scope },
+        },
+      };
+      const libraryId = (await app.call('library.status', {})).id;
+      const accepted = await app.startGraph(first);
+      await expect
+        .poll(async () => (await app.snapshot(scope)).run?.state, { timeout: 20000 })
+        .toBe('waiting');
+      const run = (await app.harness.executions({ ...scope, runId: accepted.runId })).runs[0];
+      expect(run?.graph).toMatchObject({
+        libraryId,
+        materials,
+        originInstructionId: first.instructionId,
+      });
+      const database = app.projects.get(project.id).database;
+      if (legacy) {
+        database
+          .prepare("UPDATE runs SET value = json_remove(value, '$.graph.libraryId') WHERE id = ?")
+          .run(accepted.runId);
+        database
+          .prepare('INSERT INTO meta (key, value) VALUES (?, ?)')
+          .run(`catalog-library-context:${session.id}`, libraryId);
+      } else {
+        const continuation = {
+          ...scope,
+          instructionId: randomUUID(),
+          text: 'Keep waiting.',
+          materials: [],
+        };
+        expect((await app.harness.send(continuation)).runId).toBe(accepted.runId);
+        await expect.poll(async () => (await app.snapshot(scope)).run?.state).toBe('waiting');
+        await app.call('session.cancel', scope);
+        await expect.poll(async () => (await app.snapshot(scope)).run?.state).toBe('cancelled');
+        const retry = await app.harness.send({ ...continuation, instructionId: randomUUID() });
+        expect(retry.runId).not.toBe(accepted.runId);
+        await expect
+          .poll(async () => (await app.snapshot(scope)).run?.state, { timeout: 20000 })
+          .toBe('waiting');
+        expect(
+          (await app.harness.executions({ ...scope, runId: retry.runId })).runs[0]?.graph,
+        ).toMatchObject({
+          libraryId,
+          originInstructionId: first.instructionId,
+          materials,
+        });
+      }
+      const original = await app.harness.executions({
+        ...scope,
+        instructionId: first.instructionId,
+      });
+      const status = app.library.status.bind(app.library);
+      app.library.status = () => {
+        throw new Error('An accepted instruction must not rebind the library.');
+      };
+      try {
+        expect(await app.startGraph(first)).toEqual(accepted);
+      } finally {
+        app.library.status = status;
+      }
+      let restoredLibrary: string | undefined;
+      if (!legacy) {
+        const backup = await app.call('library.backup', {});
+        const restored = await app.call('library.restore', {
+          backupId: backup.id,
+          destination: join(root, 'restored'),
+        });
+        restoredLibrary = join(restored.directory, 'library');
+      }
+      await app.close();
+      if (restoredLibrary) {
+        await rename(join(profile, 'library'), join(root, 'original-library'));
+        await rename(restoredLibrary, join(profile, 'library'));
+      }
+      app = new KernelApplication(profile, options);
+      await app.initialize();
+      await app.call('library.grant', { read: true, write: true, send: true, autoBackup: false });
+      expect(
+        await app.harness.executions({ ...scope, instructionId: first.instructionId }),
+      ).toEqual(original);
+      expect(await app.startGraph(first)).toEqual(accepted);
+      const continuing = {
+        ...scope,
+        instructionId: randomUUID(),
+        text: '{"approve":true}',
+        materials: [],
+      };
+      if (legacy) {
+        expect((await app.harness.send(continuing)).runId).toBe(accepted.runId);
+        await expect
+          .poll(async () => (await app.snapshot(scope)).run?.state, { timeout: 20000 })
+          .toBe('completed');
+        expect(
+          (await app.harness.executions({ ...scope, runId: accepted.runId })).runs[0]?.graph
+            ?.libraryId,
+        ).toBeUndefined();
+      } else {
+        const newLibraryId = (await app.call('library.status', {})).id;
+        expect(newLibraryId).not.toBe(libraryId);
+        await expect(app.harness.send(continuing)).rejects.toMatchObject({
+          code: 'instanceMismatch',
+        });
+        expect(
+          await app.harness.executions({ ...scope, instructionId: continuing.instructionId }),
+        ).toEqual({ runs: [] });
+        const independent = {
+          ...first,
+          instructionId: randomUUID(),
+          execution: {
+            ...first.execution,
+            config: { outputPath: 'new-library-result.md', operationId: randomUUID() },
+          },
+        };
+        const next = await app.startGraph(independent);
+        await expect
+          .poll(async () => (await app.snapshot(scope)).run?.state, { timeout: 20000 })
+          .toBe('waiting');
+        expect(
+          (await app.harness.executions({ ...scope, runId: next.runId })).runs[0]?.graph,
+        ).toMatchObject({
+          libraryId: newLibraryId,
+          materials,
+          originInstructionId: independent.instructionId,
+        });
+        expect(
+          await app.harness.executions({ ...scope, instructionId: first.instructionId }),
+        ).toEqual(original);
+      }
+    } finally {
+      await app.close();
+    }
+  });
+}
+
+test('model registered execution retains the library guard after acquiring its model lease', async () => {
+  // @ts-expect-error Source fixture only acquires the real model lease; it sends no model HTTP.
+  const { modelGraphs } = await import('../fixtures/domain-execution-worker/worker-model.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-history-library-model-'));
+  const app = new KernelApplication(join(root, 'profile'), {
+    environment: { MINIMAX_CN_API_KEY: 'synthetic' },
+    executionGraphs: modelGraphs,
+    workerEntry: new URL('../fixtures/domain-execution-worker/worker-model.mjs', import.meta.url),
+  });
+  const status = app.library.status.bind(app.library);
+  try {
+    await app.initialize();
+    const project = await app.call('project.create', {
+      path: join(root, 'project'),
+      trust: 'trusted',
+    });
+    const session = await app.call('session.create', { projectId: project.id });
+    const scope = { projectId: project.id, sessionId: session.id };
+    await app.call('library.grant', { read: true, write: true, send: true, autoBackup: false });
+    const path = join(root, 'paper.txt');
+    await writeFile(path, 'The model lease must not authorize a replacement library.');
+    const batch = await app.call('library.importFiles', {
+      batchId: randomUUID(),
+      paths: [path],
+      storage: 'managed',
+      purpose: '正文',
+      version: 'unspecified',
+      origin: 'model-identity-fixture',
+    });
+    await expect
+      .poll(async () => (await app.call('library.batch', { batchId: batch.id })).batch.state)
+      .toBe('completed');
+    const attachmentId = (await app.call('library.batch', { batchId: batch.id })).entries[0]
+      ?.attachmentId;
+    assert(attachmentId);
+    const attachment = await app.call('library.attachment', { attachmentId });
+    const libraryId = status().id;
+    const execute = app.models.execution.bind(app.models);
+    let leases = 0;
+    app.models.execution = async (...args) => {
+      const access = await execute(...args);
+      return {
+        ...access,
+        acquire: async () => {
+          const lease = await access.acquire();
+          leases++;
+          app.library.status = () => ({ ...status(), id: 'replacement-library' });
+          return lease;
+        },
+      };
+    };
+    const accepted = await app.startGraph({
+      ...scope,
+      instructionId: randomUUID(),
+      text: 'Acquire a lease, then read the library.',
+      execution: {
+        kind: 'registered',
+        graphId: 'durable-resource',
+        version: '1',
+        workDomain: { kind: 'project', ...scope },
+        config: { outputPath: 'must-not-exist.md', operationId: randomUUID(), modelRequests: 1 },
+        materials: [
+          {
+            ref: {
+              source: 'library',
+              attachmentId,
+              materialVersionId: attachment.materialVersionId,
+            },
+            basis: attachment.materialVersionId,
+          },
+        ],
+      },
+    });
+    await expect
+      .poll(async () => (await app.snapshot(scope)).run?.state, { timeout: 20000 })
+      .toBe('failed');
+    expect(leases).toBe(1);
+    expect(
+      (await app.harness.executions({ ...scope, runId: accepted.runId })).runs[0]?.graph?.libraryId,
+    ).toBe(libraryId);
+    await expect(stat(join(project.path, 'must-not-exist.md'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+  } finally {
+    app.library.status = status;
+    await app.close();
+  }
+});
+
+for (const boundary of ['material', 'commit']) {
+  test(`a library identity change during graph ${boundary} checking does not accept a new instruction`, async () => {
+    // @ts-expect-error Source fixture is deliberately not production registration.
+    const { graphs } = await import('../fixtures/domain-execution-worker/graphs.mjs');
+    const root = await mkdtemp(join(tmpdir(), 'scholoom-history-library-race-'));
+    const app = new KernelApplication(join(root, 'profile'), {
+      environment: {},
+      executionGraphs: graphs,
+    });
+    const originalStatus = app.library.status.bind(app.library);
+    const originalNote = app.library.note.bind(app.library);
+    try {
+      await app.initialize();
+      const project = await app.call('project.create', {
+        path: join(root, 'project'),
+        trust: 'trusted',
+      });
+      const session = await app.call('session.create', { projectId: project.id });
+      const scope = { projectId: project.id, sessionId: session.id };
+      await app.call('library.grant', { read: true, write: true, send: true, autoBackup: false });
+      const libraryId = originalStatus().id;
+      const note = await app.call('library.createNote', {
+        libraryId,
+        noteId: randomUUID(),
+        title: 'graph source',
+        content: 'Material identity check.',
+      });
+      const changed = randomUUID();
+      const switchIdentity = () => {
+        app.library.status = () => ({ ...originalStatus(), id: changed });
+      };
+      if (boundary === 'material')
+        app.library.note = async (...args) => {
+          const result = await originalNote(...args);
+          switchIdentity();
+          return result;
+        };
+      const input = {
+        ...scope,
+        instructionId: randomUUID(),
+        text: 'Check a new source.',
+        materials: [],
+      };
+      const execution = {
+        kind: 'registered' as const,
+        graphId: 'durable-resource',
+        version: '1',
+        config: { outputPath: 'result.md', operationId: randomUUID() },
+        materials: [
+          { ref: { source: 'note' as const, libraryId, noteId: note.note.id }, basis: note.basis },
+        ],
+        workDomain: { kind: 'project' as const, ...scope },
+      };
+      await expect(
+        app.harness.send(
+          input,
+          undefined,
+          execution,
+          boundary === 'commit' ? switchIdentity : undefined,
+        ),
+      ).rejects.toMatchObject({ code: 'instanceMismatch' });
+      expect(
+        await app.harness.executions({ ...scope, instructionId: input.instructionId }),
+      ).toEqual({ runs: [] });
+      app.library.status = originalStatus;
+      app.library.note = originalNote;
+      for (const extra of [{ libraryId }, { config: { ...execution.config, libraryId } }])
+        await expect(
+          app.startGraph({ ...input, execution: { ...execution, ...extra } }),
+        ).rejects.toMatchObject({ code: 'invalidRequest' });
+      const forged = {
+        ...scope,
+        instructionId: randomUUID(),
+        invocationId: randomUUID(),
+        text: input.text,
+        graphId: execution.graphId,
+        version: execution.version,
+        config: execution.config,
+        materials: execution.materials,
+        libraryId,
+      };
+      await expect(app.call('research.requestGraph', forged)).rejects.toMatchObject({
+        code: 'invalidRequest',
+      });
+      await expect(app.startResearchGraph(forged)).rejects.toMatchObject({
+        code: 'invalidRequest',
+      });
+    } finally {
+      app.library.status = originalStatus;
+      app.library.note = originalNote;
+      await app.close();
+    }
+  });
+}
 
 test('execution history bounds encoded pages and preserves unlinked legacy records', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-history-size-'));
