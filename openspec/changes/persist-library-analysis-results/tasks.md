@@ -1,6 +1,6 @@
 # 执行任务
 
-本变更按主线方案A推进。第1组和第2组均已由主线接入验收，第2组接入为297a081；3.1由7afd377接入。literature-workbench在2591257基线上完成3.2的资源、宿主授权及共享union适配，等待主线接收，整体7/10。3.3及第4组未实施；任务存在不构成额外依赖、系统部署或真实模型授权。
+本变更按主线方案A推进。第1组和第2组均已由主线接入验收，第2组接入为297a081；3.1由7afd377接入，3.2由4d9de6a接入，主线514845c补齐最终外发的同步生命周期核查并实跑回归。整体7/10；下一片由literature-workbench实施3.3及4.1，4.2留主线最终接入。任务存在不构成额外依赖、系统部署或真实模型授权。
 
 ```mermaid
 flowchart LR
@@ -37,4 +37,4 @@ flowchart LR
 
 ## 续做入口
 
-3.1主线接入证据见同一delivery。接续先实施design的“第3.2片：独立只读资源”及对应任务，再接3.3产品发现／人工动作，最后由第4组验完整双宿主路径。接缝沿research.acceptAnalysis／accept_library_analysis及既有library读取接口；原图事实与当前操作者授权分开，原库缺证不补造。不以CLI ready或工件存在当作整体验收。
+3.2主线接收证据见同一delivery；按design“第3.3片与4.1”推进真实产品入口及双宿主闭环。接缝沿research.acceptAnalysis／accept_library_analysis、共同analysis资源及既有library读取接口；原图事实与当前操作者授权分开，原库缺证不补造。不以CLI ready或工件存在当作整体验收。

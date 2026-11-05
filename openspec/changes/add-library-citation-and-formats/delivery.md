@@ -1,5 +1,13 @@
 # 实际交付与交接
 
+## 主线独立 writer 模块接收（2026-11-05）
+
+84e1b50由4d57112无冲突接入，第5节完成、整体10/11，公开RIS导出仍未接线，1.4不勾、不归档。用户的精确六包离线授权持续有效；主线从已核验树只复制六个新包目录及两个editor相对链接，不覆盖现有路径、不下载或恢复其它依赖。实际主线lock与旧importer／package／snapshot核对、唯一补丁逐字核对及证据见[persist主线3.2接收](../persist-library-analysis-results/delivery.md#主线第32片接收修复及产品入口安排2026-11-05)。
+
+主线真实writer15项、原Pandoc书目6项均在118组合首轮通过；首轮109/118及9项旧worker就绪超时、后续77项资源／报告修复复验及双宿主4项结果分别保留，不以合并统计掩盖失败。规范／契约独审对RIS模块无确证P1/P2；资源外发P2已在所属路径修复。已有Linux解包目录writer/entry与主线dist一致，独立Node24完整含分隔形状的中文／非BMP键冒烟通过；未在主线重新打包或宣称对外发布。date/name的真实许可／外部来源限制沿third-party README保留。
+
+下一片由生态线按design“第1.4片”交付内部固定受管端口、共享预算／损失诊断、原正式键与修订核查、普通／全局Agent授权、库输出和真实双宿主下载。主线已更新共同UI规范，生态线不并写文献分析UI、research查询或公共styles。只在实际全部接通并验收后勾1.4；不新增或升级依赖、不运行真实模型或开发服务器，完整许可证据和其它平台分发不冒称通过。
+
 ## 主线固定 argv 接入验收（2026-11-05）
 
 主线以fdc8a3c接收b9c60bb，保留已合入库笔记、库成果及3.1；只处理design中同一依赖授权的文档冲突，代码无冲突。直接Node/tsc重建受影响kernel及共同protocol／harness／research，刷新运行资产。实际组合命令和模拟边界详见[persist主线3.1验收](../persist-library-analysis-results/delivery.md#主线第31片接入验收2026-11-05)，证据在`/home/joshua/.cache/scholoom-analysis-acceptance-main-20261105/`。

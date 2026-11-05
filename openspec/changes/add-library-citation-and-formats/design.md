@@ -125,6 +125,16 @@ flowchart LR
 
 写集为 `apps/kernel/src/commands.ts`、原 `managed-commands.spec.ts`／`platform-command-contracts.spec.ts` 和本 change 的 design／tasks／delivery。用已有 process.execPath 与固定合成 command.mjs 验证真实受管启动，不安装 Citation.js 或增加 RIS entry。既有 broker 两条通用入口必须同样拒绝固定项参数替换／追加；队列绑定、权限／实例、取消、容量和未知效果沿实际内核／进程路径验证。仅重建受影响内核产物并跑定向测试、类型、架构和格式；不重复 UI／真实模型验收，不改变1.4状态。
 
+## 第1.4片：受管执行、共同库与产品导出
+
+独立writer已接入后，生态线拥有原上表的platform.editorRisWriter内部schema／类型、EditorPorts／bibliography、manual装配／固定CommandWorkspace、architecture、catalog.format正式键核对、LibraryCitationActions及对应内核／双宿主测试；不改分析资源／接纳UI、其原调用查询、公共styles或UI规范。docs/ui-design/README.md的RIS产品约定由主线维护，避免并行写入。既有六包／补丁版本固定，不再扩大依赖。
+
+内部操作只接workspaceId及有界CSL JSON输入，结果复用书目text／warnings schema，不接受可执行程序、entry、args、cwd、env、URL、插件或调用方超时。宿主用当前独立Node的process.execPath和分发内固定risWriterEntry装配fixedArgs；ManagedCommands调用方args固定为空，复用原30s书目时限和准入／取消／unknown。真实entry的退出、共同errorInfo与有界JSON结果须核验，不将非零退出、signal、缺包／缺entry或坏输出变成成功，不用裸进程回退。普通内核仍只导出entry URL，不提前加载writer。
+
+RIS分支沿原EditorRuntime transient/workspace和上下文，收敛writer／bibliography共有的输入／条数／结果／warnings预算和逐字段损失诊断，保留职责不同的RIS纯JSON及字符校验；不复制serializer或另造CSL映射。成熟writer实际生成后，沿原受管Pandoc独立读回并标明其日期／空白等归一；候选reader诊断与独立reader分别说明。单次保存／格式转换不调用模型。catalog.format以已保存修订和正式键组装CSL；RIS也必须已有正式键，缺键失败，不用sourceId／临时键补位，不套BibTeX专用字符限制。输出后再次核所选修订和原权限。
+
+人工、项目Agent及application会话经同一内部提供者；targetRead保持拒绝，排队后重查原workspace、完整执行身份及read/send，不向通用Node命令开放自由参数。未知停止继续保留容量／workspace，不因根进程消失假定成功。原弹窗只增加已接通的RIS选项及.ris下载，保原选择／样式／语言／用途变化失效和草稿／未知键回执保护。真实双宿主从选择题录、设置正式键、导出到下载字节及独立reader核对；实际内部ManagedNode／broker／库接线，外部模型仅在Agent测试受控。再核实际Linux目录包entry及六包CJS资源；现有许可缺项如实保留，不因此称对外分发已通过。完成1.4才勾选并独立提交，主线接入前不归档。
+
 ## 下一片：离线依赖与独立 writer 模块
 
 固定argv公共补充已由fdc8a3c接收。为避免与库成果3.2的共同ResourceRef／宿主资源授权并写，zotero-ecosystem本轮独占精确六包manifest／lock／补丁、`ris-writer.ts`与固定`ris-writer-entry.ts`、`node.ts`的entry URL导出、必要分发资源及第三方说明、模块接口测试及本change工件。`node.ts`只导出固定URL，不从常规内核加载writer依赖；固定模块按Node24实际包入口复用CJS writer，不自行重写serializer。stdin限长后JSON.parse，有界树／字符串／键校验和有界结果均沿已核验原型与现有256KiB／1000条／1MiB预算；结果只有固定text/warnings或共同结构化错误，不能接受脚本／argv／URL／插件或配置。

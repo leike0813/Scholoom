@@ -726,16 +726,16 @@ Codex／gpt-6.1-sol／high保持。所有树先停止并保全原提交祖先，
 
 ## 2026-11-05：库成果模块接收后的开发线
 
-库笔记已接收归档，原库身份首片及库成果第2组已接收；3.1显式接纳810100d由7afd377接入，固定argv公共补充b9c60bb由fdc8a3c接入，主线组合88/88通过。实际验证与独审范围记录于各change同一delivery。RIS原型49ad779仍仅为产品候选，两个change均未整体交付、不归档。用户已允许精确六包项目内离线接入及唯一补丁，范围沿引用格式design／delivery，不另建进度账本。
+库笔记已接收归档，库成果3.2由4d9de6a接收，RIS独立模块由4d57112接收；主线514845c修复最终外发生命周期复核，标准相关77/77及双宿主共同路径4/4通过。首轮失败、P2反例及独审范围记录于各change同一delivery。库成果7/10、书目格式10/11，均未整体交付、不归档。精确六包及唯一补丁已离线接入，不扩大依赖授权，不另建进度账本。
 
 | 工作树 | 下一工作包与所有权 | 接收与停止条件 |
 | --- | --- | --- |
-| literature-workbench | 独占3.2：analysis只读ResourceRef、editor ResourceAccess、宿主资源授权／报告分类、harness资源记录及union必要适配；唯一architecture与共同protocol写者 | 复用已交付library分析端口，核确切修订／角色、分片、read/send、回收及迟到读取，保原会话／草稿；不改3.1、库迁移或RIS装配，独立提交后停止，3.3／4不提前实施 |
-| zotero-ecosystem | 第5节独立模块：按已授权范围离线接六包／唯一补丁，固定CSL writer／entry、第三方说明及分发资源／模块验证 | 只改manifest／lock／补丁、editor新增writer及node URL导出、必要分发文件、模块测试与本change；不改manual、protocol、architecture、editor bibliography/runtime、library或renderer。独立提交后停止，1.4受管broker／产品路径等3.2接收后再接 |
-| research-graph-runtime | 3.1已接收，保全同步后等待3.2实际资源接口 | 保留已核原图与当前操作者区别，不重复已有模型或绿色矩阵，不并写当前资源／writer工作包 |
+| literature-workbench | 3.3及4.1：GraphRunContent一次明确保存、持久原请求与采用反馈、CatalogItemPane有界发现／资源重开；research.graphCalls增加instructionId精确过滤及对应测试 | UI接线及该最小科研查询为独占写集，原受信接纳／资源接口不改；真实双宿主分析→保存→跨项目重开→原产物移动闭环，模型可受控。不得改manual／editor／library／architecture、RIS组件或公共UI规范／styles；分别勾实际完成3.3／4.1，4.2留主线 |
+| zotero-ecosystem | 1.4：内部固定受管RIS端口、editor书目接线与预算复用、manual／architecture、catalog.format正式键和修订、LibraryCitationActions及真实双宿主下载 | 不改分析UI或research过滤；不升级六包或扩大依赖。共同UI规范已由主线更新，公共styles不并写。验证普通／全局Agent、固定argv、撤权／取消／unknown、实际下载及Linux解包资源，完成后独立提交停止 |
+| research-graph-runtime | 3.1及3.2已接收，保全同步后等待本轮实际用户路径 | 原图／当前操作者区别保持，不重复旧绿色矩阵或与UI／RIS写者抢文件 |
 | 其余已结清工作树 | 保全同步主线后等待实际接口，保留已接收成果 | 不为并行数量重复绿测、抢共享文件或预造未来接口 |
 
-主线掌握库成果接缝、原库证明政策、公共DTO及最终验收。3.2接口与所有权沿persist design“第3.2片：独立只读资源”；RIS模块边界沿引用格式design“下一片：离线依赖与独立writer模块”。两树不同写集，生态线若需新增系统适配声明，先给主线精确cache候选，不改架构守卫或并写公共文件。3.3及RIS生产装配依赖本批实际接口接收后顺序推进，六包授权不扩大到其它依赖或代表产品已完成。
+主线掌握原库证明政策、公共DTO及最终验收。两树按persist design“第3.3片与4.1”和书目design“第1.4片”执行；UI规范由主线先更新。文献线拥有research-contracts及graph-runtime精确过滤，生态线拥有editor内部契约／architecture，非必要不改生成映射。docs/development中的两领域说明如需更新，先保存精确候选由主线接收，避免并写；各自tasks／delivery正常更新。实际用户路径接收后再整体收尾，六包授权不代表产品已完成。
 
 本轮继续Codex／gpt-6.1-sol／high及持久cache。已获准项目内离线声明／锁定六包及唯一补丁，不下载／升级其它依赖；两份旧任务已结清后，七树均先保全同步主线，源码相同不代表构建产物已更新。新实施树开工前核对并重建所需产物，活动期间保持基线。静态隔离产品验收服务沿既有授权，不启动开发服务器、不push、不运行新的真实模型科研验收。
 

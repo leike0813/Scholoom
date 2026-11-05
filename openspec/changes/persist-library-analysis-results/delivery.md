@@ -1,5 +1,21 @@
 # 实际交付与交接
 
+## 主线第3.2片接收、修复及产品入口安排（2026-11-05）
+
+以4d9de6a接收bfd2b8e，以4d57112接收独立RIS模块84e1b50，代码无冲突。用户持续授权检查、修复、接入、提交及下一阶段并行；原未跟踪artifacts进度文件保留。3.2整体7/10，3.3／4仍未完成，不归档。下一片沿design“第3.3片与4.1”由literature-workbench实施，主线先维护共享UI规范；RIS生态线只写另一change的执行／书目／导出组件。
+
+证据根`/home/joshua/.cache/scholoom-resources-ris-main-20261105/`，`verification.json`汇总实际范围；Linux、Node24.12.0。直接Node/tsc按依赖重建protocol、platform、broker、client、projects、library、models、programs、editor、harness、research及kernel，刷新research资源、library/kernel迁移和architecture。主线仅按持续有效授权从已核验树的六包目录复制到六个不存在的目标并建立两直接链接，未覆盖、下载、恢复其它依赖或运行安装器；记录见dependency-binding.json。lock-audit.json核旧importer/package/snapshot不变、仅六包及补丁增加。临时audit最初在根导入未声明yaml失败，改为editor createRequire使用已安装依赖后通过，不安装新包。
+
+实际验证：
+
+- 标准`node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts`组合analysis-acceptance、analysis-resources、library-analysis-rpc、library-analysis-protection、ris-writer、bibliography-conversion、report-client、report-resources、resource-access、context-resources、tab-state，设置TMPDIR为证据根及既有SCHOOLOOM_LITERATURE_PYTHON：**118项中109通过、9失败，0跳过**，kernel.json。失败均是旧用例默认5秒尚未见worker首个模型阶段／HTTP；cache expect15.config.mts仅延长expect，定向原9项**9/9通过**，expect15.json，不冒充首轮全绿。
+- 契约轴独审发现P2：最终同步资源检查没有核分析／父题录回收及角色basis。主线扩原final-model-admission用例，异步授权后分别回收analysis/source；旧dist均错误completed，**0/2通过**，lifecycle-before.json。514845c由library现有version/row同步核库、活动父子对象、确切修订／角色／basis，宿主最终发送及报告授权复用，不新增公开操作或存储权威。
+- 重建library/kernel后以**标准配置**运行analysis-resources、context-resources、resource-access、report-client、report-resources：**77/77通过，0跳过**，kernel-fixed.json。新两项均拒绝发送、模型请求0；同时把原四处worker就绪poll局部改15秒，九种原场景在标准入口通过，业务授权、保存和副作用断言未改。其余不受本修复影响的RIS／库模块等沿首轮真实通过证据，不重复累计成新用例。
+- desktop目录直接electron-vite生产构建通过；首命令误从根使用desktop相对路径而无法定位工具，纠正工作目录后通过。静态产品夹具运行resource-opening与library-notes，Browser／真实Electron**4/4通过**，ui.json，端口6456及本轮隔离profile；没有新增analysis发现UI或人工接纳动作。
+- tools及desktop类型、定向Biome（无error、保留warning）、架构**14 modules／323 files／0 findings／0 exceptions**、OpenSpec严格校验及diff通过。writer主线dist与已有Linux解包目录逐字一致，Node24额外entry冒烟通过，packaged-spotcheck.json；这是既有目录包复核，不称重新打包主线或发布验收。
+
+规范轴未发现确证P1/P2。契约轴独立静态复核确认P2闭合，无新增确证问题；其审查和entry窄探针不替代主线真实worker／broker／SQLite／Python／库／报告测试。模型HTTP为受控响应，入库resource夹具含受控可信出处；源分析真实内部接纳另由首轮full／score_only实跑覆盖，不算新科研质量验证。未验Windows/macOS、对外分发及3.3完整产品路径。
+
 ## 第3.2片：独立只读资源（2026-11-05，工作树交付）
 
 基于2591257，仅完成tasks 3.2，整体7/10，待主线接收。用户本轮授权实施及独立提交，不同步、切分支、push或归档。沿design“第3.2片：独立只读资源”及既有总览图接入，不改library存储／迁移、3.1接纳资格、源图或RIS。

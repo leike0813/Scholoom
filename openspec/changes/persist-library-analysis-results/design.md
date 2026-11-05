@@ -102,6 +102,16 @@ renderer只做共同资源身份、tab key及必要类型穷尽适配，不增�
 
 复用resource-access、library-analysis-rpc／protection、context-resources、tab-state和报告资源测试，按行为补最少回归：确切旧修订及角色、UTF-8／base64有界读取、写入拒绝、父子回收、源附件失效后历史正文、异步撤权／换库与Agent后续send复查。使用真实broker／库／资源；需受信库夹具时明确其边界，不用合成出处冒充新科研验收。源码重建后检查全套消费者类型与架构，3.2通过后独立提交即停，3.3／4不提前勾选。
 
+### 第3.3片与4.1：明确保存和跨项目重开
+
+literature-workbench在既有GraphRunContent的run级成果区接一次人工保存，经MessageFiles／AgentOverlay／当前WorkbenchSession传入真实操作；自然对话继续原accept_library_analysis。默认新建通用成果，可明确填写项目采用用途，原图的分析语义不因此改变。人工操作绑定run.graph.libraryId，不提供目标库／方法／版本选择；当前库不符或原图不具接纳条件时显示真实障碍，不回填证明或自动运行。
+
+从run.graph.originInstructionId查原调用，在既有research.graphCalls增加可选instructionId精确筛选；与invocationId同时给出时取交集，仍限定原project/session及原分页上限，查询不创建执行或接纳。UI只在原成果动作中按确切instruction查一页，不为取得invocationId遍历全会话。冻结原调用、run、当前接纳范围及purpose后生成requestId/analysisId UUID，新建expectedRevision=0；复用现有drafts保存原请求至确认或明确放弃，未知保持原身份，已提交按原库回执与采用关系核查，不以本地草稿作为成果权威。
+
+CatalogItemPane新增惰性“分析成果”块，library.analyses按libraryId/sourceId每页25条，展开时才调library.analysis读取确切修订与角色，正文走3.2资源。默认展示用途、完整／仅评分、保存时间；角色使用科研名称，来源健康独立提示，不输出内部ID或原始provenance。使用现有库选择、事件及共同资源打开回调，不另建library状态或反向项目映射。正常、空、等待、权限／原库缺证、未知、库成功而采用失败、切换／刷新及迟到回执均按所属对象反馈，原composer和文件草稿不动。
+
+本片拥有上述UI、最小graphCalls过滤契约／实现及原测试、本change、相应静态UI夹具；不改manual、editor、library存储、RIS组件、依赖／lock或architecture。UI规范由主线先更新docs/ui-design/README.md，两条产品线不并写该文件或共享样式；先复用既有token和按钮／Dialog，确需共享变更交回主线。复用tests/ui/literature-analysis.spec.ts及既有库／资源路径，真实用户入口运行full与score_only、人工或对话明确接纳、另一会话／项目发现重开、移走原项目产物仍可读库正文。内部Graph／Python／worker／broker／SQLite真实，模型HTTP可受控；新增关键权限／跨模块接口独立审查。分别完成3.3与4.1后独立提交即停，4.2及归档由主线在最终接入后处理。
+
 ### 生命周期、资源与用户入口
 
 成果作为独立可回收对象接入原LibraryTrash；父题录回收阻断其正常读取，恢复父不恢复此前独立回收的成果。永久删除成果清理其修订／候选，永久删除题录按页清理所属成果，最少删除事实和可信操作者保留。原附件单独删除、缺失、外改或失联不删除已保存分析；历史正文与原文健康状态分别表达，读历史分析不声称重新读到原文，后续依赖原文的工作继续沿材料引用行为矩阵处理。没有fallback或库到项目的反向映射。
