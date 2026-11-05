@@ -5,7 +5,13 @@
 import { type ReactNode, useCallback } from 'react';
 import { IconEdit, IconLink, IconPaperclip, IconReader, IconTag } from '../shell/icons';
 
-export type SidenavSection = 'metadata' | 'attachments' | 'reading' | 'tags' | 'related';
+export type SidenavSection =
+  | 'metadata'
+  | 'attachments'
+  | 'analyses'
+  | 'reading'
+  | 'tags'
+  | 'related';
 
 interface SidenavItem {
   id: SidenavSection;
@@ -16,6 +22,7 @@ interface SidenavItem {
 const SIDENAV_ITEMS: SidenavItem[] = [
   { id: 'metadata', label: '题录', icon: <IconEdit /> },
   { id: 'attachments', label: '附件', icon: <IconPaperclip /> },
+  { id: 'analyses', label: '分析成果', icon: <IconReader /> },
   { id: 'reading', label: '阅读', icon: <IconReader /> },
   { id: 'tags', label: '标签', icon: <IconTag /> },
   { id: 'related', label: '关联', icon: <IconLink /> },

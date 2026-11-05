@@ -5,6 +5,7 @@ import type {
   LibraryBatch,
   LibraryNote,
   LibraryStatus,
+  ResourceRef,
 } from '@scholoom/protocol';
 import {
   useCallback,
@@ -76,6 +77,12 @@ interface LibraryTabProps {
   details: LibraryDetailsContribution;
   onOpenResource?: ((material: LibraryAttachment) => void) | undefined;
   onOpenNote?: ((note: LibraryNote, libraryId: string) => void) | undefined;
+  onOpenAnalysis?:
+    | ((
+        ref: Extract<ResourceRef, { source: 'analysis' }>,
+        stillCurrent: () => boolean,
+      ) => Promise<void>)
+    | undefined;
 }
 
 export function LibraryTab(props: LibraryTabProps) {
@@ -120,6 +127,7 @@ function LibraryContents({
   details,
   onOpenResource,
   onOpenNote,
+  onOpenAnalysis,
   scope,
   status,
   revision,
@@ -1200,6 +1208,7 @@ function LibraryContents({
               onBatch={applyBatch}
               onOpenResource={onOpenResource}
               onOpenNote={onOpenNote}
+              onOpenAnalysis={onOpenAnalysis}
               metadata={
                 <div className="catalog-section" id="section-metadata">
                   {detail ? (

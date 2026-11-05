@@ -683,6 +683,7 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
               messageKey={`${session.projectId ?? 'sample'}:${session.activeSessionId ?? ''}`}
               openFile={session.openMessageFile}
               openResource={session.openMessageResource}
+              analysisSave={session.analysisSave}
               context={session.executionContext}
               reset={session.reset ? reset : undefined}
               onCollapse={() => setAgentExpanded(false)}

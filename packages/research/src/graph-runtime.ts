@@ -302,6 +302,9 @@ export class ResearchGraphRuntime {
           input.invocationId
             ? sql`json_extract(${attempts.value}, '$.invocationId') = ${input.invocationId}`
             : undefined,
+          input.instructionId
+            ? sql`json_extract(${attempts.value}, '$.instructionId') = ${input.instructionId}`
+            : undefined,
         ),
       )
       .orderBy(desc(sql`json_extract(${attempts.value}, '$.createdAt')`), desc(attempts.id))

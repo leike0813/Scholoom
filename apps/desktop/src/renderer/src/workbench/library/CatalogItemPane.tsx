@@ -8,8 +8,10 @@ import type {
   LibraryBatch,
   LibraryNote,
   LibrarySource,
+  ResourceRef,
 } from '@scholoom/protocol';
 import { type ReactNode, useRef, useState } from 'react';
+import { AnalysesSection } from './AnalysesSection';
 import { AttachmentsSection } from './AttachmentsSection';
 import { CatalogItemSidenav, type SidenavSection } from './CatalogItemSidenav';
 import { ReadingSection } from './ReadingSection';
@@ -27,6 +29,12 @@ interface CatalogItemPaneProps {
   onBatch: (batch: LibraryBatch) => void;
   onOpenResource?: ((material: LibraryAttachment) => void) | undefined;
   onOpenNote?: ((note: LibraryNote, libraryId: string) => void) | undefined;
+  onOpenAnalysis?:
+    | ((
+        ref: Extract<ResourceRef, { source: 'analysis' }>,
+        stillCurrent: () => boolean,
+      ) => Promise<void>)
+    | undefined;
 }
 
 export function CatalogItemPane({
@@ -41,6 +49,7 @@ export function CatalogItemPane({
   onBatch,
   onOpenResource,
   onOpenNote,
+  onOpenAnalysis,
 }: CatalogItemPaneProps) {
   const [activeSection, setActiveSection] = useState<SidenavSection>('metadata');
   const contentRef = useRef<HTMLDivElement>(null);
@@ -100,6 +109,18 @@ export function CatalogItemPane({
           onBatch={onBatch}
           onOpenResource={onOpenResource}
         />
+        {libraryId ? (
+          <AnalysesSection
+            key={`${libraryId}:${entry.id}`}
+            client={client}
+            libraryId={libraryId}
+            sourceId={entry.id}
+            enabled={enabled}
+            readable={readable}
+            tick={tick}
+            onOpenAnalysis={onOpenAnalysis}
+          />
+        ) : null}
         {libraryId ? (
           <ReadingSection
             client={client}
