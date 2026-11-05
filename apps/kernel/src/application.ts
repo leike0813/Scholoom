@@ -31,6 +31,7 @@ import type {
 } from '@scholoom/protocol';
 import type { CallContext } from '@scholoom/protocol/core';
 import { OperationError } from '@scholoom/protocol/core';
+import type { GraphBinding } from '@scholoom/protocol/execution';
 import type { ProgramToolsPort } from '@scholoom/protocol/programs';
 import type {
   ResearchGraph,
@@ -241,7 +242,7 @@ export class KernelApplication extends ManualApplication {
               const taskCheck = context.signal && this.graphAdmissions.get(context.signal);
               const checkMaterials = await this.authorizeGraphMaterials(input, context);
               return () => {
-                checkMaterials();
+                checkMaterials.check();
                 taskCheck?.();
               };
             },
@@ -346,7 +347,7 @@ export class KernelApplication extends ManualApplication {
         const checkMaterials = await this.authorizeGraphMaterials(input, { signal });
         this.graphAdmissions.set(signal, () => {
           check();
-          checkMaterials();
+          checkMaterials.check();
         });
         try {
           return await this.modulePort(
@@ -367,6 +368,16 @@ export class KernelApplication extends ManualApplication {
       },
       (input, context) =>
         this.modulePort(context, 'harness').call('research.literatureRuntime', input),
+      (graph, context, bind) =>
+        this.authorizeGraphMaterials(
+          {
+            projectId: context.projectId!,
+            sessionId: context.sessionId!,
+            materials: graph.materials,
+          },
+          context,
+          bind ? undefined : graph,
+        ),
     );
     this.broker.register('runtime', this.handlers);
     this.broker.register('runtime-internal', {
@@ -507,9 +518,21 @@ export class KernelApplication extends ManualApplication {
     );
   }
   private async authorizeGraphMaterials(
-    input: ResearchModuleInputs['research.startGraph'],
+    input: Pick<
+      ResearchModuleInputs['research.startGraph'],
+      'projectId' | 'sessionId' | 'materials'
+    >,
     context: Pick<CallContext, 'signal'>,
-  ): Promise<() => void> {
+    original?: Pick<GraphBinding, 'libraryId'>,
+  ): Promise<Pick<GraphBinding, 'libraryId'> & { check(): void }> {
+    const hasLibrary = input.materials.some(
+      (item) => item.ref.source === 'library' || item.ref.source === 'note',
+    );
+    const libraryId = original
+      ? original.libraryId
+      : hasLibrary
+        ? this.library.status().id
+        : undefined;
     const resources = this.instructionResources({
       moduleId: 'harness',
       role: 'host',
@@ -518,9 +541,19 @@ export class KernelApplication extends ManualApplication {
       sessionId: input.sessionId,
       ...(context.signal ? { signal: context.signal } : {}),
     });
-    resources.check(input.materials);
+    const check = () => {
+      if (libraryId && this.library.status().id !== libraryId)
+        throw new OperationError('instanceMismatch', '科研材料的原文献库身份已变化。');
+      resources.check(input.materials);
+    };
+    check();
     for (const material of input.materials) {
-      const current = await resources.port.describe(material.ref);
+      let current: ResourceDescriptor;
+      try {
+        current = await resources.port.describe(material.ref);
+      } finally {
+        check();
+      }
       if (!isDeepStrictEqual(current.ref, material.ref) || current.basis !== material.basis)
         throw new OperationError('contentChanged', '科研材料身份或版本已变化。');
       if (!current.capabilities.read)
@@ -529,7 +562,7 @@ export class KernelApplication extends ManualApplication {
           current.unavailableReason ?? '科研材料当前不可读。',
         );
     }
-    return () => resources.check(input.materials);
+    return { ...(libraryId ? { libraryId } : {}), check };
   }
 
   startGraph(

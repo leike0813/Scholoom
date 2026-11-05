@@ -26,12 +26,13 @@ import {
 import type { CallContext, ErrorInfo } from '@scholoom/protocol/core';
 import { compileContract, OperationError } from '@scholoom/protocol/core';
 import type {
+  GraphBinding,
   GraphExecution,
   GraphProgress,
   GraphResumeInput,
   GraphWait,
 } from '@scholoom/protocol/execution';
-import { graphWaitSchema } from '@scholoom/protocol/execution';
+import { graphWaitSchema, registeredGraphSelectionSchema } from '@scholoom/protocol/execution';
 import type {
   CapabilityExecution,
   DelegationInputs,
@@ -590,6 +591,11 @@ export class Harness {
       input: import('@scholoom/protocol/research').ResearchModuleInputs['research.literatureRuntime'],
       context: CallContext,
     ) => Promise<import('@scholoom/protocol/research').LiteratureRuntimeResult>,
+    private readonly graphMaterials?: (
+      graph: Extract<GraphExecution, { kind: 'registered' }>,
+      context: CallContext,
+      bind: boolean,
+    ) => Promise<Pick<GraphBinding, 'libraryId'> & { check(): void }>,
   ) {}
 
   async initialize(): Promise<void> {
@@ -995,6 +1001,11 @@ export class Harness {
     admit?: () => void,
     origin?: 'agent',
   ): Promise<{ instructionId: string; runId: string }> {
+    if (
+      selection &&
+      !compileContract({ params: registeredGraphSelectionSchema, result: true }).params(selection)
+    )
+      throw new OperationError('invalidRequest', '图启动选择不能声明宿主绑定。');
     if (input.contextItems && !isContextItems(input.contextItems))
       throw new OperationError('invalidRequest', '显式上下文项不符合容量及结构约定。');
     input = structuredClone(input);
@@ -1020,6 +1031,7 @@ export class Harness {
             version: run.graph.version,
             config: run.graph.config,
             materials: run.graph.materials ?? [],
+            ...(run.graph.libraryId ? { libraryId: run.graph.libraryId } : {}),
             workDomain:
               project.id === 'application'
                 ? {
@@ -1125,7 +1137,29 @@ export class Harness {
       const { error: _error, ...continuing } = run;
       run = { ...continuing, state: 'queued' };
     }
+    let graphAuthority: (Pick<GraphBinding, 'libraryId'> & { check(): void }) | undefined;
     if (registered && factory && run && !busy) {
+      if (
+        registered.libraryId ||
+        (selection &&
+          registered.materials.some((m) => m.ref.source === 'library' || m.ref.source === 'note'))
+      ) {
+        const before = this.latestRun(project, session.id);
+        try {
+          if (!this.graphMaterials)
+            throw new OperationError('unavailable', '图材料宿主核验尚未接线。');
+          graphAuthority = await this.graphMaterials(registered, admissionContext, !!selection);
+        } catch (error) {
+          const replay = this.acceptedInstruction(project, input, selection);
+          if (replay) return replay;
+          throw error;
+        }
+        const replay = this.acceptedInstruction(project, input, selection);
+        if (replay) return replay;
+        if (!isDeepStrictEqual(before, this.latestRun(project, session.id)))
+          throw new OperationError('instanceMismatch', '图受理期间当前执行已变化。');
+      }
+      const libraryId = selection ? graphAuthority?.libraryId : registered.libraryId;
       const checkpointRef = resuming && run.graph ? run.graph.checkpointRef : run.id;
       run = {
         ...run,
@@ -1135,6 +1169,7 @@ export class Harness {
           version: registered.version,
           config: registered.config,
           materials: registered.materials,
+          ...(libraryId ? { libraryId } : {}),
           stateFormatVersion: factory.definition.stateFormatVersion,
           checkpointRef,
           ...(resuming && run.graph?.wait ? { wait: run.graph.wait } : {}),
@@ -1153,6 +1188,7 @@ export class Harness {
         replay = this.acceptedInstruction(project, input, selection);
         if (replay) return;
         admit?.();
+        graphAuthority?.check();
         if (!origin) {
           const previousRun = this.latestRun(project, session.id);
           const workflow = previousRun && this.workflowRequest(project, previousRun.id);
@@ -1504,9 +1540,15 @@ export class Harness {
         version: binding.version,
         config: binding.config,
         materials: binding.materials ?? [],
+        ...(binding.libraryId ? { libraryId: binding.libraryId } : {}),
         workDomain: context.workDomain,
       };
       const factory = this.graphs.resolve(graph);
+      const graphAuthority = binding.libraryId
+        ? await this.graphMaterials?.(graph, context, false)
+        : undefined;
+      if (binding.libraryId && !graphAuthority)
+        throw new OperationError('unavailable', '原库身份核验尚未接线。');
       if (factory.definition.stateFormatVersion !== binding.stateFormatVersion)
         throw new OperationError('protocolIncompatible', '图状态格式不兼容，旧记录及成果已保留。');
       if (this.unconfirmedInstance(project, run.sessionId))
@@ -1823,6 +1865,7 @@ export class Harness {
         ? await this.model.execution(
             async () => {
               this.checkExecutionContext(context);
+              graphAuthority?.check();
               this.catalogContext(project, run.sessionId, context);
               await this.port(project)['project.check']({ projectId: project.id, access: 'send' });
               await authorizeContextItems(
@@ -1855,11 +1898,13 @@ export class Harness {
                   .get()?.value ?? '[]',
               ) as string[];
               this.targetFiles?.(context).check(targets);
+              graphAuthority?.check();
             },
             signal,
             run.modelConfig,
             () => {
               this.checkExecutionContext(context);
+              graphAuthority?.check();
               this.catalogContext(project, run.sessionId, context);
               const resources = this.contextBridge?.resources?.(context);
               if (!resources)
@@ -1943,7 +1988,10 @@ export class Harness {
         },
         ...(executionResources ? { resources: () => executionResources(context) } : {}),
         confirm,
-        authorize: () => this.checkExecutionContext(context),
+        authorize: () => {
+          this.checkExecutionContext(context);
+          graphAuthority?.check();
+        },
         onStart: async (owned) => {
           if (!owned.identity) throw new OperationError('unavailable', '图进程身份不可用。');
           this.records(project)
@@ -2058,7 +2106,13 @@ export class Harness {
       model: Awaited<ReturnType<ModelAccess['execution']>>;
       remote: Pick<
         ConstructorParameters<typeof RemoteAgent>[0],
-        'registered' | 'confirm' | 'onGraph' | 'resources' | 'acquireModel' | 'literatureRuntime'
+        | 'registered'
+        | 'confirm'
+        | 'onGraph'
+        | 'resources'
+        | 'acquireModel'
+        | 'literatureRuntime'
+        | 'authorize'
       >;
     },
   ): Promise<void> {
@@ -3038,6 +3092,7 @@ export class Harness {
                 ...(prepared.remote.acquireModel
                   ? { acquireModel: prepared.remote.acquireModel }
                   : {}),
+                ...(prepared.remote.authorize ? { authorize: prepared.remote.authorize } : {}),
               }
             : {}),
           middleware: [instructionMiddleware, createToolMiddleware(run.id, inFlightTools)],

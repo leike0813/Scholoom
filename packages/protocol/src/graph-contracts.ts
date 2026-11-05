@@ -21,7 +21,7 @@ export const graphDefinitionSchema = object(
   },
   ['graphId', 'version', 'stateFormatVersion', 'configSchema'],
 );
-export const registeredGraphSchema = object(
+export const registeredGraphSelectionSchema = object(
   {
     kind: { const: 'registered' },
     graphId: id,
@@ -31,6 +31,11 @@ export const registeredGraphSchema = object(
     workDomain: workDomainSchema,
   },
   ['kind', 'graphId', 'version', 'config', 'materials', 'workDomain'],
+);
+const libraryBinding = { libraryId: id } as const;
+export const registeredGraphSchema = object(
+  { ...registeredGraphSelectionSchema.properties, ...libraryBinding },
+  registeredGraphSelectionSchema.required,
 );
 export const graphExecutionSchema = {
   anyOf: [object({ kind: { const: 'agent' } }, ['kind']), registeredGraphSchema],
@@ -56,6 +61,7 @@ export const graphBindingSchema = object(
     checkpointRef: id,
     wait: graphWaitSchema,
     materials: evidenceList,
+    ...libraryBinding,
   },
   ['graphId', 'version', 'config', 'stateFormatVersion', 'checkpointRef'],
 );

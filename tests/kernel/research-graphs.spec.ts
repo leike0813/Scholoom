@@ -400,6 +400,11 @@ test('research graph reads project and managed library text, waits and delivers 
     await waitFor(app, f.input, 'waiting');
     const waiting = await graphCall(app, f.input);
     expect(waiting.executions).toHaveLength(1);
+    expect(waiting.executions[0]?.run.graph).toMatchObject({
+      libraryId: (await app.call('library.status', {})).id,
+      originInstructionId: f.input.instructionId,
+      materials: f.input.materials,
+    });
     expect(waiting.executions[0]).toMatchObject({
       run: { id: receipt.runId, state: 'waiting', graphProgress: { kind: 'graph.waiting' } },
       check: { delivery: 'incomplete', researchAssessment: 'notAssessed' },
@@ -570,6 +575,7 @@ test('human graph requests reject untrusted context, payloads and stale authorit
       ).toThrow(expect.objectContaining({ code: 'permissionDenied' }));
     for (const extra of [
       { role: 'host' },
+      { libraryId: 'caller-cannot-bind-the-library' },
       { workDomain: { kind: 'project', ...f.scope } },
       { workerEntry: '/tmp/worker.mjs' },
       { task: { projectId: f.project.id, taskId: 'task', fileId: 'file' } },

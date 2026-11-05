@@ -463,6 +463,8 @@ pnpm kernel cancel --project PROJECT_ID --session SESSION_ID
 
 ### 科研 Graph
 
+新registered调用的原材料包含库附件或库笔记时，宿主在核验真实材料和授权时绑定`run.graph.libraryId`，随原指令、材料ref／basis及内部worker初始化保存；异步核验后和提交前再核同一库。启动选择、人工`research.requestGraph`和模型配置不能声明该字段。原指令补交只查询原受理，普通接续及原调用新尝试保留原库绑定；当前库不同则拒绝依赖该库的推进，显式新调用另行核验。按`harness.executions`的run／instruction查询跨重启读取原证明，不用当前库或会话题录上下文回填旧执行。旧历史缺字段仍保持其既有执行合同，不能因此宣称具有库成果接纳资格；没有库材料及普通会话不制造证明。这一绑定不增加库成果保存能力，也不改变图stateFormat或源分析包。
+
 `scholoom.literature-analysis@1` 是单篇文献分析生产图，由宿主与 worker 同源注册。Agent 根据自然对话取得唯一原文 Evidence，配置已有项目成果目录 `outputDirectory`、`language`（默认 `zh-CN`）、`scoreOnly`（默认 false）及可选 `identifier`；目录需由已有文件操作创建。首批接受文本或PDF，不接受任务输入快照。完整模式生成 Digest、评分、参考文献、引文JSON／Markdown、匹配元数据及过程文件；仅评分模式只保存评分及过程。产物保存在项目，未替代库级分析记录。
 
 业务步骤由 TypeScript LangGraph 承载，语义节点复用共同模型配置、根预算及指令消费。确定性 Python 桥只调用固定源 runtime，不取得模型凭据；进程纳入共享准入、取消及停止确认。宿主配置目录的 `literature-runtime.json` 使用 `{ "python": "/absolute/path/to/prepared/python" }`，解释器需预先准备源运行依赖（Jinja2、jsonschema，PDF另需解析器）；未配置时明确不可用，不自动安装依赖。完整 Python 转换图及 CLI 另需应用 `pyproject.toml` 声明的 LangGraph 等依赖。
