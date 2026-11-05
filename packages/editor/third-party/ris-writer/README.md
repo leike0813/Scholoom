@@ -13,7 +13,7 @@
 
 date/name 的对应发布包及上述源码树没有独立 LICENSE 或明确版权行。作者字段仅作来源事实，不作为版权声明，不借用其它包的版权人或年份。MIT 的标准条款见 [OSI](https://opensource.org/license/mit)及[SPDX](https://spdx.org/licenses/MIT.html)；附录 MIT-standard.txt 是标准授权／通知条件／免责条款，不冒充上游随包提供的许可证，也不填入版权占位项。
 
-name 的[固定 input 源码](https://github.com/citation-js/name/blob/5f9c40db372eec65913344e8b6815be4de3c26ca/src/input.js)记录三份外部词表来源，npm 0.4.2 的 `lib/input.js` 保留词表，但没有保留这些来源注释；固定 Babel 配置为 `comments:false`。后缀及姓氏粒子表来自[JavaScript Name Parser 的固定提交](https://github.com/joshfraser/JavaScript-Name-Parser/blob/7cf29b8c20329a5150249f2c3736941f3febba79/parse-names.js)，其源码、README 和 manifest 声明 Apache 2.0，并说明基于 Josh Fraser 的 PHP Name Parser、由 Mark Pemburn 移植。name 源码记录取用日期2017-09-10；后缀表增加 `Ph\\.D`，粒子表调整大小写。相关许可副本、归属及修改通知的实际随包形式仍须核对，包级 MIT 声明不替代外部来源条件。
+name 的[固定 input 源码](https://github.com/citation-js/name/blob/5f9c40db372eec65913344e8b6815be4de3c26ca/src/input.js)记录三份外部词表来源，npm 0.4.2 的 `lib/input.js` 保留词表，但没有保留这些来源注释；固定 Babel 配置为 `comments:false`。后缀及姓氏粒子表来自[JavaScript Name Parser 的固定提交](https://github.com/joshfraser/JavaScript-Name-Parser/blob/7cf29b8c20329a5150249f2c3736941f3febba79/parse-names.js)，其源码、README 和 manifest 声明 Apache 2.0，并说明基于 Josh Fraser 的 PHP Name Parser、由 Mark Pemburn 移植。name 源码记录取用日期2017-09-10；后缀数组增加 JavaScript 字面量 `'Ph\\.D'`，粒子表调整大小写。[Apache 2.0 官方正文副本](Apache-2.0.txt)与[来源及修改核查记录](name-parser-SOURCES.md)随本目录分发；后者由本项目整理，不是上游原通知或上游 NOTICE，也不表示修改文件通知、归属保留及全部许可条件已经满足。包级 MIT 声明不替代外部来源条件。
 
 称谓表被 name 源码标注为改自 [Boing Boing 原链接](https://boingboing.net/2004/04/28/brit-airways-honorif.html)。本次原页返回403，没有取得其授权或归属条款，不能推定其许可。date 0.5.1 归档含 `lib/formats/edtf.js`，所指提交的完整树没有对应源码路径；入口 `lib/index.js` 没有直接引用该文件，这不说明所有调用路径或文件来源已查明。发布归档完整性与官方元数据对应，未宣称逐文件等同于源码提交。
 
