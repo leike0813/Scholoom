@@ -124,6 +124,42 @@ JS
 
 文档检查实际结果：`openspec validate add-library-citation-and-formats --strict`、`git diff --check` 通过；8个本地文档链接目标存在。上述样本只经 Node `--check --input-type=module` 语法检查，未载入候选包。写集核对仅本 investigation 与 design，tasks／delivery 与 `6749cb2` 内容完全相同，仍为7/8、1.4未勾选。
 
+## RIS writer 缓存有界验证（2026-11-05，实际执行）
+
+### 授权、来源与准备结果
+
+本轮沿 `6ff9e9a`，不接入／同步 dev。用户明确授权按 `/home/joshua/.cache/scholoom-ris-writer-verification-20261105/prepare-plan.md` 仅在该缓存目录准备前述六个精确包并验证；这补充了上节的候选准备授权，**不授权改项目依赖或交付产品 writer**。实际发布元数据从 public npm registry 逐包读取，核 name/version/license、core/plugin 的 gitHead、Node engines、完整 dependencies／optionalDependencies／peerDependencies。闭包恰为上节六包、7条有效依赖边，没有额外包，也未用到项目旧版本补充包；六项 MIT 声明均一致。六个归档均经 registry 给出的 SHA-512 integrity 核验后，才进行缓存内安装。
+
+实际安装使用 npm 11.6.2、Node 24.12.0，全部依赖指向已核验的本地 tarball，npm 以 `--offline --ignore-scripts --no-audit --no-fund --workspaces=false` 执行；prefix、cache、user/global config 全在上述缓存根。安装及 post-install inventory 均为6包，运行闭包与发布元数据一致；项目 manifest／lock／tasks 均与 `6ff9e9a` 相同。未执行安装脚本、audit、fund 或包下载后的源码构建。
+
+许可证证据保留 metadata、installed package.json 及四份随包发布的 MIT 正文。date 0.5.1／name 0.4.2 仅声明 MIT，发布包及其固定 gitHead 的源码根目录没有独立许可正文；不能写成“六份许可正文已齐备”。对应源码分别为 [date `fb39b251…`](https://github.com/citation-js/date/tree/fb39b251c731bb08cba64ea5e93e3b1adcf06d86) 和 [name `5f9c40db…`](https://github.com/citation-js/name/tree/5f9c40db372eec65913344e8b6815be4de3c26ca)，分发前还需补清归属／许可正文来源。该缺项不被隐藏为新的安装依赖。
+
+### 原始执行与结论
+
+证据根为 `/home/joshua/.cache/scholoom-ris-writer-verification-20261105/`。`fixtures.mjs` 在执行前写定32个合成 CSL 对象数组及固定预期：标签兼容预期来自原有上游 fixture／converters；键不变、记录与字段归属、Unicode 完整性来自项目契约。这些预期独立于本轮候选输出生成，但不等于独立标准认证。实际加载缓存发布包的公开 Cite API，固定 `spec: mixed`，生成对象与原始文本；独立 reader 为系统实际 Quarto Pandoc 3.8.3，未替换内部转换为 mock，也未接产品 broker。
+
+`probe-summary.json` 的固定兼容预期偏差为0，**17例部分完整性检查失败**。`verify.mjs` 退出0只表示固定预期复现；其余15例检查未失败也不代表无损或安全，姓名／日期／未知字段另有损失。`assess.mjs` 汇总原始结果后明确返回2及 `NOT_ACCEPTABLE_FOR_DIRECT_PRODUCT_ADOPTION`。这是真实候选拒收结果，不是产品通过，也不是基础设施故障。
+
+| 实跑样本 | 原始结果与边界 |
+| --- | --- |
+| 中文、多作者、DOI、完整日期基线 | TI 为中文题名；两个 AU 为 `张, 明`、`Smith, Ada`；DO、ID 与输入一致，DA 为 `2024/3/12/`、PY 为2024。独立读回核题名／两位作者／DOI／ID成功；Pandoc 只保留年份，是既知 reader 损失，不能归因成 writer 没写月日。输入数组未被修改 |
+| 20／21 UTF-16 单元与碰撞 | 20单元键保持；21单元键截为前20。两个同前20的不同正式键写成相同 ID；Pandoc 给第二个重复 ID 自动追加 `a`，不得把该生成键视为权威或“修复成功”。非 BMP 键恰20单元保持；21单元可截断代理对，写字节时出现替换字符 |
+| LF／CRLF／单独CR | LF和CRLF题名注入均被独立 reader 读成两条记录，额外 ID 为 InjectedKey；单独CR本次没有新增记录，但题名改变，不能写成三者均成功注入新记录 |
+| 同记录标签注入 | 作者 given 内的换行 ID 标签使 reader 在仍只有一条记录时采用 ForgedKey。题名内追加 ID／DO 标签本次未覆盖 reader 的第一个值，但题名丢失且输出含非预期标签；只比较记录数／ID会漏报 |
+| 69／70／71／140／141 单元标题与非 BMP | 69保持；70产生额外空行，71及更长产生未缩进续行，现有 reader 均返回64。`69个甲＋𠀀` 的代理对被折行切开，UTF-8变成两个替换字符；未切开代理对的另一折行样本仍无法被 reader 解析 |
+| 输入无换行、折行后出现 ID／TY 标签形状 | writer 自行插入 LF 后，题名尾部被 reader 解释为标签而丢失。此样本未新增记录，仍属字段完整性失败；仅拒绝输入 CR/LF 不足以闭合折行风险 |
+| 日期表达 | 单年／年月／完整日期分别写出 `2024///`、`2024/3//`、`2024/3/12/`；范围尾端丢失，literal 日期无 DA/PY。season=2写入 `2024///2`，独立 reader 未保留 season，需区分 writer 表达与 reader 损失 |
+| 姓名、扩展字段、DOI | `van` 未写入 AU；raw AU 为 `Beethoven, Ludwig, Jr.`，Pandoc 另把 given/suffix读为 Jr./Ludwig。literal机构名写出字符串，但 reader 读成 family。未知 extension 无输出；DOI前缀和尾点被规范化、非法DOI省略。raw writer没有字段损失告警，不能把这些例子的局部检查true当作无损 |
+| HTTP零请求 | 候选加载前启动真实回环接收器；父进程正对照计数1。候选模块加载及固定对象数组写出阶段，接收器请求为0，真实网络API观察器记录为0，未mock返回。此证据仅覆盖本轮样本，正对照只校准接收器，不证明所有可能网络路径均不可能发生 |
+
+每例 `results/<name>.json` 保存输入、固定标签预期、Cite数据、tag对象、原始文本／UTF-8结果、实际 reader stdout/stderr/退出码及检查明细；同名 `.ris` 是原始字节。`final-assessment.json` 汇总拒收、损失归属、许可限制及项目文件未变哈希；`README.md` 给出精确命令和在缓存新子目录重放的方式，原结果写入采用不覆盖模式。准备的 metadata／归档／安装锁及许可原文均留缓存，不进入产品或Git。
+
+### 承接决定
+
+**不直接采用未修改的 Citation.js 0.9.0 文本 writer 接入日常产品。** 实验已明确原始候选的可用基础映射和未闭合边界，达到本轮停止条件。主线若继续该候选，需要先核定可复用的上游修复，或明确可诊断的输入限制及其日常可用范围；不能只拒绝长键／输入换行就宣称安全，更不能通过修改正式键、追加生成键、默默改文字或手写整套RIS序列化消解问题。本轮没有实施保护包装器、修改候选包或另换第三个 writer。
+
+项目依赖、受管固定入口／注册、容量、取消、权限、库输出和双宿主产品验收均未新增；现有主线逐项撤权与全局书目修复未改动、不重跑。任务1.4继续未完成，7/8，不归档。独立只读审查已核对缓存材料并校正汇总口径：不得将退出0、上游兼容预期或不完整的字段检查当作产品／标准／无损验收。
+
 [C1]: https://github.com/citation-js/citation-js/blob/51a37ce28fd3508e5cc2957b7d17794cdbad8ed0/packages/plugin-ris/package.json
 [C2]: https://github.com/citation-js/citation-js/blob/51a37ce28fd3508e5cc2957b7d17794cdbad8ed0/packages/core/package.json
 [C3]: https://github.com/citation-js/citation-js/blob/51a37ce28fd3508e5cc2957b7d17794cdbad8ed0/LICENSE.md
