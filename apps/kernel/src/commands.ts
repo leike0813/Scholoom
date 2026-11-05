@@ -20,7 +20,10 @@ export type CommandWorkspace = {
   directory: string;
   projectId?: string;
   workDomain?: CallContext['workDomain'];
-  executables: ReadonlyMap<string, string>;
+  executables: ReadonlyMap<
+    string,
+    string | { readonly executable: string; readonly fixedArgs: readonly string[] }
+  >;
   env?: Readonly<Record<string, string>>;
   beforeLaunch?: () => Promise<void>;
   authorizationContext?: () => CallContext;
@@ -41,17 +44,35 @@ export class ManagedCommands {
   ) {}
 
   private prepare(
-    input: Pick<PlatformCommandInput, 'workspaceId' | 'executableId'>,
+    input: Pick<PlatformCommandInput, 'workspaceId' | 'executableId' | 'args'>,
     context: CallContext,
   ) {
+    const { workspaceId, executableId } = input;
+    const args = [...input.args];
+    const identity = (value: CallContext) => [
+      value.moduleId,
+      value.role,
+      value.principal.kind,
+      value.principal.id,
+      value.projectId,
+      value.sessionId,
+      value.runId,
+      value.instanceId,
+      value.workDomain?.kind,
+      value.workDomain?.projectId,
+      value.workDomain?.sessionId,
+    ];
     const check = () => {
       context.signal?.throwIfAborted();
-      const workspace = this.resolve(input.workspaceId);
+      const workspace = this.resolve(workspaceId);
       const authority = workspace.authorizationContext?.() ?? context;
       authority.signal?.throwIfAborted();
-      const executable = workspace.executables.get(input.executableId);
-      if (workspace.ownerModuleId !== context.moduleId || !executable)
+      const description = workspace.executables.get(executableId);
+      if (workspace.ownerModuleId !== context.moduleId || !description)
         throw new OperationError('permissionDenied', '命令不属于当前消费模块或程序未登记。');
+      const fixed = typeof description !== 'string';
+      if (fixed && args.length)
+        throw new OperationError('permissionDenied', '固定程序不接受调用方参数。');
       const agent =
         authority.principal.kind === 'agent' ||
         authority.role === 'execution' ||
@@ -84,7 +105,16 @@ export class ManagedCommands {
       return {
         directory: workspace.directory,
         projectId: workspace.projectId,
-        executable,
+        executable: fixed ? description.executable : description,
+        args: fixed ? [...description.fixedArgs] : args,
+        binding: [
+          fixed,
+          ...identity(context),
+          ...identity(authority),
+          workspace.workDomain?.kind,
+          workspace.workDomain?.projectId,
+          workspace.workDomain?.sessionId,
+        ],
         env: workspace.env,
         beforeLaunch: workspace.beforeLaunch,
         launchInput: workspace.launchInput,
@@ -98,12 +128,22 @@ export class ManagedCommands {
         current.directory !== initial.directory ||
         current.projectId !== initial.projectId ||
         current.executable !== initial.executable ||
+        current.args.length !== initial.args.length ||
+        current.args.some((arg, index) => arg !== initial.args[index]) ||
+        current.binding.some((value, index) => value !== initial.binding[index]) ||
         current.launchInput !== initial.launchInput
       )
         throw new OperationError('permissionDenied', '命令工作空间已变化。');
       return current;
     };
-    return confirm;
+    return {
+      confirm,
+      authorize: async () => {
+        const current = confirm();
+        await current.beforeLaunch?.();
+        confirm();
+      },
+    };
   }
 
   async start(
@@ -117,12 +157,13 @@ export class ManagedCommands {
   ): Promise<{ commandInstanceId: string }> {
     if (!compileContract(platformProgramOperations['platform.programStart']).params(input))
       throw new OperationError('invalidRequest', '程序输入不符合契约。');
+    input = { ...input, args: [...input.args] };
     const controller = new AbortController();
     const signal = context.signal
       ? AbortSignal.any([context.signal, controller.signal])
       : controller.signal;
     const caller = { ...context, signal };
-    const confirm = this.prepare(input, caller);
+    const { confirm, authorize } = this.prepare(input, caller);
     const commandInstanceId = crypto.randomUUID();
     const reservation = this.processes.reserve(
       context.principal.kind !== 'agent',
@@ -154,7 +195,7 @@ export class ManagedCommands {
         await runCommand(
           {
             executable: current.executable,
-            args: input.args,
+            args: current.args,
             cwd: current.directory,
             timeoutMs: input.timeoutMs,
             program: true,
@@ -162,11 +203,7 @@ export class ManagedCommands {
           {
             signal,
             reservation,
-            authorize: async () => {
-              const value = confirm();
-              await value.beforeLaunch?.();
-              confirm();
-            },
+            authorize,
             instanceId: commandInstanceId,
             ...(current.env ? { env: current.env } : {}),
             observe: notify,
@@ -215,7 +252,8 @@ export class ManagedCommands {
 
   async execute(input: PlatformCommandInput, context: CallContext): Promise<PlatformCommandResult> {
     if (!contract.params(input)) throw new OperationError('invalidRequest', '命令输入不符合契约。');
-    const confirm = this.prepare(input, context);
+    input = { ...input, args: [...input.args] };
+    const { confirm, authorize } = this.prepare(input, context);
     const reservation = this.processes.reserve(true);
     const abort = () => reservation.release();
     context.signal?.addEventListener('abort', abort, { once: true });
@@ -226,12 +264,12 @@ export class ManagedCommands {
       return await runCommand(
         {
           executable: current.executable,
-          args: input.args,
+          args: current.args,
           cwd: current.directory,
           timeoutMs: input.timeoutMs,
           ...(input.input !== undefined ? { input: input.input } : {}),
         },
-        { signal: context.signal, reservation, authorize: confirm },
+        { signal: context.signal, reservation, authorize },
       );
     } finally {
       context.signal?.removeEventListener('abort', abort);

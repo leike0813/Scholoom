@@ -24,6 +24,8 @@ test('platform command contracts require resolved identities and bounded executi
     { ...valid, cwd: '/tmp' },
     { ...valid, nativePath: '/usr/bin/quarto' },
     { ...valid, executable: '/usr/bin/quarto' },
+    { ...valid, entry: '/caller/script.js' },
+    { ...valid, fixedArgs: ['/caller/script.js'] },
     { ...valid, ownerModuleId: 'editor' },
     { ...valid, workDomain: { kind: 'project', projectId: 'project' } },
     { ...valid, principal: { kind: 'agent', id: 'agent' } },
@@ -74,7 +76,12 @@ test('program contracts bound data and refuse caller-supplied execution authorit
   const platform = compileContract(platformProgramOperations['platform.programStart']).params;
   const command = { workspaceId: 'workspace', executableId: 'node', args: [], timeoutMs: null };
   expect(platform(command)).toBe(true);
-  expect(platform({ ...command, executable: '/usr/bin/node' })).toBe(false);
+  for (const authority of [
+    { executable: '/usr/bin/node' },
+    { entry: '/caller/script.js' },
+    { fixedArgs: ['/caller/script.js'] },
+  ])
+    expect(platform({ ...command, ...authority })).toBe(false);
   const event = compileContract(programsInternalOperations['programs.commandEvent']).params;
   const observed = {
     programRunId: 'run',
