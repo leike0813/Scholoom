@@ -63,3 +63,54 @@ sequenceDiagram
 主线接入时，Agent批次授权回调由ingest与resume共用，每项写入前复查原执行、项目信任及库read/send。全局书目操作在editor临时workspace绑定宿主可信workDomain；受管命令只接受同application会话及完整执行身份的绑定，普通工具／程序workspace无此声明仍拒绝全局执行，targetRead继续拒绝。固定Pandoc参数和原容量／取消／未知结果保证保持。
 
 RIS writer 的两个复用候选、精确依赖范围及实际缓存验证见 [investigation 的任务1.4](investigation.md)。六包仅获准在缓存准备，32例原始探针明确了键截断／碰撞、CRLF标签注入、70单元折行与非BMP损坏；未修改的 Citation.js 0.9.0 文本 writer 不直接接入产品。主线后续须核定上游修复或明确可诊断限制，单独拒绝长键与输入换行不足以闭合自动折行风险；不得篡改正式键或自造整套 writer。项目依赖及受管入口未接入，RIS 导出仍不可用，任务1.4保持未完成。样式在线获取与资源发布更新、Office 插件不在本片补造。样式从用户所选文件取得，不维护另一个库表。
+
+## RIS 修复原型后的生产接入提案（待批准，未实施）
+
+依据同一investigation的47例缓存修复证据，建议采用**原发布包＋唯一固定补丁＋固定CSL数据入口**。这改变的是后续候选：上段未修改text writer的拒收结论继续成立。本段是可审查方案，不是项目依赖准备或运行能力已获准。原型已有完整长键、长中文／非BMP输入可用和控制字符结构化拒绝；reader／未知字段表达损失仍须诊断。
+
+```mermaid
+flowchart LR
+  Library["library.format：修订与正式键权威"] -->|broker| Editor["editor.bibliographyConvert"]
+  Editor -->|"broker: platform.editorRisWriter"| Host["宿主固定命令装配"]
+  Host --> Managed["ManagedCommands / ManagedNode"]
+  Managed --> Entry["固定 Node entry：仅 CSL JSON"]
+  Entry --> Writer["patched Citation.js text writer"]
+  Editor -->|"既有受管读回及诊断"| Pandoc["Pandoc RIS reader"]
+```
+
+### 准确依赖与补丁范围
+
+- `packages/editor/package.json`仅拟新增`@citation-js/core: 0.9.0`和`@citation-js/plugin-ris: 0.9.0`；仍为原0.9.0版本，不冒称上游已发布修复版。四个传递版本锁为date0.5.1、name0.4.2、sync-fetch-undici0.7.1、whatwg-mimetype5.0.0，整个运行闭包恰六包。复用已核验缓存归档进行离线接入准备，不能因此恢复／升级其它依赖或再次联网安装。
+- 根`pnpm-workspace.yaml::patchedDependencies`仅拟给`@citation-js/plugin-ris@0.9.0`登记一个实际补丁，如`patches/@citation-js__plugin-ris@0.9.0.patch`；内容为本change的[审查工件](artifacts/citation-js-plugin-ris-0.9.0.patch)，保留[原MIT许可](artifacts/citation-js-plugin-ris-0.9.0.LICENSE)和来源。其它五包不制作补丁，不加聚合包、第三writer或Zotero宿主。
+- `pnpm-lock.yaml`只涉及editor importer、必要的六包解析／snapshots及原生pnpm patch path/hash/peer绑定；hash须由实际项目工具生成核对，不手填猜测。四个传递声明原为caret，实际解析必须与上述精确闭包一致；若离线准备无法满足则先报阻塞，不扩大范围。当前manifest、workspace配置和lock完全未改，也未运行pnpm安装／patch命令。
+- date/name仅有MIT声明、无独立许可正文的来源／归属仍须取得可审查依据，不补写“看起来应有”的许可。六包与补丁的第三方说明、真实Node24解包加载及分发资源核对均为**生产接入前置**；本原型不能替代这些证据。
+
+### 固定入口、共用执行与必要文件
+
+| 文件／位置 | 拟实施的最小变化 |
+| --- | --- |
+| `packages/protocol/src/editor.ts::editorPlatformOperations` | 新增内部`platform.editorRisWriter`，参数仅workspaceId及有界CSL JSON。复用现有书目结果text／warnings schema和共同errorInfo；不接受executable、script、argv、env、cwd、URL输入探测、插件、spec或调用方超时。类型从同源schema推导 |
+| `packages/editor/src/ris-writer.ts`、固定`ris-writer-entry.ts`（拟新增）、`src/node.ts` | 从缓存原型收敛CSL树／字符／键校验、固定text writer、损失诊断；不复制serializer。entry限长读取stdin再JSON.parse，只消费数组、输出有界固定JSON结果或共同错误。node公共入口只暴露宿主需要的固定entry URL，避免私有路径导入和在普通kernel启动时加载候选依赖 |
+| `packages/editor/src/bibliography.ts`／`runtime.ts::EditorPorts` | RIS分支调用窄端口；沿现有transient/workspace/原上下文。保留256KiB／1000条、完整1MiB结果、warnings预算，校验失败不能发布text。candidateRoundTrip诊断与既有受管Pandoc读回诊断分别标明来源；复用／参数化现有exportLossWarnings，不新建一套字段权威 |
+| `apps/kernel/src/manual.ts` | InternalInputs/Outputs、command-platform提供者、editor ports及commandWorkspace装配。宿主固定当前独立Node的process.execPath和应用分发entry路径，不能指向cache。解码固定JSON／共同errorInfo并保留错误码，不能把一切吞成普通成功文本 |
+| `apps/kernel/src/commands.ts::CommandWorkspace/ManagedCommands` | 为现有executables项增加固定argv描述（普通string项语义不变），共享prepare/execute/start强制执行。固定项拒绝所有调用方附加／替换argv，使用宿主预定entry；通用platform.command与programStart同样不能绕过。排队后复核可执行程序、固定参数与原workspace绑定，不能只把Node字符串加入可执行map |
+| `architecture.json`、protocol生成／注册核对 | editor consumes／宿主provides登记新内部方法；新entry的实际系统适配API精确到文件声明。现有library→editor消费不变。`packages/protocol/scripts/contract-types.mjs --patch`是既有派生入口；内部editorPlatformOperations不进入businessSchemas，预期公共business-types键不变，仍须核生成差异及所有消费者类型，不手写镜像DTO |
+| `packages/library/src/catalog.ts::format` | 继续原库授权、实际选择修订和前后核对；建议RIS同BibTeX要求已有正式键，缺键明确失败，经已有commitRecords显式设置，不用sourceId或Cite临时键补位。RIS仅核自身字符可表达性，不套用BibTeX全部字符限制；不改schema／migration／笔记或键权威 |
+| `apps/desktop/src/renderer/src/workbench/library/LibraryCitationActions.tsx`、`docs/ui-design/README.md` | 只有真实接入及验收后才更新所属UI规范、增加ris下载扩展名并解除不可用；复用原弹窗和失败／迟到结果保护，不新增布局或前端转换 |
+| `apps/desktop/electron-builder.yml`／`package-runtime.mjs`及editor构建 | 核固定编译entry、patched六包及许可进入真实app.asar.unpacked路径，可被独立Node24加载；不引用缓存、不因renderer构建通过就宣称worker已分发。现有目录包不自带Node可执行程序，沿真实宿主前置诊断 |
+
+私有entry失败的reason／path可留在有界内部结果并形成可操作错误消息，公共错误仍沿现有OperationError code/message，不为本切片扩大所有模块的公共错误协议。公开editor／library方法和GUI／Agent继续同一权威，内部新操作不加入客户端公共工具集合。
+
+固定entry优先使用与原型一致的Node CJS发布入口；ESM补丁有相同源改动但当前未独立加载，若改用该入口须补验。固定argv描述在prepare时规范为宿主可执行路径与参数值，排队后逐项核对该绑定，不依赖每次重建的描述对象引用相等。writer不复刻库的NFC／大小写唯一规则，只拒绝不安全或未提供的输入，不建立第二套正式键。
+
+执行保证继续用ManagedCommands→runCommand→ManagedNode，不用裸child_process或任意脚本回退。宿主固定书目命令时限（现有30s层级），沿共同等待／取消／unknown处理；原型runner不是生产监督替代。bibliographyProject、原application会话与run/instance绑定、targetRead拒绝、原项目／库逐项授权均保留；未知停止仍标记uncertain并保留workspace／容量，macOS不可用声明不改变。
+
+### 接入验证与批准范围
+
+后续验收以已修代码的实际生产入口为准：扩展`tests/kernel/bibliography-conversion.spec.ts`／`library-formats.spec.ts`，将当前47例中关键根因样本迁入；外部模型不参与，不能mock固定writer或broker冒充闭合。验证真实库保存修订与正式键、超限／结构化拒绝、普通及全局会话、排队撤权、取消／unknown及缺包不可用。`managed-commands.spec.ts`／`platform-command-contracts.spec.ts`须覆盖固定argv在通用命令／programStart下不可绕过，新增EditorPorts还需更新`editor-runtime.spec.ts`等现有fixture。
+
+使用现有Node／本地bin入口执行派生核对、相关tsc、`node scripts/check-architecture.ts`、定向Biome及生产构建；内核沿`node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts <上述定向文件>`。实际产物冻结后经既有`tests/fixtures/library-citation-formats/playwright.config.ts`运行Browser／真实Electron路径，读回下载字节和正式键／诊断，再核真实解包产物。更新所属delta、tasks／delivery的实际结果；未完成目标平台和许可前置不冒称分发通过。
+
+需要的后续明确批准范围为：上述六包的**项目内离线声明／锁定＋唯一补丁登记**、固定受管内部契约及装配／共享执行限制、共同库RIS输出与原UI启用、相应规格和定向测试／打包验证。该批准须包含许可来源问题的处理结论；本轮只交付原型、审查工件与方案，未执行这些项目操作，1.4保持未完成。
+
+后续实施先把独立于RIS业务的固定argv描述／共享执行检查和定向合同测试做成可独立验证的公共补充提交，再接依赖补丁、领域提供者和UI路径，避免将通用Node权限作为临时绕行。文件清单以本轮`59bff43`为调查基线，主线接入时核对当时同源契约与调用方，不覆盖并行期间已接收的身份或授权修复。
