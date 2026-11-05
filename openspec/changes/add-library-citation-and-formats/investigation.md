@@ -204,3 +204,13 @@ JS
 [Z1]: https://github.com/zotero/translators/blob/c7551c1a4d5b9623273119c7fbadf8735731dc92/RIS.js#L1-L43
 [Z2]: https://www.zotero.org/support/dev/translators/coding
 [Z3]: https://github.com/zotero/translators/blob/c7551c1a4d5b9623273119c7fbadf8735731dc92/RIS.js#L1920-L2180
+
+## 第5节补证：固定六包与上游归属（2026-11-05）
+
+本次只读官方来源核查确认：date0.5.1 的发布 gitHead 为 `fb39b251c731bb08cba64ea5e93e3b1adcf06d86`，name0.4.2 为 `5f9c40db372eec65913344e8b6815be4de3c26ca`。各自固定 [date manifest](https://github.com/citation-js/date/blob/fb39b251c731bb08cba64ea5e93e3b1adcf06d86/package.json)、[name manifest](https://github.com/citation-js/name/blob/5f9c40db372eec65913344e8b6815be4de3c26ca/package.json) 均声明 MIT、author 为 Lars Willighagen；发布元数据与归档已有完整性核对。该作者字段不等于具体版权行，不能补写年份或借用 monorepo 的版权声明。
+
+上述提交的递归源码树（[date](https://api.github.com/repos/citation-js/date/git/trees/fb39b251c731bb08cba64ea5e93e3b1adcf06d86?recursive=1)、[name](https://api.github.com/repos/citation-js/name/git/trees/5f9c40db372eec65913344e8b6815be4de3c26ca?recursive=1)）及缓存归档未提供独立 LICENSE／版权行。name input 源码保留外部姓名处理材料来源注释；date 包有该提交未发现同路径源码的 lib/formats/edtf.js。因此确认的是上游发布声明及其指向提交，不声称所有发布文件逐字对应该提交或所有内容归同一版权人。
+
+第三方目录分别保存 core/plugin-ris、sync-fetch-undici、whatwg-mimetype 随包许可；date/name 附 [OSI MIT 标准条款](https://opensource.org/license/mit)，用 [SPDX](https://spdx.org/licenses/MIT.html)核对标识并明确标准文本来源，不冒充上游随包 LICENSE，不填写版权占位项。缺失通知、外部材料义务及完整源码对应关系仍是对外分发前需核清的限制；用户的六包离线授权没有被解释为这些问题已解决。
+
+独立模块审查另核出候选 reader 对键 `A  - B` 截为 `A`，实际 patched writer 输出完整 ID，Pandoc 读回完整键。这是已知 reader 损失的另一个实例，生产模块改以受控输出物理 ID 行核身份，将候选变化仅列诊断。模块、字节／条数截断和真实独立 reader 的实跑结果见同一 delivery；不撤回未修原包拒收结论，不勾1.4。

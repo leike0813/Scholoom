@@ -141,3 +141,42 @@ XML 接入后的最终增量证据（隔离根 `/home/joshua/.cache/scholoom-cit
 停止于本公共补充：tasks 第4节完成后整体 **9/10**，仅1.4未完成；RIS 产品导出仍 unavailable，未运行真实 RIS entry、未重建 UI／分发包、未重跑 Browser／Electron 或三平台矩阵。本轮无 UI 改动，这些不替代后续产品接线／分发验收。后续由主线接收本独立提交并同步后再下发完整接入，保持原库键／权限权威及并行写集边界；不归档、不 push、不继续安装或产品接线。
 
 提交前核对：写集恰为上述6文件，`git diff --check`及秘密模式扫描通过；根／editor manifest、pnpm-lock、workspace配置与49ad779逐字一致。`receipt.json`保存范围及实际结果摘要，`apply-final.json`为9/10且仅1.4未完成；提交仅显式暂存该6文件，缓存日志／构建产物不进入Git。
+
+## 第5节：离线六包与独立 RIS writer（2026-11-05）
+
+本轮起点 `2591257bf33213908d17afeadb079d37006d05e4`，开始时 clean，与主线源码 tree 一致；未再次同步或切分支。只实施5.1，不改变3.1／4已接收语义，不并写 literature 的资源／宿主接线。原1.4仍未完成，公开书目转换／库／UI仍保持 RIS 导出 unavailable。本轮没有改 protocol、architecture、kernel、editor bibliography／runtime／resource-access／report-resources、library、renderer 或其它 change；没有服务、真实模型、用户材料、push 或归档。
+
+实际成果对应 design 第5节：editor 两个精确直接依赖、原生 pnpm 补丁声明和锁、唯一补丁；独立 `ris-writer.ts`／`ris-writer-entry.ts`；`node.ts`只导出固定 URL；原 desktop afterPack 核 entry 并保留第三方说明；独立模块／entry 回归。成熟 CJS text writer 原样复用，只应用已接收的四处发布文件补丁。验证先于候选加载及序列化，正式键完整输出、不改名；成功只 text／warnings，失败共同 errorInfo、退出1且不发布 text。诊断保留 candidateRoundTrip 归属，独立 Pandoc 日期／空白归一另核，不宣称无损。没有新 CSL 字段映射或 serializer；后续预算／诊断复用职责按 design 留主线接线时收敛。
+
+### 精确闭包、离线方式与首次失败
+
+用户明确“允许按该范围离线接入”的授权及原 `project-integration-approval.md` 已读，不重复索取。实际新增闭包恰六包：`@citation-js/core@0.9.0`、`@citation-js/plugin-ris@0.9.0`、`@citation-js/date@0.5.1`、`@citation-js/name@0.4.2`、`sync-fetch-undici@0.7.1`、`whatwg-mimetype@5.0.0`。仅 editor 前两包为直接依赖；其余四包仍为传递解析，plugin-ris peer 绑定相同 core0.9.0。唯一 `patches/@citation-js__plugin-ris@0.9.0.patch` 逐字等于本 change 已接收 artifact，pnpm 实际生成 hash `57356cd0e84fa3f2423e07c4bac32820a2d85a792c89c9d365135dba84908f17`，未猜填。
+
+新证据根 `/home/joshua/.cache/scholoom-ris-writer-module-20261105/`（下称 `<cache>`），沿用原验证缓存的六份 `.tgz` 与固定版本 metadata，先 SHA-512 核归档，见 `archives-verified.json`。所有安装操作只在新隔离目录执行；未联网下载依赖、升级／恢复其它包，未运行安装脚本、audit／fund。
+
+- `pnpm --dir <cache>/lock-project --store-dir <cache>/pnpm-store --config.cache-dir=<cache>/pnpm-cache --config.manage-package-manager-versions=false --config.offline=true --config.ignore-scripts=true store add <原缓存>/tarballs/*.tgz`：0，仅导入六份本地归档，`store-add-config.log`。
+- 用固定缓存 metadata 建立隔离 pnpm11元数据，只包含六个精确版本；`pnpm --dir <cache>/lock-project --store-dir <cache>/pnpm-store --cache-dir <cache>/pnpm-cache --registry=https://registry.npmjs.org --config.manage-package-manager-versions=false install --offline --ignore-scripts --lockfile-only --no-frozen-lockfile --reporter append-only`：0，得到 `registry-generated-lock.yaml`。四个传递范围只在上述固定版本集合解析，patch hash／peer／snapshots 均由实际工具产生；缺发布 time 的缓存仅能跳过该次临时 release-age 判定，不推断其它版本或放宽项目策略。
+- pnpm11把本地归档与 registry 内容索引分开，registry 安装尝试返回 `ERR_PNPM_NO_OFFLINE_TARBALL`；缓存候选尝试将 registry resolution 改为 file 时又被 `ERR_PNPM_RESOLUTION_SHAPE_MISMATCH` 拒绝，未关闭策略或把该候选放入项目。改在独立 `file-project` 以准确六份本地归档及同一补丁执行 `pnpm --dir <cache>/file-project --store-dir <cache>/pnpm-store --config.cache-dir=<cache>/pnpm-cache --registry=https://registry.npmjs.org --config.manage-package-manager-versions=false install --offline --ignore-scripts --no-frozen-lockfile --reporter append-only`，`file-install.log`为 **resolved6／reused6／downloaded0／added6**。没有在工作区运行完整依赖安装。
+- 将已生成 registry lock 的六包片段、editor importer 与 patch 绑定用 apply_patch 接入，旧内容保持。隔离 pnpm 已应用补丁的六个实际 package 复制至项目 `.pnpm` 中由工具生成的相应目录，拒绝覆盖；只补各自闭包与 editor 两个相对链接。`project-bindings.json` 保存源／目标，运行不链接缓存。最终以 `pnpm --filter @scholoom/editor --config.manage-package-manager-versions=false --config.offline=true --config.ignore-scripts=true install --lockfile-only --frozen-lockfile --offline --ignore-scripts --reporter append-only` 核项目：0，**904 entries supply-chain policies passed**，`project-lock-check.log`；没有下载或恢复 node_modules。`dependency-audit.json` 再核旧 importer／package／snapshot 全不变，只加6 package／6 snapshot，补丁逐字及 hash 匹配。
+
+首轮 `store add` 错用了仅 install 接受的 cache-dir／offline／ignore-scripts 选项，工具拒绝；改用 config 形式。首轮元数据放在旧 v1.3位置且受本机默认镜像配置影响，返回 `ERR_PNPM_NO_OFFLINE_META`；改为隔离 v11 metadata、明确 registry，始终 offline。上述日志保留。AST 全量重序列化锁的候选会改3182行，未接入；最终只接工具生成片段，项目 lock 为57行纯新增。一次缓存补丁 hunk 顺序和一次只读 audit 命令语法错误均未落盘，修正后重核通过。
+
+### 生产构建、真实接口与分发验证
+
+本机 Linux、Node24.12.0、pnpm11.10.0、Quarto Pandoc3.8.3。命令从本树执行，直接已有 Node／tsc／Playwright，未用 pnpm exec。首轮 editor tsc 遇同步后旧 protocol dist 缺 note 契约，以及新模块对上游必填 InputOptions 的类型差异；分别刷新既有构建产物及显式固定上游选项后通过。随后全工具类型检查暴露旧 platform／library／kernel 等 dist；按依赖刷新 protocol、platform、library、projects、harness、research、kernel 的现有 tsc 产物后全量工具类型检查通过，没有修改这些模块源码。首次失败日志 `build-first.log`、`library-build.log`、`tools-types-first.log`／`tools-types-2.log` 保留。
+
+- `node node_modules/typescript/bin/tsc -p packages/editor/tsconfig.json`：最终0，`build-final.log`，测试导入实际 dist 模块／entry；`node node_modules/typescript/bin/tsc --noEmit -p packages/editor/tsconfig.json`为0，`editor-types-final.log`；`node node_modules/typescript/bin/tsc --noEmit -p tsconfig.tools.json`最终0，`tools-types-complete.log`。
+- `TMPDIR=<cache> node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/ris-writer.spec.ts tests/kernel/bibliography-conversion.spec.ts --output <cache>/module-review`：**21/21**，`module-review.log`。覆盖独立 writer／entry 及原实际受管 Pandoc 书目转换，不替换 writer／内部转换模块。补数组索引预预算检查后，同入口仅 `tests/kernel/ris-writer.spec.ts --output <cache>/module-complete`：**15/15**，`module-complete.log`。
+- 固定输入验证包含中文／多作者／DOI／日期、21单元碰撞键与长中文／非BMP不断行、值内分隔键、标签／跨记录注入、NUL／CRLF／C1／非法Unicode、缺键／独立重复键、共享／循环引用／访问器、不改输入、1000条成功／1001拒绝、256KiB输入和完整1MiB结果边界。实际 warnings 达到条数截断1000项／58924字节及字节截断413项／64979字节，均含 diagnosticsTruncated；`keyword='x,'.repeat(120000)` 的240KiB左右输入触发完整结果 tooLarge，无text。独立 Pandoc核实际ID／题名／作者／DOI及独立确认的年份／空白预期；候选字段丢失与归一逐项诊断。HTTP／TCP／DNS／fetch观察器在真实候选加载前挂入，固定URL数据路径计数0；没有启动监听服务或模拟内部writer。
+- 首轮13项及加普通 Node URL 导出后的组合回归均通过，审查仍发现有效键 `A  - B` 被候选自读误截断而拒绝，已修为仅按实际物理 ID／TY／ER 行核身份，自读损失只诊断；新增完整键和独立 Pandoc回归。审查指出原容量测试只测一个嵌套字段、原重复键输入先被共享引用拒绝，已改为顶层字段、两棵独立树及真实 JSON entry，补完整结果超限。独立 `gpt-6.1-sol/high` 复核三项闭合，无新发现。SIGTERM测试只停止本轮自有 child，明确 code=null／signal=SIGTERM、无成功文本；缺候选包 fixture 仅复用真实 protocol，不以mock writer冒充缺包行为。
+- `node scripts/check-architecture.ts`：**14 modules／322 files／0 findings／0 granted exceptions**，`architecture-final.log`。未加系统适配豁免或公共注册；当前 stdin entry 尚无宿主平台装配。定向 Biome 6文件最终无警告，`biome-complete.log`；首次控制字符正则 lint失败，改为码元／码点边界检查后通过，没有禁用规则。
+- 在 `apps/desktop` 运行 `npm_config_offline=true npm_config_ignore_scripts=true npm_config_manage_package_manager_versions=false node ../../node_modules/electron-builder/out/cli/cli.js --dir --linux --publish never -c.electronDist=<本树>/node_modules/electron/dist -c.directories.output=<cache>/package-final`：0，`package-final.log`。复用已有 desktop out及本机 Electron，npmRebuild=false，没有恢复依赖或下载 Electron。原 afterPack 实际执行，entry与六包进入真实 `linux-unpacked/resources/app.asar.unpacked/node_modules`，第三方说明随包。修复后的最终 writer／entry 及四个 patched 发布文件与实际生产文件逐字核对。
+- `node <cache>/verify-packaged-entry.mjs`：0，`packaged-verification.log`、`packaged-final-proof.json`／输入JSON／实际RIS。独立 Node24实际解析包内两包 **CJS lib/index.js**，六包版本和所有解析位置均在包内；完整长键、`A  - B/C`、中文／非BMP、独立 Pandoc读回、完整结果tooLarge、固定URL路径网络计数0通过。不以ESM等价源码或renderer构建代替这项实测。
+
+### 许可、未验边界与接续
+
+第三方说明及同 investigation 已补固定官方 manifest／作者来源、随包 MIT 原文与 OSI／SPDX标准条款来源。没有制造 date/name 缺失版权行：特定通知、name 外部材料义务、date 发布包与指向提交的完整对应关系仍是对外分发前限制。此次 Linux目录包仅供资源与独立entry验证，不作最终发布结论；Node运行时本身仍依赖已有宿主前置，不声称包内自带独立Node。
+
+本片真实边界是生产独立模块／stdin entry、实际 patched 六包、独立Pandoc及真实目录包。网络仅作外部调用计数与拒绝观察，不mock内部接线。没有 ManagedNode／broker／库 RIS 产品操作、Browser／Electron用户路径、目标Windows／macOS、签名安装包或三平台验收；这些继续属于1.4及发布工作。普通 Node 导入只暴露 URL且不加载候选已实测。本轮达到5.1独立模块停止条件，后续须待主线接收3.2及本模块后另行下发平台契约／装配／库与双宿主任务，不能据六包授权自动连做。
+
+最终范围核查：`final-scope.json`记录19个授权文件、秘密模式扫描0匹配、随包许可逐字一致、baseline仍2591257及tasks **10/11，仅1.4未完成**；`openspec validate add-library-citation-and-formats --strict`和`git diff --check`通过。仅显式暂存这19文件，缓存／node_modules／构建／目录包证据均不进入Git；独立提交完成后停止。

@@ -16,3 +16,19 @@
 
 - **WHEN** 有效全局会话在库授权内导入书目或生成引用
 - **THEN** 沿原工作域执行固定书目转换并取得结果，不要求伪造项目身份，不开放未绑定的通用命令或目标项目写入；执行失效和目标只读访问仍被拒绝
+
+### Requirement: 独立固定 RIS writer 模块
+
+editor 的独立 writer SHALL 复用指定补丁后的成熟 text writer，仅接受有界纯 CSL JSON 对象数组，保留完整正式键及可表达中文／非 BMP 文本，不自动生成、缩写或重命名键。输入控制字符、非法 Unicode、共享／循环引用、无效键或超限 SHALL 在发布 text 前明确失败；候选 reader 的归一损失仅作诊断，不能据其截断否决实际完整输出的键。成功结果 SHALL 仅含有界 text／warnings，字段损失与诊断截断可识别，不宣称无损。
+
+独立 entry SHALL 只消费有界 UTF-8 JSON stdin，拒绝额外执行参数，错误使用共同 errorInfo 且不返回 text。缺依赖及 signal 终止不能当作成功。普通 Node 接入只取得固定 entry URL，不加载候选依赖；此模块交付不代表公共书目操作、库、broker 或 UI 已支持 RIS 导出。
+
+#### Scenario: 候选 reader 截断可表达的键
+
+- **WHEN** 固定输入的正式键含值内分隔形状或超过旧 writer 的20单元限制
+- **THEN** 实际 RIS 输出保持完整且不碰撞，候选 reader 的变化单列诊断，独立读取器按独立预期核对
+
+#### Scenario: 非法输入与完整结果超限
+
+- **WHEN** 输入试图插入记录／标签、不是纯 JSON 树、缺少正式键，或完整 text／warnings JSON 超出容量
+- **THEN** 返回有界结构化错误且不发布 text，不改输入、不以替换字符或删字段冒充成功
