@@ -1,5 +1,22 @@
 # 实际交付与交接
 
+## 主线目录包补验与来源说明修正（2026-11-05）
+
+用户要求检查各树并继续推进。文献计划校准4f58c0c已由主线快进接收，纯文档验证通过；目录包树在9485a0a按约定停止于缺依赖／旧产物，未生成包，其`RESULT.md/json`在`/home/joshua/.cache/scholoom-product-next-20261105/project-execution/`。主线实际具备这些既有授权内容，因此直接在主线生成新缓存目录包，没有在工作树补装依赖，也没有复用有安装偏差的生态树安装目录或旧包。
+
+本轮证据根`/home/joshua/.cache/scholoom-product-closeout-20261105/`。源码4f58c0c相对此前已验a9a8077仅文档变化，生产代码保持；复用上轮完整生产构建，不把其它树旧dist当本轮依据。219项直接声明均按锁定版本或workspace真实目标核对通过。首轮审计误按包名核workspace别名导致8项误报，改按link真实目标后通过，原审计保留。安装元数据仍未登记历史获准手工绑定六包，未改写它来制造一致；本轮可证明当前内容与运行，不宣称全新frozen-lock安装可复现。
+
+在`apps/desktop`执行`npm_config_offline=true npm_config_ignore_scripts=true npm_config_manage_package_manager_versions=false ELECTRON_SKIP_BINARY_DOWNLOAD=1 node ../../node_modules/electron-builder/out/cli/cli.js --dir --linux --publish never --config electron-builder.yml -c.electronDist=<主线>/node_modules/electron/dist -c.npmRebuild=false -c.directories.output=<证据根>/package-clean`，exit0。复用本机Electron44.5.1，afterPack实际核固定entry／process-scope并复制第三方说明及SDK嵌套资源，没有安装或下载。产物二进制名为`@scholoomdesktop`，不按productName猜路径。打包器的重复引用、缺author／repository提示保留，不据此引入依赖或无关元数据修改。
+
+- `node <证据根>/verify-package.mjs`：包内真实六包CJS、固定Node24 entry、中文／非BMP完整长正式键、独立Pandoc读回及实际ManualApplication→broker→ManagedNode→library→Pandoc通过，`packaged-proof.json`。六包realpath全部位于新包，四个patched发布文件与已核源码一致。首次helper仍指旧`package-final`目录，加载前失败；改为新`package-clean`后通过，未用源码resolver兜底。
+- `SCHOOLOOM_PACKAGED_DESKTOP=<证据根>/package-clean/linux-unpacked/@scholoomdesktop TMPDIR=<证据根> node node_modules/@playwright/test/cli.js test --config playwright.config.ts tests/smoke/entrypoints.spec.ts --grep 'desktop loads React|desktop closes without' --reporter=list,json --output <证据根>/packaged-smoke-corrected`：2/2，真实新包Electron启动／sandbox preload、关闭后独立内核驻留及再开重连通过。首轮误用不存在的`scholoom`名导致两项ENOENT，保留`packaged-smoke.json`；修正实际路径后`packaged-smoke-corrected.json`无失败／跳过。既有Playwright启动器默认传`--no-sandbox`，此处sandbox仅指renderer/preload配置，不声称操作系统进程sandbox已独立验收。
+- 新包独立CLI从cache cwd执行status→start→status→stop→status，通过，`cli-proof.json`保存原instance/PID和终态；只操作本轮新profile。受管RIS验证关闭自有ManualApplication，Electron沿原fixture关闭自身窗口及应用，并由隔离profile核停止。无用户库或其它运行实例被接管。
+- 新包library迁移12、kernel迁移5、分析source47及skill_graph7文件与源码逐字一致，architecture一致，`resource-proof.json`。首次清单漏排.git文件导致缺项，按生产build-resources同一过滤后通过，未补造包内.git。没有执行科研Python或新增真实模型质量评价；Node24／Quarto／Python依然是明确包外前置。
+
+第三方调查的主模型429中断已核终端，原材料由主线接续整理；name编译文件未保留外部词表出处的事实偏差已修正，date/name通知及外部来源／edtf对应仍未闭合，见同目录investigation新增首节。新目录包在打包后仅用apply_patch同步这份README修正并逐字核对，`notice-sync.json`记录该操作；运行字节未改，运行验证不因文档修正重复。未将这个内部目录包宣称可公开发布。
+
+当前只补足包内加载、受管RIS、资源及启动生命周期证据。包内分析→入库→跨项目重开→RIS下载的完整产品验收尚未运行，由下一独占工作包承接；不把既有开发UI4+4重计为包内通过。本轮没有源码、DTO、依赖或正式契约变化，不新开功能change；Windows／macOS、签名安装包、完整冷安装和公开发布仍未验。
+
 ## 主线RIS产品路径最终接收（2026-11-05）
 
 本变更11/11完成。生态树被502服务错误中断，主线核对未提交实现后保全为f1e21ab，由a9a8077接入；与文献UI合并后的主线在既有授权六包环境完成独立复核。下列历史切片的“尚未接线”描述记录当时状态，当前以本节和tasks为准。

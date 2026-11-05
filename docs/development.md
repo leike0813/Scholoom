@@ -527,6 +527,10 @@ Agent 使用 Orca browser skill，先列出当前项目的标签，核对 URL �
 
 ## 验证与目录包
 
+已有依赖及生产产物齐备时，目录包可直接运行本地`electron-builder/out/cli/cli.js --dir --linux --publish never`，配置沿`apps/desktop/electron-builder.yml`，使用本机`electronDist`、`npmRebuild=false`和新的隔离输出；不能以`pnpm exec`触发隐式恢复依赖。缺项先核精确版本及既有授权，不以旧工作树dist或有偏差的安装树充当当前依据。`afterPack`负责固定RIS entry、原生监督、第三方说明及SDK嵌套资源。实际可执行文件名以生成目录为准。
+
+`SCHOOLOOM_PACKAGED_DESKTOP=<实际包内可执行文件>`可让`tests/smoke/entrypoints.spec.ts`使用目录包检查真实Electron启动、preload及关窗／重连；测试工具及生命周期查询仍来自测试源码，此项不等同完整包内业务验收。独立Node24、Quarto/Pandoc和科研Python环境是包外前置，Python沿隔离配置`literature-runtime.json`指定。本机目录包补验的范围、初次路径错误及RIS许可未决事项见[书目交付](../openspec/changes/archive/2026-11-05-add-library-citation-and-formats/delivery.md#主线目录包补验与来源说明修正2026-11-05)，通过内部验证不代表可公开分发。
+
 首次准备 UI 测试运行时执行 `pnpm setup:ui`，安装锁定 Playwright 版本的 Chromium headless shell；Linux 可用 `pnpm setup:ui --with-deps` 安装系统依赖。
 
 `pnpm check` 串联 lint、类型检查、构建、内核、smoke 和 UI 交互测试。单独运行测试前先执行 `pnpm build`。`pnpm test:kernel` 验证真实进程、并发启动/重启、配置隔离与别名、认证和协议、传输重连、调试所有权共享与回收、独立驻留及停机结果未知；受控代理只在传输边界丢失或延迟消息，业务请求仍到达真实服务。

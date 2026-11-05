@@ -1,5 +1,18 @@
 # 调查依据
 
+## 固定版本许可来源复核（2026-11-05）
+
+本轮按主线限定工作包，只读核对已有准确归档、官方npm元数据、固定源码及其明确引用的外部材料，没有安装、升级或执行上游代码。原主调查被模型服务429中断，未形成最终报告；原始材料在`/home/joshua/.cache/scholoom-product-next-20261105/zotero-ecosystem/`保留，由主线核读及辅助综合为同目录`RESULT.md`。429来自模型服务终端，不是官方GET限流；官方获取中的传输重试、Boing Boing 403及GitHub license API 404分别记录，不能据此声称官方证据穷尽。
+
+date0.5.1及name0.4.2准确归档SHA-512与原固定锁／官方元数据一致。发布包和固定树均未提供独立LICENSE／明确版权行；MIT和作者字段只证明版本声明，不能据此生成版权年份或借用其它包通知。
+
+- name的[固定源码](https://github.com/citation-js/name/blob/5f9c40db372eec65913344e8b6815be4de3c26ca/src/input.js)含三份词表来源注释；准确npm `lib/input.js`的词表值及顺序与源码一致，但注释没有保留，固定Babel配置为`comments:false`。这纠正third-party README原“发布源码原样保留”表述，不声称整份编译文件可重现。静态证据为`name-static-comparison.json`及`name-existing-tarball-inspection.json`。
+- 后缀与姓氏粒子来自[JavaScript Name Parser固定文件](https://github.com/joshfraser/JavaScript-Name-Parser/blob/7cf29b8c20329a5150249f2c3736941f3febba79/parse-names.js)。其源码头、README及manifest声明Apache2.0，说明基于Josh Fraser的PHP实现、由Mark Pemburn移植。name源码注记2017-09-10，后缀增加`Ph\\.D`、粒子调整大小写。材料不能证明许可副本、修改及归属通知已随本项目分发充分提供；具体形式仍待审阅，不以包级MIT覆盖外部条件。
+- 称谓表被name源码标注为改自[Boing Boing原页](https://boingboing.net/2004/04/28/brit-airways-honorif.html)，该页实际GET返回403 challenge，未取得正文或授权条件；不从链接日期推定发表信息，不推定CC、公共领域或MIT覆盖。
+- date的[固定递归树](https://api.github.com/repos/citation-js/date/git/trees/fb39b251c731bb08cba64ea5e93e3b1adcf06d86?recursive=1)无`src/formats/edtf.js`，准确归档却含`lib/formats/edtf.js`。固定入口没有直接引用它，不能据此断言全部调用路径或来源已核清。0.5.0归档未检查，fileCount差异不能证明该文件首次出现的版本；core归档未见同名路径或特征也不能排除其它来源。该文件来源／作者／许可及完整源码对应继续未决。
+
+当前第三方README只修正来源事实并列明限制；内部运行、目录包或已有功能验收不解除公开分发前限制。现有证据达到本轮有界调查的交接点，后续需具体上游说明或新的可核资料，不反复进行相同搜索。未联系或向上游发送消息，也未改动六包、唯一补丁或许可原文。
+
 ## 当前事实与复用选择
 
 - 本树起始干净，无 .codegraph；OpenSpec root 为当前树，无活动变更。读取开发说明、正式 literature-catalog／workspace-editor／manuscript-rendering 规格、领域 #02／#08、模块依赖与 UI 规范。
