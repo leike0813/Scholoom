@@ -1,5 +1,13 @@
 # 实际交付与交接
 
+## 主线固定 argv 接入验收（2026-11-05）
+
+主线以fdc8a3c接收b9c60bb，保留已合入库笔记、库成果及3.1；只处理design中同一依赖授权的文档冲突，代码无冲突。直接Node/tsc重建受影响kernel及共同protocol／harness／research，刷新运行资产。实际组合命令和模拟边界详见[persist主线3.1验收](../persist-library-analysis-results/delivery.md#主线第31片接入验收2026-11-05)，证据在`/home/joshua/.cache/scholoom-analysis-acceptance-main-20261105/`。
+
+本轮88/88通过、0跳过，含固定argv两通用入口、排队绑定／有效执行变化、异步beforeLaunch、真实进程树取消、故障后停止unknown及库／科研接纳原回归。类型、架构、定向格式、OpenSpec及diff通过；无新的RIS产品／UI测试。规范与契约两轴独立审查均无确证P1/P2，原普通命令与同源授权保持。
+
+精确六包及唯一RIS补丁授权持续有效，主线本轮未安装／下载依赖。为避免与库成果共同资源片并写manual及editor装配，下一工作包先落实第5节离线依赖、独立固定writer／entry、许可说明与实际分发资源证据；新模块独立提交后，再接内部平台契约、受管装配、库及双宿主产品路径。新增独立模块任务后为9/11，1.4仍未完成，RIS导出仍unavailable，不归档，不称已完成分发。
+
 ## 主线接收修复原型及后续授权（2026-11-05）
 
 49ad779的五份文档／补丁／原许可已由主线保留历史接入，未作为RIS产品交付。主线核缓存final-assessment及原补丁：47例、27接受／20结构化拒绝，三项已定位根因在缓存闭合；CJS实际入口与ESM源补丁核对、字段损失和许可证据分别保留，productionComplete=false。

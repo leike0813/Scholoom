@@ -1,5 +1,19 @@
 # 实际交付与交接
 
+## 主线第3.1片接入验收（2026-11-05）
+
+主线在f92c98b上以7afd377接收810100d，再以fdc8a3c接收宿主固定argv公共补充。两项代码无冲突；RIS设计文档只合并同一授权的不同表述，保留主线方案及精确六包限制。用户原有未跟踪进度工件保留。3.1已接入，整体6/10，3.2／3.3／4保持未完成，不归档。
+
+证据根`/home/joshua/.cache/scholoom-analysis-acceptance-main-20261105/`，`kernel.json`及`receipt.json`保存组合测试与范围。Linux／Node24.12.0，直接Node/tsc依次重建protocol、harness、research、kernel，运行research build-resources并复制kernel migrations及architecture。主线原有xmldom链接有效；不采用工作树cache resolver、替换workerEntry或准备依赖。实际设置`SCHOOLOOM_LITERATURE_PYTHON=/home/joshua/.cache/scholoom/literature-analysis-graph/venv/bin/python`，使用标准生产worker。
+
+`TMPDIR=<证据根> SCHOOLOOM_LITERATURE_PYTHON=<上述解释器> PLAYWRIGHT_JSON_OUTPUT_FILE=<证据根>/kernel.json node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/analysis-acceptance.spec.ts tests/kernel/managed-commands.spec.ts tests/kernel/platform-command-contracts.spec.ts tests/kernel/research-graphs.spec.ts tests/kernel/execution-history.spec.ts tests/kernel/library-analysis.spec.ts tests/kernel/library-analysis-rpc.spec.ts --workers 1 --reporter=list,json --output <证据根>/kernel`：**88/88通过，0跳过，约297秒**。含真实full／score_only、普通Agent与人工认证RPC、原FileEdit／图角色、当前授权、回执优先／精确历史修订、采用关系部分失败、重启／恢复副本、真实受管命令队列及取消／unknown。外部模型HTTP使用受控合成响应，不是真实科研质量重验。
+
+`tsc --noEmit -p tsconfig.tools.json`及desktop类型检查通过；架构14 modules／320 files／0 findings／0 exceptions；12个受影响TS的Biome无error、26条warning；两change严格校验、diff通过。契约生成器8份Inputs/Outputs的键与schema映射核对一致；临时核对脚本先因声明序号及既有属性顺序报错，按映射核对后通过，未因此改写无行为差异的生成文件。标准入口无业务测试失败。
+
+两名原生独立代理沿规范／契约分别核两项diff及连接代码，均未发现确证P1/P2；其固定参数定向测试各25／28项通过，不与主线88项相加作为独立用例数。两者对接纳路径只作静态审查，主线实跑补齐实际整合证据。未重复UI、真实模型或其它平台分发，不能据本片关闭proposal的跨项目发现／重开用户路径。
+
+下一片由literature-workbench独占design“第3.2片”的共同只读资源、宿主权限及union调用方适配；生态并行仅六包及独立writer模块，不并写manual／harness／公共资源。3.3与完整双宿主整合等待3.2实际接口接收。
+
 ## 第3.1片：原图核验与显式接纳（2026-11-05）
 
 本树基线`f92c98b`，开工clean；用户明确只实施tasks3.1并授权独立提交，不再次同步／切分支、push或归档。本片已完成本树验证，待主线接入；仅勾3.1，整体为**6/10部分交付**，保留下文既有主线验收、首败及边界。没有修改library存储／迁移、platform、manual适配、editor、renderer、源Skill／Python快照或图@1/stateFormat。

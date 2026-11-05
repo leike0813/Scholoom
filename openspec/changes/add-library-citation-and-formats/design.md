@@ -124,3 +124,11 @@ flowchart LR
 共享 prepare 按值保存程序路径、固定项类别、参数及工作空间／调用者／授权执行身份（含 module、principal、role、project、session、run、instance、workDomain），在排队后及原 runCommand 派发检查处重新解析并比较；等值重建允许，原对象原地修改不能逃逸。保留原授权回调、targetRead 拒绝和宿主 beforeLaunch 资源复核，两种执行路径均在该异步检查后再次确认。真实程序路径来自当前宿主登记，不由 executableId 字符串推断；文件身份等领域资源检查继续由宿主 beforeLaunch 负责，不新增文件哈希或进程管理器。
 
 写集为 `apps/kernel/src/commands.ts`、原 `managed-commands.spec.ts`／`platform-command-contracts.spec.ts` 和本 change 的 design／tasks／delivery。用已有 process.execPath 与固定合成 command.mjs 验证真实受管启动，不安装 Citation.js 或增加 RIS entry。既有 broker 两条通用入口必须同样拒绝固定项参数替换／追加；队列绑定、权限／实例、取消、容量和未知效果沿实际内核／进程路径验证。仅重建受影响内核产物并跑定向测试、类型、架构和格式；不重复 UI／真实模型验收，不改变1.4状态。
+
+## 下一片：离线依赖与独立 writer 模块
+
+固定argv公共补充已由fdc8a3c接收。为避免与库成果3.2的共同ResourceRef／宿主资源授权并写，zotero-ecosystem本轮独占精确六包manifest／lock／补丁、`ris-writer.ts`与固定`ris-writer-entry.ts`、`node.ts`的entry URL导出、必要分发资源及第三方说明、模块接口测试及本change工件。`node.ts`只导出固定URL，不从常规内核加载writer依赖；固定模块按Node24实际包入口复用CJS writer，不自行重写serializer。stdin限长后JSON.parse，有界树／字符串／键校验和有界结果均沿已核验原型与现有256KiB／1000条／1MiB预算；结果只有固定text/warnings或共同结构化错误，不能接受脚本／argv／URL／插件或配置。
+
+可复用bibliography中的输入／输出预算及诊断职责；需要共享时仅提取职责相同的小片段，所有原调用保持，不另造字段权威。此片保留现有bibliography.ts/runtime.ts完全不变，新增模块的writer及reader损失分别诊断。对上游CJS入口的真实import行为、缺包、非法Unicode／控制字符、长正式键、长中文／非BMP、循环／共享输入放大及被signal终止均核实际模块／entry结果；预期来自原47例及独立Pandoc，不用候选自读作为唯一oracle。授权不包括联网下载依赖、恢复其它node_modules或新包；需要第三方资料时以真实上游来源记录，许可证据不足不编造。
+
+生态线不改protocol／architecture／kernel、editor runtime／bibliography或renderer；必要公共注册差异先保存为cache候选交主线顺序接收，不以豁免或绕过检查推进。本片验证独立Node24入口及现有可用分发资源，不宣称ManagedNode／broker／库／UI的RIS路径已交付。第5节独立提交接收后，再在3.2实际公共资源接缝基础上沿上表完成1.4；保持整体功能与模块交付分别可核查。

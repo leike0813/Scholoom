@@ -92,6 +92,16 @@ analysisState从本域当前活动且已提交成果派生：完整成果为gene
 
 3.1拥有research公共契约及生成映射、research编排／自身记录、kernel application实际事实与发布端口、harness的单一新工具入口及对应测试。manual既有适配由主线保持，library存储／迁移不并写；3.2暂不与其并写harness或application。若遇真正缺失的原执行事实，明确报告实际不支持范围，不能靠合成provenance、自报字段或运行新模型掩盖。
 
+### 第3.2片：独立只读资源
+
+在共同ResourceRef及locator追加`{source:'analysis',libraryId,analysisId,revision,role}`，修订必须明确，角色与成果契约共用唯一schema片段；不重排既有分支或制造resource与library-analysis的运行时循环。正文basis直接来自指定角色的manifest，不用当前修订或原项目文件替代。ResourceAccess经既有`library.analysis/readAnalysis`核确切版本与角色、复用UTF-16分片及字节上限，Markdown／JSON按共同文本资源呈现，只读；save、执行、阅读记录等资格不因可取文扩大。正文可用性与原文健康保持分离。
+
+literature-workbench拥有本片protocol资源schema与窄端口、editor ResourceAccess、宿主资源／报告授权及装配、harness资源使用／后续模型外发核查、科研content-read身份键、architecture和必要客户端／资源key适配。显式穷尽新增union的所有调用方，尤其原else默认附件／render及报告分支；分析按库read/send分类，人工读取与Agent外发分别核查，返回前复核原库、有效执行与删除状态。分析作为后续图材料仍不是原分析核验器要求的库原文附件，不能获得新的接纳资格。不改3.1或library存储／迁移权威。
+
+renderer只做共同资源身份、tab key及必要类型穷尽适配，不增加题录发现区或人工接纳动作；这些沿3.3及所属UI规范后续接线。新增key须包含库、成果、修订、角色，不干扰原会话、工作域和草稿。该片不与RIS writer并写editor bibliography/runtime、公共editor契约或生产书目装配；生态线本轮只接六包与独立writer模块。
+
+复用resource-access、library-analysis-rpc／protection、context-resources、tab-state和报告资源测试，按行为补最少回归：确切旧修订及角色、UTF-8／base64有界读取、写入拒绝、父子回收、源附件失效后历史正文、异步撤权／换库与Agent后续send复查。使用真实broker／库／资源；需受信库夹具时明确其边界，不用合成出处冒充新科研验收。源码重建后检查全套消费者类型与架构，3.2通过后独立提交即停，3.3／4不提前勾选。
+
 ### 生命周期、资源与用户入口
 
 成果作为独立可回收对象接入原LibraryTrash；父题录回收阻断其正常读取，恢复父不恢复此前独立回收的成果。永久删除成果清理其修订／候选，永久删除题录按页清理所属成果，最少删除事实和可信操作者保留。原附件单独删除、缺失、外改或失联不删除已保存分析；历史正文与原文健康状态分别表达，读历史分析不声称重新读到原文，后续依赖原文的工作继续沿材料引用行为矩阵处理。没有fallback或库到项目的反向映射。
