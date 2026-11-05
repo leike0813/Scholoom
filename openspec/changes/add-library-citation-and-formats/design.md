@@ -135,6 +135,14 @@ RIS分支沿原EditorRuntime transient/workspace和上下文，收敛writer／bi
 
 人工、项目Agent及application会话经同一内部提供者；targetRead保持拒绝，排队后重查原workspace、完整执行身份及read/send，不向通用Node命令开放自由参数。未知停止继续保留容量／workspace，不因根进程消失假定成功。原弹窗只增加已接通的RIS选项及.ris下载，保原选择／样式／语言／用途变化失效和草稿／未知键回执保护。真实双宿主从选择题录、设置正式键、导出到下载字节及独立reader核对；实际内部ManagedNode／broker／库接线，外部模型仅在Agent测试受控。再核实际Linux目录包entry及六包CJS资源；现有许可缺项如实保留，不因此称对外分发已通过。完成1.4才勾选并独立提交，主线接入前不归档。
 
+### 本片实际落点与接入限制
+
+`platform.editorRisWriter` 从 editor 唯一内部 schema 派生 EditorPlatformInputs／Outputs，只接受 workspaceId／json，不进入 businessSchemas。EditorRuntime 的 RIS transient 保存原 authorizationContext 和 application workDomain；宿主登记固定 `process.execPath`／entry，所有调用仍经 ManagedCommands，args 为空且30s上限由宿主提供。共享授权回调收到当前消费上下文以核原工作区绑定，普通旧无参回调继续有效；按值复核 role／principal／project／session／run／instance／workDomain，拒绝 targetRead。RIS 工作区以宿主私有 WeakMap 记录 Node、entry、目录的既有文件依据，beforeLaunch 在共用派发点复核；不另建业务／进程权威。库读取／外发及项目授权在排队和交付处复查，原资源／analysis 的身份保护不变。
+
+`bibliography-data.ts` 收敛同一预算、流式逐字段比较、warnings 截断及完整结果校验，结果继续引用原 editor 输出类型；entry 私有 JSON 失败外壳只引用共同 errorInfo。非零、缺能力、坏 JSON／结果或过限不发布 text，无回退。RIS 纯 JSON／字符／键校验仍在 writer；独立 Pandoc 读回另记 `Pandoc RIS`，候选自读仍为 `candidateRoundTrip`。未知停止沿原 workspace uncertain 标记、owner 收据和容量保留。catalog.format 只加 RIS 正式键必需条件，既有逐项 commit／修订权威不变。UI 沿原选项／下载及失效机制，长键换行仅限本弹窗表单。
+
+实现、内核／双宿主与实际 Linux 解包组合已验证，见 delivery。一次辅助执行违反禁令触发 pnpm 隐式恢复，安装树仍与根锁不一致；不以当前环境证据冒充规范依赖环境的最终验收，因此1.4暂保持未勾，待主线在合规依赖环境复核。六包当前内容已逐文件匹配原离线原型，manifest／根锁／补丁未改；没有擅自恢复／删除环境。docs/development 的精确更新候选留缓存交主线，不并写该文件。
+
 ## 下一片：离线依赖与独立 writer 模块
 
 固定argv公共补充已由fdc8a3c接收。为避免与库成果3.2的共同ResourceRef／宿主资源授权并写，zotero-ecosystem本轮独占精确六包manifest／lock／补丁、`ris-writer.ts`与固定`ris-writer-entry.ts`、`node.ts`的entry URL导出、必要分发资源及第三方说明、模块接口测试及本change工件。`node.ts`只导出固定URL，不从常规内核加载writer依赖；固定模块按Node24实际包入口复用CJS writer，不自行重写serializer。stdin限长后JSON.parse，有界树／字符串／键校验和有界结果均沿已核验原型与现有256KiB／1000条／1MiB预算；结果只有固定text/warnings或共同结构化错误，不能接受脚本／argv／URL／插件或配置。

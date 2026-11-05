@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { compileContract } from '../../packages/protocol/dist/core.js';
+import { editorPlatformOperations } from '../../packages/protocol/dist/editor.js';
+import { businessSchemas } from '../../packages/protocol/dist/operations.js';
 import {
   platformCommandOperations,
   platformProgramOperations,
@@ -8,6 +10,26 @@ import {
   programsInternalOperations,
   programsOperations,
 } from '../../packages/protocol/dist/programs.js';
+
+test('RIS writer is internal and accepts only a workspace and bounded JSON', () => {
+  const params = compileContract(editorPlatformOperations['platform.editorRisWriter']).params;
+  const valid = { workspaceId: 'workspace', json: '[]' };
+  expect(params(valid)).toBe(true);
+  expect(Object.hasOwn(businessSchemas, 'platform.editorRisWriter')).toBe(false);
+  for (const extra of [
+    { args: [] },
+    { entry: 'caller.js' },
+    { executable: 'node' },
+    { env: {} },
+    { cwd: '.' },
+    { URL: 'https://example.invalid' },
+    { plugin: 'ris' },
+    { spec: 'old' },
+    { timeoutMs: 1 },
+  ])
+    expect(params({ ...valid, ...extra })).toBe(false);
+  expect(params({ ...valid, json: 'x'.repeat(262145) })).toBe(false);
+});
 
 test('platform command contracts require resolved identities and bounded execution data', () => {
   const validate = compileContract(platformCommandOperations['platform.command']);

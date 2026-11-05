@@ -1,11 +1,10 @@
-import { isDeepStrictEqual } from 'node:util';
 import { OperationError } from '@scholoom/protocol/core';
 import type { EditorInputs, EditorOutputs } from '@scholoom/protocol/editor';
 import { DOMParser, type Document } from '@xmldom/xmldom';
 
-const INPUT_LIMIT = 262144;
-const OUTPUT_LIMIT = 1048576;
-const RECORD_LIMIT = 1000;
+import { bibliographyLimits, bibliographyResult, roundTripWarnings } from './bibliography-data.js';
+
+const { input: INPUT_LIMIT, records: RECORD_LIMIT } = bibliographyLimits;
 const RIS_WARNING =
   'RIS 导入：Pandoc 不保留 DA 的月日（PY/Y1 仅保留年份），扩展字段与类型需核查；自动生成的 ID 不作为库正式引用键。';
 type CslRecord = Record<string, unknown>;
@@ -17,13 +16,6 @@ type Write = (path: string, text: string) => Promise<void>;
 
 function fail(code: ConstructorParameters<typeof OperationError>[0], message: string): never {
   throw new OperationError(code, message);
-}
-
-function bibliographyResult(text: string, warnings: string[]): Result {
-  const result = { text, warnings: boundedWarnings(warnings) };
-  if (Buffer.byteLength(JSON.stringify(result), 'utf8') > OUTPUT_LIMIT)
-    fail('tooLarge', '书目结果及诊断超出容量。');
-  return result;
 }
 
 function inputText(text: string): string {
@@ -83,48 +75,16 @@ function assertBibtexKeys(records: CslRecord[]): void {
   }
 }
 
-function exportLossWarnings(original: CslRecord[], imported: CslRecord[]): string[] {
-  const warnings: string[] = [];
-  if (original.length !== imported.length)
-    warnings.push(`BibTeX 往返后的题录数由 ${original.length} 变为 ${imported.length}。`);
-  original.forEach((before, index) => {
-    const after = imported[index];
-    if (!after) {
-      warnings.push(`条目 ${String(before.id ?? index + 1)} 在 BibTeX 往返后缺失。`);
-      return;
-    }
-    const id = String(before.id ?? index + 1);
-    if (before.id !== after.id)
-      warnings.push(`条目 ${id} 的引用键在 BibTeX 往返后变为 ${String(after.id ?? '(空)')}。`);
-    for (const [field, value] of Object.entries(before)) {
-      if (field === 'id' || isDeepStrictEqual(value, after[field])) continue;
-      warnings.push(`条目 ${id} 的字段 ${field} 未在 BibTeX 往返中完整保留。`);
-    }
-  });
-  return warnings;
-}
-
-function boundedWarnings(warnings: string[]): string[] {
-  const selected: string[] = [];
-  let bytes = 0;
-  for (const warning of warnings) {
-    const size = Buffer.byteLength(JSON.stringify(warning), 'utf8') + 1;
-    if (selected.length >= RECORD_LIMIT - 1 || bytes + size > 65536) break;
-    selected.push(warning);
-    bytes += size;
-  }
-  if (selected.length < warnings.length)
-    selected.push(`另有 ${warnings.length - selected.length} 项书目诊断未逐项列出。`);
-  return selected;
-}
-
-export async function convertBibliography(input: ConvertInput, run: Run): Promise<Result> {
+export async function convertBibliography(
+  input: ConvertInput,
+  run: Run,
+  risWriter: (json: string) => Promise<Result>,
+): Promise<Result> {
   if (!['csljson', 'bibtex', 'ris'].includes(input.from))
     fail('invalidRequest', '书目输入格式无效。');
   if (!['csljson', 'bibtex', 'ris'].includes(input.to))
     fail('invalidRequest', '书目输出格式无效。');
   inputText(input.content);
-  if (input.to === 'ris') fail('unavailable', 'RIS 导出不可用：当前 Pandoc 依赖没有 RIS writer。');
   const warnings: string[] = [];
   const source =
     input.from === 'csljson'
@@ -132,7 +92,19 @@ export async function convertBibliography(input: ConvertInput, run: Run): Promis
       : await importBibliography(input.from, input.content, run);
   if (input.from === 'ris') warnings.push(RIS_WARNING);
   let text: string;
-  if (input.to === 'csljson') text = JSON.stringify(source);
+  if (input.to === 'ris') {
+    const generated = await risWriter(JSON.stringify(source));
+    text = generated.text;
+    warnings.push(...generated.warnings);
+    const roundTrip = await importBibliography('ris', text, run);
+    return bibliographyResult(
+      text,
+      (function* () {
+        yield* warnings;
+        yield* roundTripWarnings(source, roundTrip, 'Pandoc RIS');
+      })(),
+    );
+  } else if (input.to === 'csljson') text = JSON.stringify(source);
   else {
     assertBibtexKeys(source);
     text = await run(
@@ -140,7 +112,7 @@ export async function convertBibliography(input: ConvertInput, run: Run): Promis
       JSON.stringify(source),
     );
     const roundTrip = await importBibliography('bibtex', text, run);
-    warnings.push(...exportLossWarnings(source, roundTrip));
+    warnings.push(...roundTripWarnings(source, roundTrip, 'BibTeX'));
   }
   return bibliographyResult(text, warnings);
 }

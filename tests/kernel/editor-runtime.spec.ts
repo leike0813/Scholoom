@@ -113,6 +113,9 @@ async function fixture(
       };
     },
     command: (input) => command(input, signal),
+    risWriter: async () => {
+      throw new OperationError('unavailable', 'writer is outside this fixture');
+    },
     read: async () => {
       throw new Error('unused');
     },

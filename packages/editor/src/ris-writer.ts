@@ -1,10 +1,9 @@
-import { isDeepStrictEqual } from 'node:util';
 import { OperationError } from '@scholoom/protocol/core';
 import type { EditorOutputs } from '@scholoom/protocol/editor';
 
-const INPUT_LIMIT = 262144;
-const OUTPUT_LIMIT = 1048576;
-const RECORD_LIMIT = 1000;
+import { bibliographyLimits, bibliographyResult, roundTripWarnings } from './bibliography-data.js';
+
+const { input: INPUT_LIMIT, output: OUTPUT_LIMIT, records: RECORD_LIMIT } = bibliographyLimits;
 type RecordData = Record<string, unknown> & { id: string };
 
 function fail(
@@ -128,25 +127,13 @@ export async function writeRis(
       warnings.push('candidateRoundTrip: readerUnavailable.');
     }
     if (reread.length !== source.length) warnings.push('candidateRoundTrip: recordCountChanged.');
-    let bytes = Buffer.byteLength(JSON.stringify(warnings));
-    let omitted = 0;
-    for (const [index, before] of source.entries()) {
-      for (const [field, value] of Object.entries(before)) {
-        if (isDeepStrictEqual(value, Reflect.get(reread[index] ?? {}, field))) continue;
-        const warning = `candidateRoundTrip: ${JSON.stringify(before.id)} / ${JSON.stringify(field)} changed or omitted.`;
-        const size = Buffer.byteLength(JSON.stringify(warning)) + 1;
-        if (warnings.length >= RECORD_LIMIT - 1 || bytes + size > 65000) {
-          omitted++;
-          continue;
-        }
-        warnings.push(warning);
-        bytes += size;
-      }
-    }
-    if (omitted) warnings.push(`candidateRoundTrip: diagnosticsTruncated (${omitted}).`);
-    const result = { text, warnings };
-    if (Buffer.byteLength(JSON.stringify(result)) > OUTPUT_LIMIT) fail('tooLarge', 'outputLimit');
-    return result;
+    return bibliographyResult(
+      text,
+      (function* () {
+        yield* warnings;
+        yield* roundTripWarnings(source, reread, 'candidateRoundTrip');
+      })(),
+    );
   } catch (error) {
     if (error instanceof OperationError) throw error;
     return fail('unavailable', 'writerFailed');

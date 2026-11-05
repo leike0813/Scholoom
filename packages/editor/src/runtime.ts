@@ -9,6 +9,8 @@ import type {
   EditorCommandResult,
   EditorInputs,
   EditorOutputs,
+  EditorPlatformInputs,
+  EditorPlatformOutputs,
   RenderJob,
   RenderOutput,
 } from '@scholoom/protocol/editor';
@@ -35,6 +37,9 @@ export type EditorPorts = {
   material(projectId: string, path: string): Promise<ProjectMaterial>;
   locate(projectId: string, fileId: string): Promise<string>;
   command(input: EditorCommandInput): Promise<EditorCommandResult>;
+  risWriter(
+    input: EditorPlatformInputs['platform.editorRisWriter'],
+  ): Promise<EditorPlatformOutputs['platform.editorRisWriter']>;
   importBegin(
     input: ProjectsInputs['files.importBegin'],
   ): Promise<ProjectsOutputs['files.importBegin']>;
@@ -77,6 +82,8 @@ export class EditorRuntime {
       projectId?: string;
       workDomain?: CallContext['workDomain'];
       uncertain?: boolean;
+      authorizationContext?: () => CallContext;
+      ris?: boolean;
     }
   >();
   private closing = false;
@@ -197,7 +204,12 @@ export class EditorRuntime {
         '排版缓存已达到256MiB或64份；正在查看及最后成功产物已保留。',
       );
   }
-  private async workspace(projectId?: string, workDomain?: CallContext['workDomain']) {
+  private async workspace(
+    projectId?: string,
+    workDomain?: CallContext['workDomain'],
+    context?: CallContext,
+    ris = false,
+  ) {
     const id = randomUUID();
     const directory = join(this.directory, 'work', id);
     await this.records.prepare(directory);
@@ -211,6 +223,8 @@ export class EditorRuntime {
       directory,
       ...(projectId ? { projectId } : {}),
       ...(workDomain ? { workDomain: { ...workDomain } } : {}),
+      ...(context ? { authorizationContext: () => context } : {}),
+      ris,
     });
     return { id, directory };
   }
@@ -312,12 +326,23 @@ export class EditorRuntime {
       const workspace = await this.workspace(
         projectId,
         context.workDomain?.kind === 'application' ? context.workDomain : undefined,
+        { ...context, signal },
+        input.to === 'ris',
       );
       try {
         const result = await convertBibliography(
           input,
           async (args, content) =>
             (await this.run(port, workspace.id, 'quarto', ['pandoc', ...args], content)).stdout,
+          async (json) => {
+            try {
+              return await port.risWriter({ workspaceId: workspace.id, json });
+            } catch (error) {
+              if (error instanceof OperationError && error.code === 'outcomeUnknown')
+                this.commandWorkspace(workspace.id).uncertain = true;
+              throw error;
+            }
+          },
         );
         if (projectId) await port.check(projectId, 'read');
         return result;

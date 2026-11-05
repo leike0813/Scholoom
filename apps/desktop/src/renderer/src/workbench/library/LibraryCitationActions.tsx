@@ -9,6 +9,7 @@ const OUTPUT_LIMIT_LABEL = '256KiB';
 const OUTPUT_EXTENSION = {
   csljson: 'json',
   bibtex: 'bib',
+  ris: 'ris',
   citation: 'txt',
   bibliography: 'txt',
 } as const;
@@ -374,7 +375,7 @@ export function LibraryCitationActions({
       </button>
       {open ? (
         <Dialog title="引用与导出" onClose={close}>
-          <div className="ui-form">
+          <div className="ui-form" style={{ overflowWrap: 'anywhere' }}>
             {!readable ? <p role="alert">需先授权库读取。</p> : null}
             <p role="status" aria-label="当前所选题录">
               当前已选 {selection.length} 项
@@ -450,12 +451,9 @@ export function LibraryCitationActions({
                 <option value="bibliography">书目</option>
                 <option value="csljson">CSL JSON</option>
                 <option value="bibtex">BibTeX</option>
-                <option value="ris" disabled>
-                  RIS（不可用）
-                </option>
+                <option value="ris">RIS</option>
               </select>
             </label>
-            <p role="note">RIS 导出当前不可用，请选择 CSL JSON 或 BibTeX。</p>
 
             {needsStyle ? (
               <>

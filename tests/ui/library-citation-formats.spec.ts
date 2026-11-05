@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import type { Locator } from '@playwright/test';
@@ -15,9 +16,9 @@ test('library citation UI uses real format import, explicit styles and safe outp
   test.setTimeout(180_000);
   await installRpcGate(uiPage);
   const suffix = randomUUID().slice(0, 8);
-  const title = `中文科研方法-${suffix}`;
+  const title = `中文科研方法𠮷-${suffix}`;
   const importedKey = `Zhang2024${suffix}`;
-  const explicitKey = `Exact${suffix}Key`;
+  const explicitKey = `Exact${suffix}${'LongFormalKey'.repeat(8)}A  - B`;
   const doi = `10.1234/methods-${suffix}`;
   const bibtex = citationBibtex
     .replaceAll('Zhang2024', importedKey)
@@ -28,6 +29,7 @@ test('library citation UI uses real format import, explicit styles and safe outp
   const invalidPath = info.outputPath('invalid.csl');
   const citationDownload = info.outputPath('numeric-citation.txt');
   const bibliographyDownload = info.outputPath('author-date-bibliography.txt');
+  const risDownload = info.outputPath('references.ris');
   await Promise.all([
     writeFile(authorDatePath, authorDateStyle),
     writeFile(numericPath, numericStyle),
@@ -97,7 +99,6 @@ test('library citation UI uses real format import, explicit styles and safe outp
     const citationTrigger = panel.getByRole('button', { name: '引用与导出', exact: true });
     await citationTrigger.click();
     const dialog = uiPage.getByRole('dialog', { name: '引用与导出', exact: true });
-    await expect(dialog.getByRole('note')).toContainText('RIS 导出当前不可用');
     const key = dialog.getByLabel('正式引用键', { exact: true });
     await expect(key).toHaveValue(importedKey);
     await key.fill(explicitKey);
@@ -108,6 +109,55 @@ test('library citation UI uses real format import, explicit styles and safe outp
           (await client.call('library.record', { libraryId, sourceId: source.id })).citationKey,
       )
       .toEqual({ value: explicitKey, pinned: true });
+    await expect(dialog.getByText(`当前键：${explicitKey}`, { exact: true })).toBeVisible();
+    const keyBox = await dialog.getByText(`当前键：${explicitKey}`, { exact: true }).boundingBox();
+    const dialogBox = await dialog.boundingBox();
+    expect(keyBox?.width ?? Infinity).toBeLessThanOrEqual(dialogBox?.width ?? 0);
+
+    await dialog.getByLabel('输出用途', { exact: true }).selectOption('ris');
+    await dialog.getByRole('button', { name: '生成引用或书目', exact: true }).click();
+    const risOutput = dialog.getByLabel('引用与导出输出', { exact: true });
+    await expect(risOutput).toHaveValue(/TY {2}- JOUR/u);
+    const ris = await risOutput.inputValue();
+    expect(ris.split(/\r?\n/u)).toContain(`ID  - ${explicitKey}`);
+    await downloadFile(
+      () => dialog.getByRole('button', { name: '下载输出', exact: true }).click(),
+      risDownload,
+    );
+    const downloaded = await readFile(risDownload);
+    expect(downloaded).toEqual(Buffer.from(ris, 'utf8'));
+    const parsed = spawnSync(
+      'quarto',
+      ['pandoc', '--from', 'ris', '--to', 'csljson', '--sandbox', risDownload],
+      { encoding: 'utf8', timeout: 15000, maxBuffer: 1048576 },
+    );
+    expect(parsed.error).toBeUndefined();
+    expect(parsed.signal).toBeNull();
+    expect(parsed.status, parsed.stderr).toBe(0);
+    expect(JSON.parse(parsed.stdout)).toEqual([
+      expect.objectContaining({
+        id: explicitKey,
+        title,
+        author: [
+          { family: '张', given: '明' },
+          { family: 'Smith', given: 'Ada' },
+        ],
+        DOI: doi,
+        issued: { 'date-parts': [[2024]] },
+      }),
+    ]);
+    const warnings = dialog.getByRole('region', { name: '格式警告', exact: true });
+    await expect(warnings).toContainText(/Pandoc/u);
+    await expect(warnings).toContainText(/issued/u);
+    expect(await warnings.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    );
+    await uiPage.screenshot({ path: info.outputPath('ris-export.png') });
+    expect((await client.call('library.get', { sourceId: source.id })).metadata.issued).toEqual({
+      'date-parts': [[2024, 3, 12]],
+    });
+    await dialog.getByLabel('输出用途', { exact: true }).selectOption('citation');
+    await expect(risOutput).toHaveCount(0);
 
     const language = dialog.getByLabel('引用语言', { exact: true });
     await language.fill('zh-CN');

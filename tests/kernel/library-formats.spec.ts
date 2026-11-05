@@ -159,9 +159,10 @@ for (const [format, json] of [
           language: 'zh-CN',
         }),
       ).rejects.toMatchObject({ code: 'invalidRequest' });
-      await expect(
-        app.call('library.format', { libraryId, selection, format: 'ris' }),
-      ).rejects.toMatchObject({ code: 'unavailable' });
+      const ris = await app.call('library.format', { libraryId, selection, format: 'ris' });
+      expect(ris.text).toContain('ID  - Zhang2024');
+      if (format === 'bibtex')
+        expect(ris.warnings.some((warning) => warning.includes('Pandoc RIS'))).toBe(true);
       // Exported bibliography can continue as a real project resource, without replacing existing text.
       const path = join(root, 'project');
       await mkdir(path);
@@ -319,6 +320,13 @@ test('invalid format input and missing or unsafe keys fail without changing libr
       app.call('library.format', {
         libraryId,
         selection: [{ sourceId, revision: source.revision }],
+        format: 'ris',
+      }),
+    ).rejects.toMatchObject({ code: 'invalidRequest' });
+    await expect(
+      app.call('library.format', {
+        libraryId,
+        selection: [{ sourceId, revision: source.revision }],
         format: 'bibtex',
       }),
     ).rejects.toMatchObject({ code: 'invalidRequest' });
@@ -344,6 +352,12 @@ test('invalid format input and missing or unsafe keys fail without changing libr
       value: 'Key With Space',
       pinned: true,
     });
+    const ris = await app.call('library.format', {
+      libraryId,
+      selection: [{ sourceId, revision: source.revision + 1 }],
+      format: 'ris',
+    });
+    expect(ris.text).toContain('ID  - Key With Space');
   } finally {
     await app.close();
   }
@@ -699,9 +713,7 @@ test('application agent imports BibTeX, formats from real revisions, and still c
             input: {
               libraryId: kernel.library.status().id,
               selection: [selected],
-              format: 'bibliography',
-              style: authorDateStyle,
-              language: 'zh-CN',
+              format: 'ris',
             },
           },
         };
@@ -784,6 +796,8 @@ test('application agent imports BibTeX, formats from real revisions, and still c
     const formatted = result('library_format');
     expect(formatted.state).toBe('complete');
     expect(formatted.output.text).toContain(citationRecord.title);
+    expect(formatted.output.text).toContain('ID  - Zhang2024');
+    expect(formatted.output.text).toContain('TY  - JOUR');
     expect(result('library_importProjectFiles')).toMatchObject({
       state: 'error',
       output: { error: { code: 'permissionDenied' } },
