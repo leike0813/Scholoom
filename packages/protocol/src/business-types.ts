@@ -3,6 +3,12 @@ import type { FromSchema } from 'json-schema-to-ts';
 import type { businessSchemas } from './operations.js';
 
 export type Inputs = {
+  'library.analyses': FromSchema<(typeof businessSchemas)['library.analyses']['params']>;
+  'library.analysis': FromSchema<(typeof businessSchemas)['library.analysis']['params']>;
+  'library.readAnalysis': FromSchema<(typeof businessSchemas)['library.readAnalysis']['params']>;
+  'library.analysisReceipt': FromSchema<
+    (typeof businessSchemas)['library.analysisReceipt']['params']
+  >;
   'artifacts.reconcile': FromSchema<(typeof businessSchemas)['artifacts.reconcile']['params']>;
   'delegation.cancel': FromSchema<(typeof businessSchemas)['delegation.cancel']['params']>;
   'delegation.get': FromSchema<(typeof businessSchemas)['delegation.get']['params']>;
@@ -214,6 +220,12 @@ export type Inputs = {
   'zotero.result': FromSchema<(typeof businessSchemas)['zotero.result']['params']>;
 };
 export type Outputs = {
+  'library.analyses': FromSchema<(typeof businessSchemas)['library.analyses']['result']>;
+  'library.analysis': FromSchema<(typeof businessSchemas)['library.analysis']['result']>;
+  'library.readAnalysis': FromSchema<(typeof businessSchemas)['library.readAnalysis']['result']>;
+  'library.analysisReceipt': FromSchema<
+    (typeof businessSchemas)['library.analysisReceipt']['result']
+  >;
   'artifacts.reconcile': FromSchema<(typeof businessSchemas)['artifacts.reconcile']['result']>;
   'delegation.cancel': FromSchema<(typeof businessSchemas)['delegation.cancel']['result']>;
   'delegation.get': FromSchema<(typeof businessSchemas)['delegation.get']['result']>;

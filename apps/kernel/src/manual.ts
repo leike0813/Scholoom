@@ -54,6 +54,8 @@ import {
   harnessModuleOperations,
 } from '@scholoom/protocol/harness';
 import {
+  type AcceptAnalysis,
+  type AnalysisReceipt,
   type LibraryInputs,
   type LibraryModuleInputs,
   type LibraryModuleOutputs,
@@ -545,6 +547,28 @@ export class ManualApplication {
     );
     this.registerProjectHandlers('manual', this.foundationHandlers);
     this.broker.register('library-internal', {
+      'library.acceptAnalysis': (input, context) => {
+        const binding = context.signal && this.analysisAdmissions.get(context.signal);
+        if (
+          !binding ||
+          context.moduleId !== 'research' ||
+          context.role !== 'host' ||
+          context.principal.kind !== 'system' ||
+          context.principal.id !== this.hostInstanceId
+        )
+          throw new OperationError('permissionDenied', '库成果接纳需要宿主核验身份。');
+        return this.projects.withAccess(
+          binding.context,
+          () =>
+            this.library.acceptAnalysis(
+              input,
+              binding.context.principal,
+              binding.check,
+              binding.context.signal,
+            ),
+          binding.check,
+        );
+      },
       'library.selection': (input, context) => {
         this.instructionResources(context).check([], true);
         return this.library.selection(input);
@@ -1198,9 +1222,73 @@ export class ManualApplication {
       true,
     );
   }
+  private readonly analysisAdmissions = new WeakMap<
+    AbortSignal,
+    { context: CallContext; check: () => void }
+  >();
+  /** Host-only seam for research's verified snapshot; never exposed as a business operation. */
+  protected async acceptVerifiedAnalysis(
+    input: AcceptAnalysis,
+    original: CallContext,
+    verify: () => void,
+  ): Promise<AnalysisReceipt> {
+    input = structuredClone(input);
+    const context: CallContext = Object.freeze({
+      ...original,
+      principal: Object.freeze({ ...original.principal }),
+      ...(original.workDomain ? { workDomain: Object.freeze({ ...original.workDomain }) } : {}),
+    });
+    if (context.principal.kind === 'system')
+      throw new OperationError('permissionDenied', '接纳必须保留原操作者。');
+    if (context.projectId && context.projectId !== input.provenance.projectId)
+      throw new OperationError('instanceMismatch', '接纳出处与原调用上下文不同。');
+    const authorize = this.analysisAuthorization(context, true);
+    const check = () => {
+      verify();
+      authorize();
+    };
+    check();
+    const signal = AbortSignal.any(context.signal ? [context.signal] : []);
+    this.analysisAdmissions.set(signal, { context, check });
+    try {
+      return await this.modulePort(
+        {
+          moduleId: 'research',
+          role: 'host',
+          principal: { kind: 'system', id: this.hostInstanceId },
+          signal,
+        },
+        'research',
+      ).call('library.acceptAnalysis', input);
+    } finally {
+      this.analysisAdmissions.delete(signal);
+    }
+  }
+  private analysisAuthorization(context: CallContext, write = false): () => void {
+    const agent = context.principal.kind === 'agent' || context.role === 'execution';
+    const authorize = agent
+      ? this.resourceAuthorization(context, { source: 'library' }, write)
+      : () => {};
+    const origin = context.projectId ? this.projects.get(context.projectId) : undefined;
+    return () => {
+      context.signal?.throwIfAborted();
+      authorize();
+      if (origin && this.projects.get(origin.project.id) !== origin)
+        throw new OperationError('instanceMismatch', '原项目实例已变化。');
+      this.library.check('read');
+      if (write) this.library.check('write');
+    };
+  }
+  private async analysisRead<T>(context: CallContext, action: () => T | Promise<T>): Promise<T> {
+    const check = this.analysisAuthorization(context);
+    check();
+    const result = await action();
+    check();
+    return result;
+  }
   private resourceAuthorization(
     context: CallContext,
-    ref: ResourceRef | { source: 'project'; projectId: string },
+    ref: ResourceRef | { source: 'project'; projectId: string } | { source: 'library' },
     write: boolean,
   ): () => void {
     const targets = this.projectTargetRead(context);
@@ -2089,6 +2177,14 @@ export class ManualApplication {
       return this.library.readingRecords(input);
     },
     'library.notes': async (input) => this.library.notes(input),
+    'library.analyses': (input, context) =>
+      this.analysisRead(context, () => this.library.analyses(input)),
+    'library.analysis': (input, context) =>
+      this.analysisRead(context, () => this.library.analysis(input)),
+    'library.readAnalysis': (input, context) =>
+      this.analysisRead(context, () => this.library.readAnalysis(input)),
+    'library.analysisReceipt': (input, context) =>
+      this.analysisRead(context, () => this.library.analysisReceipt(input)),
     'library.note': async (input) => this.library.note(input),
     'library.createNote': async (input, context) =>
       this.library.createNote(

@@ -316,6 +316,12 @@ useStatusBarItem('reading', {
 
 ## 本地文献库
 
+库分析成果的同源声明在`packages/protocol/src/library-analysis.ts`。`library.analyses`按库／可选题录分页，默认25、最多100，列表只含摘要；`library.analysis`按成果及可选内容修订读取元数据、角色依据、独立`sourceStatus`和与所示内容同次观察的`trashRevision`，旧版本的token不能回收当前新版本；`library.readAnalysis`按精确修订／角色分段取原始文本，UTF-16位置、单片最多256KiB；`library.analysisReceipt`只查询原请求，不触发提交。Agent只读工具与公共RPC使用这四个操作，仍核原项目外发、执行有效性及库read/send。
+
+内部`library.acceptAnalysis`只在`libraryModuleOperations`声明，由`ManualApplication.acceptVerifiedAnalysis`宿主接缝绑定research身份、原human/agent操作者与即时核验闭包，不在businessSchemas、公开RPC或Agent工具中。完整七角色及仅score/process模式、用途／方法、实际模型公开配置和原库材料读取证明沿同源schema；容量常量也只在那里维护。库独立保存成果身份、不可变修订和Markdown／JSON原字符串，候选先sync再按授权和CAS发布，稳定回执与版本同事务；失败候选及未知准备结果可按原requestId核查，重复查询／补交不会自动重放。科研图原调用核验与接纳编排尚未接入，此宿主接缝当前由受控测试独立验收，不能作为真实科研出处证明。
+
+库v7→v8使用`0007_analysis`，升级前保留`before-migration-v7.sqlite`，原题录及笔记身份、修订和开放正文保持。分析正文在`library/analyses/<analysisId>/<库生成文件名>.md|json`；来源附件失效或单独删除只改变sourceStatus，不抹掉历史正文。`analysisState`从本域活动已提交成果派生，完整成果优先于仅评分，不修改题录revision。成果沿原LibraryTrash独立回收、父回收及精确清理，正常回收操作使用读取到的trashRevision；内容修订与回收修订分别保护，恢复不伪造正文版本。快照备份复制已登记修订及候选并报告缺项；独立恢复换库身份、重新授权，保留历史出处但不认领旧请求。模块、RPC、异常保护及迁移验证入口为`tests/kernel/library-analysis*.spec.ts`和`library-record-migration.spec.ts`，成果资源视图和产品接纳入口由后续实施接入。
+
 库笔记通过`library.notes/note/createNote/saveNote`维护，同一操作供GUI和Agent使用。库tab“独立笔记”和题录详情“笔记”按页查询；共同资源源码／Markdown预览使用原FileEditor及持久草稿，关闭重开与切项目保留身份和原依据。正文最多256KiB，以`library/notes/<noteId>/<修订文件>.md`开放保存，SQLite保存唯一当前指针和已提交版本登记；修改原文件会明确报内容变化，不回退旧文件。新候选先sync再条件发布，失败候选留在所属笔记目录供核查，不能据其存在判定提交成功。笔记永久删除会清理该对象修订与候选；已有备份保持。
 
 库v6→v7通过0006_notes迁移，升级前保留`before-migration-v6.sqlite`，不迁移`readingRecords.kind:'note'`。阅读记录“转为库笔记”按观测修订保存完整来源快照，摘录和说明进入新Markdown，原记录不变；来源只打开原附件／材料版本，失效及删除明确报错，不承诺持续精确定位。父题录回收阻断子笔记，恢复不改变单独回收状态；永久删除题录按页清理所属笔记。备份复制快照登记的Markdown版本并列明缺项，恢复为新库身份的独立副本，重新授权。确定性领域与真实RPC入口为`tests/kernel/library-notes*.spec.ts`，静态产品双宿主入口为`tests/fixtures/library-notes/playwright.config.ts`。

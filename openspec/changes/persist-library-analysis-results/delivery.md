@@ -1,5 +1,80 @@
 # 实际交付与交接
 
+## 主线第2组接入验收（2026-11-05）
+
+主线在7bf581f上接入da36c8e及三个公共补充提交，无合并冲突。完成库成果第2组的主线验证，整体仍为5/10，3／4组未交付、不归档。用户持续授权接入、修复、提交及下一阶段分派，原有artifacts进度文件保持不动。
+
+两名原生独立代理分别审文件原语及领域／授权／迁移，复现并处理以下问题：
+
+- 固定目录不能保护临时文件本身；临时symlink置换可改变库外文件权限，等长原地改写也能在错误字节下推进修订。原语在两条路径均改为保留原句柄至发布核对结束，通过句柄设权限，并在rename前后核普通文件身份、长度及有界实际字节；异常不确认写入。新增pinned／unbound×symlink／等长改写回归，核库外权限／正文及旧目标保全。字段不增加hash门禁，直接核对待保存字节。
+- `acceptVerifiedAnalysis`原先强制当前session/run等于原分析出处，导致新Agent无法接纳已完成旧分析。现在保留同项目限制，以当前真实操作者／执行检查权限，原图身份交给核验闭包，禁止冒充旧run；新增同项目不同会话的回归。独立复核32条断言通过，原有执行／项目send／库read/write/send及异步撤权保护仍在。
+
+文件原语的最终只读修复审查未发现新确证P1/P2，结论限于源码与现有断言；实际运行由主线完成。一次较早的文件探针代理因自动风险筛查中断，未作为最终复核通过证据；原反例和此前源码／产物窄探针保留在/home/joshua/.cache/scholoom-private-review。没有将原中断或静态审查冒充实跑。
+
+主线证据根：`/home/joshua/.cache/scholoom-analysis-g2-main-20261105/`。
+
+| 主线操作 | 实际结果与边界 |
+| --- | --- |
+| 直接Node/tsc依次构建protocol、platform、library、harness、editor、research、kernel，刷新库／内核migrations及architecture运行资产 | 通过；最终文件修复后platform再次实际构建，kernel适配修复后kernel再次构建。未安装依赖、未用旧dist代替当前源码 |
+| 初始第2组8文件内核组合 | 42/42通过，kernel目录；随后独审发现的两项问题不以此绿色结果掩盖 |
+| 修复后领域与文件保护定向组合 | kernel-fixed为21/21，kernel-final为33/33；这是中间修复阶段，最后字节核对以下行作为实际证据 |
+| 最终字节修复后原8文件加project-files及program-environments | 91项中90通过、1失败，kernel-integrity-final目录。失败来自旧目录置换夹具仅匹配wx，未触发wx+写入；仅修正夹具触发条件，不改业务期待。原失败及trace保留 |
+| 修正夹具后重跑library-analysis-protection及private-file-publication | 11/11通过，protection-final目录；含唯一首轮未完成场景和4项临时文件变动回归。其余90项不重复运行，不把91项原命令写为全绿 |
+| desktop生产构建；固定产物后静态产品库笔记／回收用户路径 | Browser／Electron各两项，共4/4通过，ui目录；无成果接纳／发现UI的交付声明。最终文件修复另以库笔记双宿主补验2/2通过，结果见ui-integrity-final |
+| tools与desktop／kernel类型、定向Biome、架构及OpenSpec严格校验、diff检查 | 通过，架构14 modules／319 files／0 findings／0 exceptions。最终修改后复验相应类型及格式，警告不误报为错误 |
+
+所有库、项目、输入及进程均为隔离测试所属，受控宿主提供的执行／provenance输入仍是替身；真实科研Graph的接纳留给3.1。没有运行真实模型科研验收、其它平台分发或新的开发服务器。正式的下一片接口与所有权沿design和tasks；旧库成果／当前原文问题分别表达，真实数据保护与恢复语义保持。
+
+## 第2组领域交付（2026-11-05）
+
+基线`7bf581f`，本轮完成tasks **2.1、2.2**，其余第3／4组保持未完成，整体仍为部分交付，不归档。公共文件保护补充分别提交为`6ca2769`、`72baeff`、`2d53467`，可独立接入验证；领域成果随本交付记录所在提交交付。没有切分支／同步／操作其他树、push或真实模型调用。
+
+同源DTO位于`packages/protocol/src/library-analysis.ts`：内部`library.acceptAnalysis`只进入libraryModuleOperations；公开`library.analyses/analysis/readAnalysis/analysisReceipt`提供分页摘要、精确元数据／角色依据、正文片段和稳定回执，并复用既有只读Agent工具注册。每项262144 UTF-16／UTF-8字节、总内容1835008字节、请求元数据65536字节、摘要页524288字节及正文片段262144字节上限由该文件统一声明。列表没有正文；JSON只解析核合法性，字符串及换行原样保存。用途／方法固定，多目的对象并存，full七角色与score_only的score/process分别核对。
+
+`LibraryAnalyses`管理独立analysisId、不可变内容修订、原材料／执行／模型公开配置及实际读取范围。首次await前在analyses预留题录归属；候选内容登记、固定目录写入并sync后，再核原材料、原授权、对象生命周期及CAS，版本和稳定回执同事务。失败保留原成功和可查询候选；同requestId异参拒绝，补交不覆盖后续修订，重启后的prepared请求只查询、不自动重放。宿主`acceptVerifiedAnalysis`通过私有signal绑定research身份、原human/agent上下文及核验闭包；公开调用不能自报actor、路径或宿主身份，原Agent执行、项目send和库read/write/send在异步后、临界区及返回前复核。
+
+唯一新迁移`0007_analysis`把库从v7升级到v8，包含analyses、analysis_versions、analysis_files、analysis_requests；版本门及升级前副本已实测。原笔记和阅读批注不迁移身份。成果接入原LibraryTrash：独立回收、父回收、恢复保留先前独立状态，父永久删除按100项范围清理所属对象及候选，保留最少删除事实／请求指纹，不碰原项目及外链。内容revision与回收依据分开，活动trashRevision由内容revision及回收记录单调派生，描述在await前捕获同次观察；旧内容或旧生命周期不能回收新成果，发布／恢复也核派生整数上限。
+
+`analysisState`只从活动已提交成果投影，full优先、仅score为scoreOnly，不改变题录revision。来源附件缺失／外改／单独删除与结果正文分离；副本的旧来源明确differentLibrary。快照按登记复制内容、历史及候选并列缺项，恢复换新库身份、重新授权，旧请求不认领，原库后续修订保全。笔记与分析共用`content-files.ts`的普通文件／有界读取、FIFO防护、固定root捕获及固定owner写入／精确清理，备份与恢复写入口同样接入。UI仅补共同回收标签／确认及备份缺项类型；未增加成果视图或编辑器ResourceRef。
+
+实际路径对应[design](design.md)的library存储／生命周期部分；科研编排、共同只读资源及用户接纳路径仍未接入。生产library、broker、RPC、SQLite、原文／Markdown／JSON文件、快照和真实Browser／Electron为真实内部接线。受控宿主只提供合成执行／provenance核验输入和有效性开关，不能据此宣称真实科研图已生成这些出处；没有模型请求或科研质量结论。
+
+### 第2组实际验证
+
+Linux、Node24.12.0、TypeScript7.0.2、Playwright1.63.0，使用既有依赖及生产构建。证据根`/home/joshua/.cache/scholoom/library-analysis-g2/`；TMPDIR、profile、项目、输入及输出均隔离在持久cache。测试服务仅为本轮回环RPC及静态产品夹具，端口6423，已由自身夹具收尾；没有开发服务器或批量kill。
+
+| 实际命令／入口 | 结果及证据 |
+| --- | --- |
+| 直接`node node_modules/typescript/bin/tsc -p packages/<包>/tsconfig.json`，按依赖构建protocol、platform、broker、client、projects、models、programs、editor、harness、research，最后kernel；editor另运行build-visual.mjs、build-reports.mjs，programs复制inspect-lock.py，research运行build-resources.mjs | 通过，library及kernel migrations、kernel architecture显式从本树源码刷新。首次research资源复制从错误cwd调用报`src/builtin`缺失，改在research包目录执行成功；没有据旧dist宣称完成 |
+| `node ../../node_modules/electron-vite/bin/electron-vite.js build`（apps/desktop目录） | 生产main/preload/renderer构建通过。未启动Vite开发服务器 |
+| `node node_modules/typescript/bin/tsc --noEmit -p` protocol、platform、library、kernel、desktop各tsconfig及根tsconfig.tools.json | 全部通过。初次desktop类型发现备份缺项union漏analysis分支，已补最小标签／key并通过 |
+| `TMPDIR=<证据根>/tmp PLAYWRIGHT_JSON_OUTPUT_FILE=<证据根>/results/kernel-accepted.json node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/private-file-publication.spec.ts tests/kernel/library-analysis.spec.ts tests/kernel/library-analysis-protection.spec.ts tests/kernel/library-analysis-rpc.spec.ts tests/kernel/library-notes.spec.ts tests/kernel/library-record-migration.spec.ts tests/kernel/library-trash.spec.ts tests/kernel/library-trash-rpc.spec.ts --reporter=list,json --output <证据根>/results/kernel-accepted` | **42/42通过**。角色／容量／JSON、原字符串与历史、稳定请求异参／后续版本、CAS、准备中及返回前撤权、同次描述token、未知回执查询、重启prepared不重放、关闭收尾、父／独立回收、外链／跨题录保护、真实v7／笔记迁移、快照新身份及FIFO／目录竞态均覆盖 |
+| 同直接Playwright入口，literature-attachments.spec.ts、literature-reading.spec.ts，`--grep 'v1 migration\|v2 migration' --output <证据根>/results/legacy-migrations` | **2/2通过**，旧链版本门和独立迁移副本保持 |
+| `TMPDIR=<证据根>/tmp SCHOOLOOM_UI_PORT=6423 SCHOOLOOM_UI_DATA_DIR=<证据根>/ui-profile-accepted node node_modules/@playwright/test/cli.js test --config <证据根>/static-ui.config.mts` | **4/4通过**；配置复用现有library-notes静态生产夹具，运行library-notes及library-trash两用例，Browser/Electron各一次。原组件、preload／宿主和持久库真实；没有借此宣称尚未实施的成果接纳／发现UI已验收。JSON为results/ui.json |
+| 本任务TS/TSX/JSON直接Biome、`node scripts/check-architecture.ts`、`openspec validate persist-library-analysis-results --strict`、`git diff --check` | 通过；架构14 modules、319 files、0 findings／0 exceptions。Biome保留23条非空断言等warning，无error；未扩大无关清理 |
+
+### 第2组审查、首败及纪律偏差
+
+独立原生代理（gpt-6.1-sol/high）只读审查，先发现被拒请求可污染跨题录清理归属及候选目录替换竞态，再指出根目录捕获／复制入口、max回收依据掩盖内容更新、迟到描述新旧token混合及整数上限。已按上述权威预留、固定root/owner、单调派生与同步观察修复，增加真实回归；最后有限复核未发现新实质问题。独审未代跑最终矩阵，42/42及双宿主结果来自本树实际运行。
+
+首轮RPC为2通过／6失败，夹具把项目放入应用profile，被真实保护拒绝；改为同隔离root下独立项目后7/7通过，后加入准备中撤权／迟到读取最终8项纳入42项。protection首轮10通过／1失败，错误预期停机中接纳必须成功；按现有停机保护核稳定rejected/shuttingDown、可查回执及重开新请求后3/3通过，后加入描述并发。模块首轮6/8的受控撤权错误使用普通Error自带code，沿既有failure被规范为unavailable；改用OperationError表达受控权限撤销后8/8通过。首败分别保留在results/rpc-first、results/protection-rpc及`/home/joshua/.cache/scholoom-library-analysis-module/results/module-first`。联合矩阵39/42的包装回执问题及8项修复证据见下方公共补充记录；最终42/42在独立kernel-accepted目录，不覆盖首败。
+
+辅助代理初期误用pnpm exec触发依赖校验，输出下载／新增均为0，随后全部改为已有Node直接入口；未改锁文件或下载新依赖。平台与其测试两文件曾误用formatter直接写入，后续格式化均通过stdin取得payload再用apply_patch应用；最终diff和工件范围已复核。这些偏差不作为放宽用户约束的授权。
+
+### 剩余范围
+
+第3组负责真实原调用／run／FileEdit／模型事实核验与research接纳编排、共同只读成果资源及用户发现／接纳入口；第4组负责真实worker及产品完整路径整合验收。这里的合成provenance不替代它们。未运行真实模型、科研质量评估、Windows/macOS实际分发或跨平台原生目录夹具。当前没有阻塞本深模块独立交付的问题；本树提交后停止，等待主线接入，不自行同步或扩展后续组。
+
+## 第2组公共文件发布补充（2026-11-05）
+
+本树以`7bf581f`续做第2组，用户授权持续实施及本树提交，不切换或同步工作树。独立只读审查发现候选正文通过可替换父目录按路径写入会外写；本补充为平台`atomicPrivateFile`增加可选目录身份，用私有Node子进程的固定cwd核dev/ino并完成write、sync及rename，沿既有精确unlink机制。不传身份的既有调用保持原行为，library接入在下一提交完成。
+
+公共补充`6ca2769`已提交。后续定向复核指出owner身份也必须从固定root下取得，补充`ownedPrivateDirectory`在固定root的cwd内核原root身份、按单名称创建或捕获普通child；不能通过两次可变原生路径lstat认领外部owner。`private-file-publication.spec.ts`扩为3/3通过，证据为同根`results/pinned-root`；库候选、备份及恢复将在领域提交统一接入。
+
+固定root补充为`72baeff`。联合矩阵首轮39/42，3项在execFile竞态夹具包装下未到达预期文件动作：根捕获使用promisify依赖原execFile的custom属性，包装后结果形状改变。改为与已有精确unlink一致的显式回调读取stdout；原竞态及平台／描述相关定向8/8通过，证据`results/launch-receipt-fixed`。首轮失败保留在`results/kernel-final`及同名JSON，不以修改测试期望掩盖。
+
+`node node_modules/typescript/bin/tsc -p packages/platform/tsconfig.json`及`TMPDIR=/home/joshua/.cache/scholoom/library-analysis-g2/tmp node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/private-file-publication.spec.ts --output /home/joshua/.cache/scholoom/library-analysis-g2/results/pinned-write`通过，2/2。真实磁盘夹具核原字节、坏文件名／错误目录身份拒绝，并在子进程open前替换父目录，外部目录保持空，正文只落入原固定目录。仅Linux实跑；不宣称Windows/macOS验证。此补充不含库业务或科研图接线，第2组仍在实现中，任务不提前勾选。
+
 ## 主线首片接入（2026-11-05）
 
 dev在42279ac上接入89a62c9，无内容冲突；用户持续授权审查、接入、提交和下一阶段开发。主线仅接收tasks第1组，后续库接纳、生命周期、资源及UI均未交付，不归档。

@@ -64,7 +64,7 @@ sequenceDiagram
 | --- | --- |
 | 内部`library.acceptAnalysis` | libraryId、requestId、analysisId、sourceId、expectedRevision（新建0）、purpose、method、provenance及完整模式要求的contents；返回独立成果身份、修订及稳定回执。只列入libraryModuleOperations，不进入公共business操作或Agent工具；宿主核验编排在第3组接入前，不提供人工自由提交正文的入口 |
 | 公共`library.analyses` | 明确libraryId，可按sourceId过滤，offset／limit默认25、最多100；返回有界摘要和继续位置，不取正文 |
-| 公共`library.analysis` | libraryId、analysisId及可选revision，缺省读取该对象当前已提交版本；返回元数据、各角色内容依据／大小及独立sourceStatus，不批量返回正文 |
+| 公共`library.analysis` | libraryId、analysisId及可选revision，缺省读取该对象当前已提交版本；返回元数据、各角色内容依据／大小、独立sourceStatus及与所示内容同次观察的trashRevision，不批量返回正文；共同回收条件操作使用trashRevision，旧版本的token不能回收当前新版本，内容revision不因回收／恢复伪造新内容版本 |
 | 公共`library.readAnalysis` | 明确libraryId、analysisId、revision、role及文字offset／limit；返回已提交UTF-8正文片段、basis及实际范围／继续位置，单片最多256KiB，位置语义沿共同文本读取 |
 | 公共`library.analysisReceipt` | libraryId及原requestId，只查原结果；缺请求明确未找到，不能创建、重放或把同文认作提交成功 |
 
@@ -74,9 +74,23 @@ contents按原图角色`digest/references/citations/matching/citation-report/sco
 
 库检查当前库／题录／原附件版本及创建时有效授权；候选准备后、发布临界区及回执返回前复核。内部提供者只接受宿主绑定的research身份，并沿宿主保留原human／agent操作者与有效授权闭包；公开RPC和模型不能自行取得该身份。第2组可以用真实broker及受控宿主核验端口独立验证，不将合成provenance算成真实科研端到端验收。
 
+成果内容revision仅随已提交版本递增；活动对象的trashRevision由当前内容revision与最近回收记录revision之和派生，任一变化都使条件依据前进。回收后恢复／永久删除使用回收记录自身revision；恢复后再次操作先读取新的trashRevision。两者沿同一事务核查，不增加第二对象权威，也不以max掩盖较小的内容修订变化。
+
 analysisState从本域当前活动且已提交成果派生：完整成果为generated，仅有评分为scoreOnly，没有为notGenerated；它不代表原材料可读。精确元数据提供sourceStatus，复用现有附件检查和删除证据；已保存正文读取不因原附件单独失效而被抹掉，实际取原文仍遵守原引用矩阵。失败更新不切换原成功版本。该投影不改变题录revision或把笔记／abstract算作分析。
 
 第2组落实v7之后唯一迁移、独立生命周期和快照备份，模块级可独立读取、诊断及恢复；第3组再以真实原调用核验填充内部接纳输入。现有父题录／笔记／批注行为必须保持，字段与上限只在protocol维护一份，不把完整对象复制到项目或建立反向索引。
+
+### 第3.1片：核验原图后显式接纳
+
+第2组接入后，由research-graph-runtime先独占3.1，复用实际`library.acceptAnalysis`和宿主`acceptVerifiedAnalysis`，不再造接纳文件存储。公共操作定为`research.acceptAnalysis`：projectId／sessionId表示当前接纳范围，originSessionId／invocationId／runId指向已完成的原图；另含libraryId目标、requestId、analysisId、expectedRevision和purpose。请求不含正文、actor、method、model或自报provenance。Agent工具按当前可信会话绑定调用；人工RPC消费相同操作，普通页面不要求填写这些内部字段。
+
+当前调用上下文始终是当前操作者和当前有效执行，不能换成原图run来取得授权；只支持同项目接纳，允许原图在同项目的另一会话。原图run／instruction／材料及真实FileEdit由核验端口取得，出处保留原身份，操作者记录当前调用身份。原库缺证、恢复副本未核查、执行不完整或真实角色不符、模型／源版本缺证及内容依据不符均明确拒绝；process.md只能补充已核验原成果的说明，不能独自证明来源或用当前配置猜补模型。full与score_only沿原图配置和真实角色分别核对，不能拼接不同执行的角色。
+
+稳定请求的最少选择元数据由research自身记录维护，复用其现有JSON记录承载、独立kind及命名空间；不存第二份库正文／回执权威，不把接纳记录当新图执行。原图和材料查询严格按原kind筛选，恢复副本保留历史且不自动认领旧接纳。首次接受后冻结目标、原调用、用途及原修订；同request异参拒绝。库已有提交时先核原请求及确切成果修订，不因原项目产物后来移走而重跑或重新发布；prepared／效果未知只查原身份并如实返回，不自动生成新请求。
+
+项目采用关联使用公开过程Markdown，只保存库成果身份、确定修订及采用用途／依据，不复制分析正文。位置固定为`research/analysis-adoptions/<requestId>.md`，使用原项目文件创建／回执保护，已有不同内容不覆盖；同一请求不另选新路径。库结果和该文件关联结果分别返回：库已提交而文件未确认时仍保留库成果，按原操作身份核查，不删除成果或凭同文认领。该文件不是库到项目的反向表，也不要求库依赖它才能读取。后续3.2再接正式analysis资源ref，3.3再给图成果人工动作和库发现入口；本片只交付同源操作、自然对话工具与真实内部接线验证。
+
+3.1拥有research公共契约及生成映射、research编排／自身记录、kernel application实际事实与发布端口、harness的单一新工具入口及对应测试。manual既有适配由主线保持，library存储／迁移不并写；3.2暂不与其并写harness或application。若遇真正缺失的原执行事实，明确报告实际不支持范围，不能靠合成provenance、自报字段或运行新模型掩盖。
 
 ### 生命周期、资源与用户入口
 

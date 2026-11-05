@@ -1,8 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
-import { lstat, open, opendir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { atomicPrivateFile, privateDirectory, unlinkPrivateFile } from '@scholoom/platform/node';
+import { atomicPrivateFile, privateDirectory } from '@scholoom/platform/node';
 import { type CallContext, OperationError } from '@scholoom/protocol/core';
 import {
   type LibraryInputs,
@@ -12,6 +10,7 @@ import {
   validateLibrary,
 } from '@scholoom/protocol/library';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { contentBytes, contentDirectory, discardContent } from './content-files.js';
 import { type LibraryStore, requestFingerprint } from './record-receipts.js';
 import * as tables from './schema.js';
 
@@ -107,46 +106,8 @@ export class LibraryNotes {
     }
     return { notes, ...(rows.length > notes.length ? { nextOffset: offset + notes.length } : {}) };
   }
-  static async bytes(directory: string, version: Version): Promise<Buffer> {
-    if (!/^[0-9a-f-]{36}\.md$/.test(version.file) || !/^[0-9a-f-]{36}$/.test(version.noteId))
-      throw new OperationError('unavailable', '笔记正文登记无效。');
-    const root = await lstat(directory),
-      parent = await lstat(join(directory, version.noteId));
-    if (
-      root.isSymbolicLink() ||
-      !root.isDirectory() ||
-      parent.isSymbolicLink() ||
-      !parent.isDirectory()
-    )
-      throw new OperationError('permissionDenied', '笔记正文目录归属异常。');
-    const handle = await open(
-      join(directory, version.noteId, version.file),
-      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
-    );
-    try {
-      const before = await handle.stat();
-      if (!before.isFile() || before.size > 262144)
-        throw new OperationError('unavailable', '笔记正文无效或超限。');
-      const buffer = Buffer.alloc(before.size + 1);
-      let length = 0;
-      while (length < buffer.length) {
-        const { bytesRead } = await handle.read(buffer, length, buffer.length - length, null);
-        if (!bytesRead) break;
-        length += bytesRead;
-      }
-      const bytes = buffer.subarray(0, length);
-      const after = await handle.stat();
-      if (
-        before.ctimeMs !== after.ctimeMs ||
-        before.mtimeMs !== after.mtimeMs ||
-        before.size !== after.size ||
-        digest(bytes) !== version.digest
-      )
-        throw new OperationError('contentChanged', '笔记正文已在库外改变，请核查原文件。');
-      return bytes;
-    } finally {
-      await handle.close();
-    }
+  static bytes(directory: string, version: Version): Promise<Buffer> {
+    return contentBytes(directory, { ...version, ownerId: version.noteId }, 262144);
   }
   async read(input: Scope): Promise<LibraryOutputs['library.note']> {
     input = { libraryId: input.libraryId, noteId: input.noteId };
@@ -176,10 +137,11 @@ export class LibraryNotes {
     if (Buffer.byteLength(content) > 262144 || content.includes('\0'))
       throw new OperationError('tooLarge', '笔记正文超过容量或不是有效文本。');
     const file = `${randomUUID()}.md`;
-    await this.initialize();
     const directory = join(this.directory, noteId);
-    await privateDirectory(directory);
-    await atomicPrivateFile(directory, file, content);
+    const pinned = await contentDirectory(this.directory, noteId, true);
+    if (!pinned) throw new OperationError('unavailable', '笔记目录缺失。');
+    await atomicPrivateFile(directory, file, content, pinned.identity);
+    await pinned.verify();
     return { file, noteId, digest: digest(Buffer.from(content)) };
   }
   create(
@@ -346,61 +308,23 @@ export class LibraryNotes {
   }
   async discard(noteId: string, check: () => void): Promise<void> {
     await Promise.allSettled(this.pending.get(noteId) ?? []);
-    const directory = join(this.directory, noteId);
-    const root = await lstat(this.directory, { bigint: true });
-    const owned = await lstat(directory, { bigint: true }).catch((error) => {
-      if (error.code === 'ENOENT') return undefined;
-      throw error;
-    });
-    if (
-      root.isSymbolicLink() ||
-      !root.isDirectory() ||
-      (owned && (owned.isSymbolicLink() || !owned.isDirectory()))
-    )
-      throw new OperationError('permissionDenied', '笔记清理目录归属异常，已保留现场。');
-    if (!owned) {
-      check();
-      this.db.delete(tables.noteVersions).where(eq(tables.noteVersions.noteId, noteId)).run();
-      return;
-    }
-    const verifyDirectory = async () => {
-      const currentRoot = await lstat(this.directory, { bigint: true }),
-        current = await lstat(directory, { bigint: true });
-      if (
-        currentRoot.isSymbolicLink() ||
-        currentRoot.ino !== root.ino ||
-        currentRoot.dev !== root.dev ||
-        current.isSymbolicLink() ||
-        current.ino !== owned.ino ||
-        current.dev !== owned.dev
-      )
-        throw new OperationError('contentChanged', '笔记清理目录已经改变。');
-    };
-    const files = await opendir(directory);
-    if (files)
-      for await (const file of files) {
-        check();
-        await verifyDirectory();
-        await unlinkPrivateFile(directory, file.name, owned);
-        check();
-        await verifyDirectory();
-      }
-    for (;;) {
-      const versions = this.db
-        .select()
-        .from(tables.noteVersions)
-        .where(eq(tables.noteVersions.noteId, noteId))
-        .limit(100)
-        .all();
-      if (!versions.length) break;
-      for (const version of versions) {
-        check();
-        await verifyDirectory();
-        await unlinkPrivateFile(directory, version.file, owned);
-        check();
-        await verifyDirectory();
-        this.db.delete(tables.noteVersions).where(eq(tables.noteVersions.file, version.file)).run();
-      }
-    }
+    await discardContent(
+      this.directory,
+      noteId,
+      check,
+      () =>
+        this.db
+          .select()
+          .from(tables.noteVersions)
+          .where(eq(tables.noteVersions.noteId, noteId))
+          .limit(100)
+          .all()
+          .map((v) => v.file),
+      (file) => {
+        this.db.delete(tables.noteVersions).where(eq(tables.noteVersions.file, file)).run();
+      },
+    );
+    check();
+    this.db.delete(tables.noteVersions).where(eq(tables.noteVersions.noteId, noteId)).run();
   }
 }

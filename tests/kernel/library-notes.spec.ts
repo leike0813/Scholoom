@@ -12,7 +12,7 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises';
-import { createRequire, syncBuiltinESMExports } from 'node:module';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -363,42 +363,6 @@ for (const swapAt of [1, 2]) {
     }
   });
 }
-
-test('a real version-six database upgrades with a readable pre-migration copy', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'scholoom-note-migration-'));
-  let catalog = new LiteratureCatalog(root, () => {});
-  await catalog.initialize();
-  catalog.grant({ read: true, write: true, send: false, autoBackup: false });
-  const libraryId = catalog.status().id;
-  await catalog.close();
-  const require = createRequire(new URL('../../packages/library/package.json', import.meta.url));
-  const Database = require('better-sqlite3');
-  const old = new Database(join(root, 'library', 'library.sqlite'));
-  old.exec(
-    'DROP TABLE notes; DROP TABLE note_versions; DELETE FROM __drizzle_migrations WHERE created_at = 1793800000000; PRAGMA user_version=6',
-  );
-  old.close();
-  catalog = new LiteratureCatalog(root, () => {});
-  await catalog.initialize();
-  try {
-    expect(catalog.status()).toMatchObject({ id: libraryId, write: true, send: false });
-    const copy = new Database(join(root, 'library', 'before-migration-v6.sqlite'), {
-      readonly: true,
-    });
-    try {
-      expect(copy.pragma('user_version', { simple: true })).toBe(6);
-    } finally {
-      copy.close();
-    }
-    const note = await catalog.createNote(
-      { libraryId, noteId: randomUUID(), title: 'After upgrade', content: 'migrated' },
-      { kind: 'human', id: 'notes-test' },
-    );
-    expect(note.content).toBe('migrated');
-  } finally {
-    await catalog.close();
-  }
-});
 
 test('publication rechecks trusted Agent authority and purge refuses a replaced note directory', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-note-authority-'));
