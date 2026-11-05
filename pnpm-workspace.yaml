@@ -5,6 +5,9 @@ packages:
 
 autoInstallPeers: false
 
+patchedDependencies:
+  '@citation-js/plugin-ris@0.9.0': patches/@citation-js__plugin-ris@0.9.0.patch
+
 allowBuilds:
   better-sqlite3: true
   electron: true

@@ -132,3 +132,17 @@ flowchart LR
 可复用bibliography中的输入／输出预算及诊断职责；需要共享时仅提取职责相同的小片段，所有原调用保持，不另造字段权威。此片保留现有bibliography.ts/runtime.ts完全不变，新增模块的writer及reader损失分别诊断。对上游CJS入口的真实import行为、缺包、非法Unicode／控制字符、长正式键、长中文／非BMP、循环／共享输入放大及被signal终止均核实际模块／entry结果；预期来自原47例及独立Pandoc，不用候选自读作为唯一oracle。授权不包括联网下载依赖、恢复其它node_modules或新包；需要第三方资料时以真实上游来源记录，许可证据不足不编造。
 
 生态线不改protocol／architecture／kernel、editor runtime／bibliography或renderer；必要公共注册差异先保存为cache候选交主线顺序接收，不以豁免或绕过检查推进。本片验证独立Node24入口及现有可用分发资源，不宣称ManagedNode／broker／库／UI的RIS路径已交付。第5节独立提交接收后，再在3.2实际公共资源接缝基础上沿上表完成1.4；保持整体功能与模块交付分别可核查。
+
+### 第5节的独立接口与落点
+
+`ris-writer.ts::writeRis(unknown)` 只接受非空纯 CSL JSON 对象数组，异步返回原 `EditorOutputs['editor.bibliographyConvert']` 的 text／warnings；失败抛共同 OperationError。校验在候选加载和 JSON 序列化之前拒绝控制字符／非法 Unicode、访问器／函数／符号、非 JSON 原型、共享／循环引用和缺失／重复正式键。保留原型的深度64、键1024单元与256KiB／1000条预算；字符串及节点预预算防止序列化放大，最终以真实 UTF-8 JSON 字节复核。JSON 数组索引不计作序列化字段名。输入经 JSON 副本进入 writer，不修改调用方对象或正式键。
+
+ESM 动态 import 按两包实际 main 加载 CJS `lib/index.js`，仅在 writeRis 的固定数据路径内发生。固定 forceType、target、strict、maxChainLength 和关闭 graph 的选项来自已核对的上游实现；调用方不能改变 spec／format／插件。仍调用实际 patched `format('ris', { spec: 'mixed', format: 'text' })`，没有复制 serializer。经预校验的值没有换行，可按物理 ID／TY／ER 行核完整键和数量；候选 reader 会截断值内 `  - `，不能用它否决实际可表达键。其字段／键变化、异常或条数变化只记 candidateRoundTrip 诊断，不归结为 writer 的单独损失。warnings 含截断诊断，限1000项／64KiB；完整 JSON 结果限1MiB。独立 Pandoc 的日期／空白归一在测试分开核对，生产受管读回待下一片收敛，不声称本模块无损。
+
+固定 `ris-writer-entry.js` 拒绝额外 argv，先限长读取 stdin、严格解码 UTF-8 后 JSON.parse；成功仅 text／warnings，失败仅共同 `{ error: { code, message } }` 且退出1，不返回 text 或内部异常／路径。invoker 必须同时核查退出码和 signal；原型及独立 entry 的 SIGTERM 不是成功结果。`node.ts` 仅导出 `risWriterEntry` URL，普通导入不加载候选六包，不增加 package exports 或公共 broker 操作。
+
+精确六包和唯一补丁由隔离 pnpm 工具生成 registry lock 片段及 patch hash；项目只接入原片段，保留其它 importer／package／snapshot。已核验归档在独立六包 file 项目由 pnpm 离线应用同一补丁，再仅复制六个实际包及项目内相对链接，不运行工作区依赖安装；项目 filtered frozen lockfile-only 核对实际策略。该方式不把缓存绝对路径带入项目 manifest／lock 或运行链接。实际失败、安装命令和绑定方式以 delivery／缓存证据为准。
+
+`packages/editor/third-party/ris-writer/` 保留随包 MIT 正文、date/name 官方固定 manifest 声明、作者字段与标准文本来源；明确未提供的版权行及外部来源限制。desktop 原 afterPack 只增加 entry 存在检查及第三方目录复制，实际目录包中再用独立 Node24 读取六包和已补丁 CJS 文件。本片不改变 desktop UI 构建、宿主命令装配或停止保证。
+
+预算及逐字段比较与 bibliography 的复用职责已明确，本片按所有权保留该文件完全不变；后续1.4由主线在现有书目结果／受管 Pandoc 读回接缝收敛这些职责，不在这里建立另一套 CSL 字段映射或库键权威。

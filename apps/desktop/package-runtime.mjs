@@ -3,6 +3,16 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 export default async function preserveRuntime({ appOutDir, packager }) {
+  const editor = join(
+    packager.getResourcesDir(appOutDir),
+    'app.asar.unpacked/node_modules/@scholoom/editor',
+  );
+  await access(join(editor, 'dist/ris-writer-entry.js'));
+  await cp(
+    new URL('../../packages/editor/third-party/ris-writer/', import.meta.url),
+    join(editor, 'third-party/ris-writer'),
+    { recursive: true },
+  );
   await access(
     join(
       packager.getResourcesDir(appOutDir),

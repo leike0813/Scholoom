@@ -1,0 +1,68 @@
+--- a/lib/converters.js
++++ b/lib/converters.js
+@@ -128,7 +128,7 @@
+   },
+   ID: {
+     toSource(id) {
+-      return id.toString().slice(0, 20);
++      return id.toString();
+     }
+   },
+   TYPE: {
+@@ -150,4 +150,4 @@
+     }
+   }
+ };
+-var _default = exports.default = CONVERTERS;
+\ No newline at end of file
++var _default = exports.default = CONVERTERS;
+--- a/lib/ris.js
++++ b/lib/ris.js
+@@ -131,10 +131,10 @@
+       if (tag === 'TY') {
+         continue;
+       }
+-      tags.push(...[].concat(entry[tag]).map(value => `${tag}  - ${value.toString().replace(/(.{70})/g, '$1\n')}`));
++      tags.push(...[].concat(entry[tag]).map(value => `${tag}  - ${value.toString()}`));
+     }
+     tags.unshift(`TY  - ${entry.TY}`);
+     tags.push('ER  - ');
+     return tags.join('\n');
+   }).join('\n');
+-}
+\ No newline at end of file
++}
+--- a/lib-mjs/converters.js
++++ b/lib-mjs/converters.js
+@@ -121,7 +121,7 @@
+   },
+   ID: {
+     toSource(id) {
+-      return id.toString().slice(0, 20);
++      return id.toString();
+     }
+   },
+   TYPE: {
+@@ -143,4 +143,4 @@
+     }
+   }
+ };
+-export default CONVERTERS;
+\ No newline at end of file
++export default CONVERTERS;
+--- a/lib-mjs/ris.js
++++ b/lib-mjs/ris.js
+@@ -120,10 +120,10 @@
+       if (tag === 'TY') {
+         continue;
+       }
+-      tags.push(...[].concat(entry[tag]).map(value => `${tag}  - ${value.toString().replace(/(.{70})/g, '$1\n')}`));
++      tags.push(...[].concat(entry[tag]).map(value => `${tag}  - ${value.toString()}`));
+     }
+     tags.unshift(`TY  - ${entry.TY}`);
+     tags.push('ER  - ');
+     return tags.join('\n');
+   }).join('\n');
+-}
+\ No newline at end of file
++}
