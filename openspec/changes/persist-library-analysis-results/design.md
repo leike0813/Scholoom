@@ -56,6 +56,28 @@ sequenceDiagram
   end
 ```
 
+### 第2组的同源接口与独立交付
+
+原库身份首片89a62c9已经由主线接入验收；下一写者为literature-workbench，独占第2组及必要的领域协议、薄宿主注册。先在`packages/protocol/src/library-analysis.ts`声明DTO并从library导出，后实现库深模块；不引入新包，不借笔记／附件身份，不提前接科研编排或共同ResourceRef。下表的名称是本轮确定的接缝，后续调用方复用同一声明。
+
+| 操作 | 输入与结果责任 |
+| --- | --- |
+| 内部`library.acceptAnalysis` | libraryId、requestId、analysisId、sourceId、expectedRevision（新建0）、purpose、method、provenance及完整模式要求的contents；返回独立成果身份、修订及稳定回执。只列入libraryModuleOperations，不进入公共business操作或Agent工具；宿主核验编排在第3组接入前，不提供人工自由提交正文的入口 |
+| 公共`library.analyses` | 明确libraryId，可按sourceId过滤，offset／limit默认25、最多100；返回有界摘要和继续位置，不取正文 |
+| 公共`library.analysis` | libraryId、analysisId及可选revision，缺省读取该对象当前已提交版本；返回元数据、各角色内容依据／大小及独立sourceStatus，不批量返回正文 |
+| 公共`library.readAnalysis` | 明确libraryId、analysisId、revision、role及文字offset／limit；返回已提交UTF-8正文片段、basis及实际范围／继续位置，单片最多256KiB，位置语义沿共同文本读取 |
+| 公共`library.analysisReceipt` | libraryId及原requestId，只查原结果；缺请求明确未找到，不能创建、重放或把同文认作提交成功 |
+
+analysisId／requestId使用调用方稳定UUID；同对象revision由库从1递增，不让调用方指定新修订。purpose为通用或含明确question的定向用途，method保存graphId／version及源包／runner版本，同对象两者固定。provenance保存原库与sourceId、唯一库原文ref／basis、原project/session/invocation/instruction/run、实际模型的公开配置及实际读取范围，复用已有schema；不保存凭据、endpoint或原会话全文。模型缺证不能猜补默认模型。每个版本保留本次真实provenance，历史内容及用途不被后续提交覆盖。
+
+contents按原图角色`digest/references/citations/matching/citation-report/score/process`唯一登记；full需要全部七项，score_only只接受score和process。每项原字符串内容保持，格式由角色确定，JSON先验证可解析，不重排字段或改写正文。沿当前resources.create每项262144 UTF-16单位的产物上限设置同源容量常量，并检查UTF-8字节、总量与元数据预算；超限整体失败，不能截断成成功成果。内部写入为进程内broker，不把全部正文挤入公共RPC帧；公共读取始终分页。文件名由库生成，输入不带原生路径。
+
+库检查当前库／题录／原附件版本及创建时有效授权；候选准备后、发布临界区及回执返回前复核。内部提供者只接受宿主绑定的research身份，并沿宿主保留原human／agent操作者与有效授权闭包；公开RPC和模型不能自行取得该身份。第2组可以用真实broker及受控宿主核验端口独立验证，不将合成provenance算成真实科研端到端验收。
+
+analysisState从本域当前活动且已提交成果派生：完整成果为generated，仅有评分为scoreOnly，没有为notGenerated；它不代表原材料可读。精确元数据提供sourceStatus，复用现有附件检查和删除证据；已保存正文读取不因原附件单独失效而被抹掉，实际取原文仍遵守原引用矩阵。失败更新不切换原成功版本。该投影不改变题录revision或把笔记／abstract算作分析。
+
+第2组落实v7之后唯一迁移、独立生命周期和快照备份，模块级可独立读取、诊断及恢复；第3组再以真实原调用核验填充内部接纳输入。现有父题录／笔记／批注行为必须保持，字段与上限只在protocol维护一份，不把完整对象复制到项目或建立反向索引。
+
 ### 生命周期、资源与用户入口
 
 成果作为独立可回收对象接入原LibraryTrash；父题录回收阻断其正常读取，恢复父不恢复此前独立回收的成果。永久删除成果清理其修订／候选，永久删除题录按页清理所属成果，最少删除事实和可信操作者保留。原附件单独删除、缺失、外改或失联不删除已保存分析；历史正文与原文健康状态分别表达，读历史分析不声称重新读到原文，后续依赖原文的工作继续沿材料引用行为矩阵处理。没有fallback或库到项目的反向映射。
