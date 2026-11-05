@@ -484,53 +484,83 @@ test('real Agent resource reads persist library authority and recheck send after
   }
 });
 
-test('analysis material send is checked again at final model admission', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'scholoom-analysis-resource-admission-'));
-  const model = await createModelServer();
-  const app = new ModelHost(join(root, 'profile'), {
-    modelEndpoint: model.url,
-    environment: { MINIMAX_CN_API_KEY: 'synthetic' },
+for (const invalidation of ['send', 'analysis', 'source'] as const) {
+  test(`analysis material rechecks ${invalidation} at final model admission`, async () => {
+    const root = await mkdtemp(join(tmpdir(), 'scholoom-analysis-resource-admission-'));
+    const model = await createModelServer();
+    const app = new ModelHost(join(root, 'profile'), {
+      modelEndpoint: model.url,
+      environment: { MINIMAX_CN_API_KEY: 'synthetic' },
+    });
+    try {
+      await app.initialize();
+      const { ref, sourceId } = await seed(app, root);
+      const material = await app.call('resources.describe', { locator: ref });
+      const project = await app.call('project.create', {
+        path: join(root, 'project'),
+        trust: 'trusted',
+      });
+      const session = await app.call('session.create', { projectId: project.id });
+      const scope = { projectId: project.id, sessionId: session.id };
+      const execution = app.models.execution.bind(app.models);
+      let checks = 0;
+      app.models.execution = (authorize, signal, config, confirm) =>
+        execution(
+          async () => {
+            await authorize?.();
+            if (++checks === 2) {
+              if (invalidation === 'send')
+                app.library.grant({ read: true, write: true, send: false, autoBackup: false });
+              else {
+                const expectedRevision =
+                  invalidation === 'analysis'
+                    ? (
+                        await app.library.analysis({
+                          libraryId: ref.libraryId,
+                          analysisId: ref.analysisId,
+                        })
+                      ).trashRevision
+                    : app.library.get(sourceId).revision;
+                expect(
+                  await app.library.changeTrash(
+                    {
+                      libraryId: ref.libraryId,
+                      requestId: randomUUID(),
+                      target: {
+                        kind: invalidation,
+                        id: invalidation === 'analysis' ? ref.analysisId : sourceId,
+                      },
+                      expectedRevision,
+                      action: 'trash',
+                    },
+                    human.principal,
+                  ),
+                ).toMatchObject({ state: 'committed' });
+              }
+            }
+          },
+          signal,
+          config,
+          confirm,
+        );
+      await app.call('session.send', {
+        ...scope,
+        instructionId: randomUUID(),
+        text: 'MODEL_CHAT never send revoked analysis',
+        materials: [],
+        contextItems: [{ kind: 'resource', itemId: randomUUID(), ref, basis: material.basis }],
+      });
+      await expect
+        .poll(async () => (await app.snapshot(scope)).run?.state, { timeout: 20000 })
+        .toBe('failed');
+      expect(checks).toBe(2);
+      expect(model.requests).toHaveLength(0);
+    } finally {
+      await app.close();
+      await model.close();
+    }
   });
-  try {
-    await app.initialize();
-    const { ref } = await seed(app, root);
-    const material = await app.call('resources.describe', { locator: ref });
-    const project = await app.call('project.create', {
-      path: join(root, 'project'),
-      trust: 'trusted',
-    });
-    const session = await app.call('session.create', { projectId: project.id });
-    const scope = { projectId: project.id, sessionId: session.id };
-    const execution = app.models.execution.bind(app.models);
-    let checks = 0;
-    app.models.execution = (authorize, signal, config, confirm) =>
-      execution(
-        async () => {
-          await authorize?.();
-          if (++checks === 2)
-            app.library.grant({ read: true, write: true, send: false, autoBackup: false });
-        },
-        signal,
-        config,
-        confirm,
-      );
-    await app.call('session.send', {
-      ...scope,
-      instructionId: randomUUID(),
-      text: 'MODEL_CHAT never send revoked analysis',
-      materials: [],
-      contextItems: [{ kind: 'resource', itemId: randomUUID(), ref, basis: material.basis }],
-    });
-    await expect
-      .poll(async () => (await app.snapshot(scope)).run?.state, { timeout: 20000 })
-      .toBe('failed');
-    expect(checks).toBe(2);
-    expect(model.requests).toHaveLength(0);
-  } finally {
-    await app.close();
-    await model.close();
-  }
-});
+}
 
 test('registered analysis materials retain the current library binding and use exact persisted content', async () => {
   // @ts-expect-error Source-only graph registration shared with the real fixture worker.

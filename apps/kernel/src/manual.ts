@@ -1049,7 +1049,7 @@ export class ManualApplication {
       }
       for (const item of [...items, ...reportEvidence.values()]) {
         const ref = item.ref;
-        this.resourceAuthorization(scope(ref), ref, false)();
+        this.resourceAuthorization(scope(ref), ref, false, item.basis)();
         if (ref.source === 'project' && ref.projectId !== source.projectId)
           targets.check([ref.projectId]);
       }
@@ -1304,6 +1304,7 @@ export class ManualApplication {
     context: CallContext,
     ref: ResourceRef | { source: 'project'; projectId: string } | { source: 'library' },
     write: boolean,
+    basis?: string,
   ): () => void {
     const targets = this.projectTargetRead(context);
     const origin = context.projectId ? this.projects.get(context.projectId) : undefined;
@@ -1338,8 +1339,10 @@ export class ManualApplication {
           throw new OperationError('permissionDenied', '不能扩大目标读取范围。');
         this.library.check('read');
         this.library.check('send');
-        if (ref.source === 'analysis' && ref.libraryId !== this.library.status().id)
-          throw new OperationError('instanceMismatch', '分析成果所属文献库已变化。');
+        if (ref.source === 'analysis') {
+          const { source: _source, ...scope } = ref;
+          this.library.checkAnalysis(scope, basis);
+        }
       } else if (
         ref.source === 'render' &&
         (context.targetRead || ref.projectId !== context.projectId)
@@ -1533,7 +1536,7 @@ export class ManualApplication {
     evidence: readonly ResourceEvidence[],
     access: 'read' | 'send',
   ): () => void {
-    const checks = evidence.map(({ ref }) => {
+    const checks = evidence.map(({ ref, basis }) => {
       if (context.role === 'execution' || context.principal.kind === 'agent') {
         const scoped =
           ref.source === 'project' && ref.projectId !== context.projectId
@@ -1547,14 +1550,16 @@ export class ManualApplication {
           (ref.source !== 'project' || ref.projectId !== context.targetRead.targetProjectId)
         )
           throw new OperationError('permissionDenied', '不能扩大报告目标读取范围。');
-        return this.resourceAuthorization(scoped, ref, false);
+        return this.resourceAuthorization(scoped, ref, false, basis);
       }
       if (ref.source === 'library' || ref.source === 'note' || ref.source === 'analysis')
         return () => {
           this.library.check('read');
           if (access === 'send') this.library.check('send');
-          if (ref.source === 'analysis' && ref.libraryId !== this.library.status().id)
-            throw new OperationError('instanceMismatch', '分析成果所属文献库已变化。');
+          if (ref.source === 'analysis') {
+            const { source: _source, ...scope } = ref;
+            this.library.checkAnalysis(scope, basis);
+          }
         };
       const project = this.projects.get(ref.projectId);
       return () => {

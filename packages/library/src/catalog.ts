@@ -1995,6 +1995,9 @@ export class LiteratureCatalog {
   analysis(input: LibraryInputs['library.analysis']) {
     return this.analysisStore.describe(input);
   }
+  checkAnalysis(input: LibraryInputs['library.readAnalysis'], basis?: string): void {
+    this.analysisStore.check(input, basis);
+  }
   readAnalysis(input: LibraryInputs['library.readAnalysis']) {
     return this.analysisStore.read(input);
   }

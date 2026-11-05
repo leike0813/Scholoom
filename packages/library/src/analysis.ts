@@ -128,6 +128,13 @@ export class LibraryAnalyses {
       ...(rows.length > analyses.length ? { nextOffset: offset + analyses.length } : {}),
     };
   }
+  check(input: LibraryInputs['library.readAnalysis'], basis?: string): void {
+    this.validate('library.readAnalysis', input);
+    const manifest = this.version(input).contents.find((item) => item.role === input.role);
+    if (!manifest) throw new OperationError('notFound', '此分析修订没有该角色。');
+    if (basis !== undefined && manifest.basis !== basis)
+      throw new OperationError('contentChanged', '分析角色的原版本依据已变化。');
+  }
   async describe(input: Scope): Promise<LibraryOutputs['library.analysis']> {
     this.validate('library.analysis', input);
     const analysis = this.version(input);

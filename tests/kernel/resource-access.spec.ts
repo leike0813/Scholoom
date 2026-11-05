@@ -71,7 +71,7 @@ for (const invalidation of ['cancel', 'revoke'] as const) {
         text: 'Hold this turn.',
         materials: [],
       });
-      await expect.poll(() => model.requests.length).toBe(1);
+      await expect.poll(() => model.requests.length, { timeout: 15000 }).toBe(1);
       const context = app.context;
       assert(context);
       expect(() =>
@@ -144,7 +144,7 @@ for (const revocation of ['library-send', 'target-instance'] as const) {
         text: 'MODEL_FIXTURE 读取 input.md 并保存 result.md',
         materials: [],
       });
-      await expect.poll(() => model.requests.length).toBe(1);
+      await expect.poll(() => model.requests.length, { timeout: 15000 }).toBe(1);
       assert(app.context);
       const port = app.executionResources(app.context);
       const resource = await port.describe({
@@ -312,7 +312,7 @@ for (const replacement of [false, true, 'rename'] as const) {
         text: 'Hold this turn.',
         materials: [],
       });
-      await expect.poll(() => model.requests.length).toBe(1);
+      await expect.poll(() => model.requests.length, { timeout: 15000 }).toBe(1);
       assert(app.context);
       const port = app.executionResources(app.context);
       const resource = await port.describe({

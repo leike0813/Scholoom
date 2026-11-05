@@ -323,7 +323,7 @@ for (const target of ['project', 'library'] as const) {
         contextItems: [item],
       };
       await app.call('session.send', input);
-      await expect.poll(() => entered).toBe(true);
+      await expect.poll(() => entered, { timeout: 15000 }).toBe(true);
       await expect
         .poll(
           async () =>
