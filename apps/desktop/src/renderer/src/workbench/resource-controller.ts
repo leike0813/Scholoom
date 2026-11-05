@@ -1,6 +1,7 @@
 import type { KernelClient } from '@scholoom/client';
 import type {
   LibraryAttachment,
+  LibraryNote,
   ReadingRecordPort,
   ResourceDocumentOutputs,
   ResourceInputs,
@@ -27,6 +28,7 @@ export type WorkbenchResourcePort = ResourcePort & {
   cancelPending(): void;
 };
 export interface ReadingRecordAdapter {
+  client?: KernelClient;
   attachment: LibraryAttachment;
   port: ReadingRecordPort;
   directory: string;
@@ -36,10 +38,15 @@ export interface ReadingRecordAdapter {
 export const resourceSourceLabels: Record<ResourceRef['source'], string> = {
   project: '项目材料',
   library: '库材料',
+  note: '库笔记',
   render: '排版产物',
 };
 
 export function sameResourceRef(left: ResourceRef, right: ResourceRef): boolean {
+  if (left.source === 'note')
+    return (
+      right.source === 'note' && left.libraryId === right.libraryId && left.noteId === right.noteId
+    );
   if (left.source === 'project')
     return (
       right.source === 'project' &&
@@ -61,6 +68,7 @@ export function sameResourceRef(left: ResourceRef, right: ResourceRef): boolean 
 
 export function resourceKey(target: ResourceTarget): string {
   const ref = target.locator;
+  if (ref.source === 'note') return `note:${ref.libraryId}:${ref.noteId}`;
   return ref.source === 'project'
     ? `${ref.projectId}:${ref.fileId ?? ref.path}`
     : ref.source === 'render'
@@ -96,6 +104,9 @@ export function attachmentResource(attachment: LibraryAttachment): ResourceTarge
     },
     name: attachment.name,
   };
+}
+export function noteResource(note: LibraryNote, libraryId: string): ResourceTarget {
+  return { locator: { source: 'note', libraryId, noteId: note.id }, name: `${note.title}.md` };
 }
 export function createResourcePort(client: KernelClient): WorkbenchResourcePort {
   const requests = new Set<string>();
@@ -133,6 +144,7 @@ export function createReadingRecordAdapter(
   attachment: LibraryAttachment,
 ): ReadingRecordAdapter {
   return {
+    client,
     attachment,
     directory: client.getSnapshot().status?.dataDirectory ?? '',
     port: {

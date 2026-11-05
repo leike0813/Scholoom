@@ -39,6 +39,7 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import type { DocumentMethod, DocumentRequest } from './document-parser.js';
 import { MaterialFiles, type StoredMaterial } from './material-files.js';
 import { MaterialReading, type PdfRequest } from './material-reading.js';
+import { LibraryNotes } from './notes.js';
 import { OrganizationEditor } from './organization.js';
 import { RecordReceipts, requestFingerprint } from './record-receipts.js';
 import * as tables from './schema.js';
@@ -90,6 +91,7 @@ export class LiteratureCatalog {
   readonly directory: string;
   private readonly materials: MaterialFiles;
   private readonly trashStore: LibraryTrash;
+  private readonly noteStore: LibraryNotes;
   private readonly organization = new OrganizationEditor({
     database: () => this.db,
     access: (libraryId, write) => this.recordAccess(libraryId, write),
@@ -120,6 +122,18 @@ export class LiteratureCatalog {
       access: (id, write) => this.recordAccess(id, write),
       changed: () => this.changed(),
       materials: this.materials,
+      notes: () => this.noteStore,
+    });
+    this.noteStore = new LibraryNotes({
+      directory: this.directory,
+      database: () => this.db,
+      access: (id, write) => this.recordAccess(id, write),
+      active: (kind, id) => this.trashStore.assertActive({ kind, id }),
+      source: (id) => {
+        this.source(id);
+      },
+      reading: (id) => this.readingRecord(id),
+      changed: () => this.changed(),
     });
   }
   private get db() {
@@ -140,6 +154,7 @@ export class LiteratureCatalog {
   async initialize(): Promise<void> {
     await privateDirectory(this.directory);
     await this.materials.initialize();
+    await this.noteStore.initialize();
     const path = join(this.directory, 'library.sqlite');
     const stats = await lstat(path).catch((error) => {
       if (error.code !== 'ENOENT') throw error;
@@ -153,8 +168,8 @@ export class LiteratureCatalog {
       database.pragma('busy_timeout = 1000');
       if (database.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('corrupt');
       const version = Number(database.pragma('user_version', { simple: true }));
-      if (version > 6) throw new Error('newer schema');
-      if (version < 6) {
+      if (version > 7) throw new Error('newer schema');
+      if (version < 7) {
         if (stats)
           await database.backup(
             join(
@@ -165,7 +180,7 @@ export class LiteratureCatalog {
         migrate(drizzle(database), {
           migrationsFolder: fileURLToPath(new URL('./migrations/', import.meta.url)),
         });
-        database.pragma('user_version = 6');
+        database.pragma('user_version = 7');
       }
       this.database = database;
       this.store = drizzle(database, { schema: tables });
@@ -1904,6 +1919,28 @@ export class LiteratureCatalog {
   trashResult(input: LibraryInputs['library.trashResult']) {
     return this.trashStore.result(input);
   }
+  notes(input: LibraryInputs['library.notes']) {
+    return this.noteStore.list(input);
+  }
+  note(input: LibraryInputs['library.note']) {
+    return this.noteStore.read(input);
+  }
+  createNote(
+    input: LibraryInputs['library.createNote'],
+    actor: CallContext['principal'],
+    signal?: AbortSignal,
+    authorize?: () => void,
+  ) {
+    return this.noteStore.create(input, actor, signal, authorize);
+  }
+  saveNote(
+    input: LibraryInputs['library.saveNote'],
+    actor: CallContext['principal'],
+    signal?: AbortSignal,
+    authorize?: () => void,
+  ) {
+    return this.noteStore.save(input, actor, signal, authorize);
+  }
   backups(): Promise<LibraryBackup[]> {
     this.check('read');
     return (async () => {
@@ -1951,6 +1988,32 @@ export class LiteratureCatalog {
       const files = new MaterialFiles(temporary);
       try {
         await files.initialize();
+        const notesDirectory = join(temporary, 'notes');
+        await privateDirectory(notesDirectory);
+        let afterFile = '';
+        for (;;) {
+          const versions = snapshot
+            .prepare(
+              'SELECT file,noteId,digest FROM note_versions WHERE file > ? ORDER BY file LIMIT 100',
+            )
+            .all(afterFile) as { file: string; noteId: string; digest: string }[];
+          if (!versions.length) break;
+          for (const version of versions) {
+            afterFile = version.file;
+            try {
+              const bytes = await LibraryNotes.bytes(this.noteStore.directory, version);
+              await privateDirectory(join(notesDirectory, version.noteId));
+              await atomicPrivateFile(join(notesDirectory, version.noteId), version.file, bytes);
+            } catch (error) {
+              exclusions.push({
+                noteId: version.noteId,
+                file: version.file,
+                reason: failure(error).code,
+              });
+            }
+          }
+          await yieldTask();
+        }
         let after = '';
         for (;;) {
           const rows = snapshot
@@ -2021,6 +2084,33 @@ export class LiteratureCatalog {
       copy.putMeta('identity', randomUUID());
       copy.grant({ read: true, write: false, send: false, autoBackup: true });
       copy.putMeta('restored-backup', JSON.stringify(backup));
+      let afterFile = '';
+      for (;;) {
+        const versions = copy.db
+          .select()
+          .from(tables.noteVersions)
+          .where(sql`${tables.noteVersions.file} > ${afterFile}`)
+          .orderBy(tables.noteVersions.file)
+          .limit(100)
+          .all();
+        if (!versions.length) break;
+        for (const version of versions) {
+          afterFile = version.file;
+          this.check('read');
+          if (backup.exclusions?.some((entry) => 'noteId' in entry && entry.file === version.file))
+            continue;
+          const bytes = await LibraryNotes.bytes(
+            join(this.directory, 'backups', id, 'notes'),
+            version,
+          );
+          await privateDirectory(join(copy.noteStore.directory, version.noteId));
+          await atomicPrivateFile(
+            join(copy.noteStore.directory, version.noteId),
+            version.file,
+            bytes,
+          );
+        }
+      }
       const files = new MaterialFiles(join(this.directory, 'backups', id));
       let after = '';
       for (;;) {
@@ -2039,7 +2129,9 @@ export class LiteratureCatalog {
           let content = { ...row.value, path: join(copy.materials.directory, row.id) };
           if (
             backup.scope === 'catalog-and-managed-files' &&
-            !backup.exclusions?.some((entry) => entry.attachmentId === row.id)
+            !backup.exclusions?.some(
+              (entry) => 'attachmentId' in entry && entry.attachmentId === row.id,
+            )
           ) {
             const restored = await copy.materials.capture(
               row.id,
@@ -2065,6 +2157,7 @@ export class LiteratureCatalog {
   async close(): Promise<void> {
     this.stopping = true;
     await this.trashStore.close();
+    await this.noteStore.close();
     await this.reading.close();
     if (this.timer) clearInterval(this.timer);
     await Promise.allSettled([...this.active.values()]);

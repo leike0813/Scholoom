@@ -53,6 +53,7 @@ export type Inputs = {
   'library.collections': FromSchema<(typeof businessSchemas)['library.collections']['params']>;
   'library.commitRecords': FromSchema<(typeof businessSchemas)['library.commitRecords']['params']>;
   'library.commitResult': FromSchema<(typeof businessSchemas)['library.commitResult']['params']>;
+  'library.createNote': FromSchema<(typeof businessSchemas)['library.createNote']['params']>;
   'library.createSourceInstance': FromSchema<
     (typeof businessSchemas)['library.createSourceInstance']['params']
   >;
@@ -67,6 +68,8 @@ export type Inputs = {
   >;
   'library.ingest': FromSchema<(typeof businessSchemas)['library.ingest']['params']>;
   'library.list': FromSchema<(typeof businessSchemas)['library.list']['params']>;
+  'library.note': FromSchema<(typeof businessSchemas)['library.note']['params']>;
+  'library.notes': FromSchema<(typeof businessSchemas)['library.notes']['params']>;
   'library.organizationEdit': FromSchema<
     (typeof businessSchemas)['library.organizationEdit']['params']
   >;
@@ -108,6 +111,7 @@ export type Inputs = {
   'library.saveCollection': FromSchema<
     (typeof businessSchemas)['library.saveCollection']['params']
   >;
+  'library.saveNote': FromSchema<(typeof businessSchemas)['library.saveNote']['params']>;
   'library.saveReadingRecord': FromSchema<
     (typeof businessSchemas)['library.saveReadingRecord']['params']
   >;
@@ -260,6 +264,7 @@ export type Outputs = {
   'library.collections': FromSchema<(typeof businessSchemas)['library.collections']['result']>;
   'library.commitRecords': FromSchema<(typeof businessSchemas)['library.commitRecords']['result']>;
   'library.commitResult': FromSchema<(typeof businessSchemas)['library.commitResult']['result']>;
+  'library.createNote': FromSchema<(typeof businessSchemas)['library.createNote']['result']>;
   'library.createSourceInstance': FromSchema<
     (typeof businessSchemas)['library.createSourceInstance']['result']
   >;
@@ -274,6 +279,8 @@ export type Outputs = {
   >;
   'library.ingest': FromSchema<(typeof businessSchemas)['library.ingest']['result']>;
   'library.list': FromSchema<(typeof businessSchemas)['library.list']['result']>;
+  'library.note': FromSchema<(typeof businessSchemas)['library.note']['result']>;
+  'library.notes': FromSchema<(typeof businessSchemas)['library.notes']['result']>;
   'library.organizationEdit': FromSchema<
     (typeof businessSchemas)['library.organizationEdit']['result']
   >;
@@ -315,6 +322,7 @@ export type Outputs = {
   'library.saveCollection': FromSchema<
     (typeof businessSchemas)['library.saveCollection']['result']
   >;
+  'library.saveNote': FromSchema<(typeof businessSchemas)['library.saveNote']['result']>;
   'library.saveReadingRecord': FromSchema<
     (typeof businessSchemas)['library.saveReadingRecord']['result']
   >;

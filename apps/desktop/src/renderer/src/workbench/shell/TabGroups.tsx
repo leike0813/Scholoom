@@ -142,7 +142,7 @@ export function TabGroups({
         const active = group.tabs.find((tab) => tab.id === group.activeId) ?? group.tabs[0];
         const resource = active?.resource;
         const isLibraryText =
-          resource?.locator.source === 'library' &&
+          (resource?.locator.source === 'library' || resource?.locator.source === 'note') &&
           !readerKindForName(resource.name) &&
           /\.(txt|md|markdown|qmd|rst|csv|json|ya?ml|toml|bib|tex)$/i.test(resource.name);
         const projectPath =

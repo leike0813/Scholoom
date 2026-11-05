@@ -3,6 +3,7 @@ import type {
   LibraryCollection,
   LibraryEntry,
   LibraryInputs,
+  LibraryNote,
   LibrarySource,
   OrganizationReceipt,
   OriginalRecord,
@@ -178,6 +179,28 @@ export const readingHistory = sqliteTable(
     value: text({ mode: 'json' }).$type<ReadingRecord>().notNull(),
   },
   (t) => [index('reading_history_record').on(t.recordId, t.seq)],
+);
+
+export const notes = sqliteTable(
+  'notes',
+  {
+    id: text().primaryKey(),
+    sourceId: text(),
+    active: integer({ mode: 'boolean' }).notNull().default(true),
+    value: text({ mode: 'json' }).$type<LibraryNote>().notNull(),
+    file: text().notNull(),
+    creation: text().notNull(),
+  },
+  (t) => [index('note_parent').on(t.sourceId, t.active, t.id)],
+);
+export const noteVersions = sqliteTable(
+  'note_versions',
+  {
+    file: text().primaryKey(),
+    noteId: text().notNull(),
+    digest: text().notNull(),
+  },
+  (t) => [index('note_version_owner').on(t.noteId)],
 );
 
 export const trashObjects = sqliteTable('trash_objects', {

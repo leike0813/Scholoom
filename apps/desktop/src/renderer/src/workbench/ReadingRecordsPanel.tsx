@@ -85,6 +85,165 @@ function readNoteDraft(key: string): NoteDraft | undefined {
   }
 }
 
+type NoteConversion = {
+  state: 'pending' | 'created';
+  input: BusinessParams<'library.createNote'>;
+};
+
+function readNoteConversion(
+  key: string,
+  record: Pick<ReadingRecord, 'id' | 'revision'>,
+): NoteConversion | undefined {
+  try {
+    const value = JSON.parse(readDraft(key) || 'null') as Partial<NoteConversion> | null;
+    const input = value?.input;
+    if (
+      value &&
+      (value.state === 'pending' || value.state === 'created') &&
+      input &&
+      validateBusiness('library.createNote', 'params', input) &&
+      input.recordId === record.id &&
+      input.recordRevision === record.revision
+    )
+      return { state: value.state, input };
+  } catch {
+    /* An unreadable conversion draft remains available for inspection. */
+  }
+  return undefined;
+}
+
+function ConvertToNote({
+  client,
+  directory,
+  libraryId,
+  ready,
+  record,
+}: {
+  client: KernelClient;
+  directory: string;
+  libraryId: string;
+  ready: boolean;
+  record: ReadingRecord;
+}) {
+  const key = draftKey(directory, 'library-note-conversion', record.id, String(record.revision));
+  const [conversion, setConversion] = useState(() => readNoteConversion(key, record));
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const view = useMemo(() => ({ key, libraryId, active: true }), [key, libraryId]);
+
+  useEffect(() => {
+    view.active = true;
+    const restore = () =>
+      setConversion(readNoteConversion(key, { id: record.id, revision: record.revision }));
+    restore();
+    setBusy('');
+    setError('');
+    const unsubscribe = subscribeDraft(key, restore);
+    return () => {
+      view.active = false;
+      unsubscribe();
+    };
+  }, [key, record.id, record.revision, view]);
+
+  const save = (value: NoteConversion) => {
+    writeDraft(key, JSON.stringify(value));
+  };
+
+  const create = async (input: BusinessParams<'library.createNote'>) => {
+    if (!ready || !view.active) return;
+    setBusy('create');
+    setError('');
+    try {
+      await client.call('library.createNote', input);
+      save({ state: 'created', input });
+    } catch (reason) {
+      if (view.active) setError(messageOf(reason));
+    } finally {
+      if (view.active) setBusy('');
+    }
+  };
+
+  const prepare = () => {
+    if (!ready || !view.active || busy || conversion) return;
+    const input = {
+      libraryId,
+      noteId: crypto.randomUUID(),
+      title: [KIND_LABEL[record.kind], (record.quote || record.body).trim().slice(0, 80)]
+        .filter(Boolean)
+        .join(' · '),
+      content: '',
+      sourceId: record.sourceId,
+      recordId: record.id,
+      recordRevision: record.revision,
+    };
+    save({ state: 'pending', input });
+    void create(input);
+  };
+
+  const check = async () => {
+    if (!ready || !view.active || !conversion || busy) return;
+    setBusy('check');
+    setError('');
+    try {
+      await client.call('library.note', {
+        libraryId: conversion.input.libraryId,
+        noteId: conversion.input.noteId,
+      });
+      save({ state: 'created', input: conversion.input });
+    } catch (reason) {
+      if (view.active) setError(messageOf(reason));
+    } finally {
+      if (view.active) setBusy('');
+    }
+  };
+
+  if (conversion?.state === 'created')
+    return <p role="status">已转为库笔记，可在当前题录的笔记分区打开。</p>;
+
+  return (
+    <div>
+      {error ? (
+        <p className="business-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {conversion ? (
+        <div className="file-view-controls">
+          <span role="status">库笔记创建结果待核查。</span>
+          <button
+            type="button"
+            className="btn"
+            aria-busy={busy === 'check'}
+            disabled={!ready || !!busy}
+            onClick={() => void check()}
+          >
+            核查笔记创建结果
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-busy={busy === 'create'}
+            disabled={!ready || !!busy}
+            onClick={() => void create(conversion.input)}
+          >
+            按原输入重试创建
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="btn"
+          aria-busy={busy === 'create'}
+          disabled={!ready || !!busy}
+          onClick={() => void prepare()}
+        >
+          转为库笔记
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function prepareReadingRecord(
   adapter: ReadingRecordAdapter,
   evidence: Pick<ReadingRecord, 'kind' | 'quote' | 'location'>,
@@ -118,7 +277,7 @@ export function prepareReadingRecord(
 export function ReadingRecordsPanel({
   materialAvailable: available,
   adapter: suppliedAdapter,
-  client,
+  client: suppliedClient,
   enabled,
   readable,
   writable,
@@ -138,6 +297,7 @@ export function ReadingRecordsPanel({
   onRecords?: ((records: ReadingRecord[]) => void) | undefined;
   onLocate?: ((record: ReadingRecord) => void) | undefined;
 }) {
+  const client = suppliedClient ?? suppliedAdapter?.client;
   const legacyAdapter = useMemo(
     () => (client && attachment ? createReadingRecordAdapter(client, attachment) : undefined),
     [client, attachment],
@@ -148,7 +308,10 @@ export function ReadingRecordsPanel({
   const attachmentId = material?.id ?? '';
   const materialVersionId = material?.materialVersionId ?? '';
   const recordPort = adapter?.port;
-  const [grant, setGrant] = useState({ read: false, write: false });
+  const [grant, setGrant] = useState<{ read: boolean; write: boolean; id?: string }>({
+    read: false,
+    write: false,
+  });
   const [accessTick, setAccessTick] = useState(0);
   useEffect(() => {
     if (!adapter || !enabled) {
@@ -158,7 +321,7 @@ export function ReadingRecordsPanel({
     let live = true;
     const refresh = () => {
       setGrant({ read: false, write: false });
-      void adapter.status().then(
+      void (client ? client.call('library.status', {}) : adapter.status()).then(
         (value) => {
           if (live) setGrant(value);
         },
@@ -176,7 +339,7 @@ export function ReadingRecordsPanel({
       live = false;
       unsubscribe();
     };
-  }, [adapter, enabled]);
+  }, [adapter, client, enabled]);
   const active = enabled && !!adapter && grant.read && (readable ?? true);
   const writableAccess = grant.write && (writable ?? true);
   const materialKey = `${attachmentId}:${materialVersionId}`;
@@ -630,6 +793,15 @@ export function ReadingRecordsPanel({
                   >
                     定位{locationLabel(record.location)}
                   </button>
+                ) : null}
+                {client && grant.id ? (
+                  <ConvertToNote
+                    client={client}
+                    directory={directory}
+                    libraryId={grant.id}
+                    ready={active && writableAccess}
+                    record={record}
+                  />
                 ) : null}
                 <button
                   type="button"

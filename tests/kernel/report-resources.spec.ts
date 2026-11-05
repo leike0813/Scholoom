@@ -71,7 +71,9 @@ function fixture(content = html) {
       ? ref.fileId
       : ref.source === 'library'
         ? ref.attachmentId
-        : ref.outputId;
+        : ref.source === 'note'
+          ? ref.noteId
+          : ref.outputId;
   const ports: ReportResourcePorts = {
     async describe(locator) {
       if (revoked) throw new OperationError('permissionDenied', 'fixture revoked');

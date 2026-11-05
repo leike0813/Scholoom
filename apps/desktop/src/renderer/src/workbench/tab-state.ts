@@ -45,6 +45,8 @@ function sameResource(left: ResourceTarget | undefined, right: ResourceTarget): 
   const a = left.locator;
   const b = right.locator;
   if (a.source !== b.source) return false;
+  if (a.source === 'note' && b.source === 'note')
+    return a.libraryId === b.libraryId && a.noteId === b.noteId;
   if (a.source === 'library' && b.source === 'library')
     return a.attachmentId === b.attachmentId && a.materialVersionId === b.materialVersionId;
   if (a.source === 'render' && b.source === 'render')

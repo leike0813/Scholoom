@@ -9,6 +9,7 @@ import {
   citationStyleSchema,
 } from './editor.js';
 import { cslMetadataSchema } from './library-metadata.js';
+import { createLibraryNoteOperations } from './library-notes.js';
 import { libraryOrganizationOperations } from './library-organization.js';
 import { libraryRecordOperations } from './library-records.js';
 import { libraryTrashOperations } from './library-trash.js';
@@ -118,7 +119,12 @@ export const libraryBackupSchema = object(
     id,
     createdAt: text,
     scope: { enum: ['catalog-database', 'catalog-and-managed-files'] },
-    exclusions: array(object({ attachmentId: id, reason: text }, ['attachmentId', 'reason'])),
+    exclusions: array({
+      anyOf: [
+        object({ attachmentId: id, reason: text }, ['attachmentId', 'reason']),
+        object({ noteId: id, file: id, reason: text }, ['noteId', 'file', 'reason']),
+      ],
+    }),
   },
   ['id', 'createdAt', 'scope'],
 );
@@ -547,6 +553,7 @@ export const librarySchemas = {
     result: bibliographyResultSchema,
     semantics: { effect: 'read', returns: 'result', waitMs: 30000 },
   },
+  ...createLibraryNoteOperations(readingRecordSchema),
   ...libraryRecordOperations,
   ...libraryOrganizationOperations,
   ...libraryTrashOperations,
@@ -733,6 +740,7 @@ export type DocumentOutputs = {
   >;
 };
 export type ReadingRecord = FromSchema<typeof readingRecordSchema>;
+export type LibraryNote = LibraryOutputs['library.note']['note'];
 export type PdfInfo = FromSchema<(typeof readingSchemas)['library.pdfInfo']['result']>;
 export type PdfPageText = FromSchema<(typeof readingSchemas)['library.readPdfPage']['result']>;
 const ajv = new Ajv();
@@ -786,6 +794,10 @@ export const libraryToolMethods = [
   'library.record',
   'library.commitRecords',
   'library.commitResult',
+  'library.notes',
+  'library.note',
+  'library.createNote',
+  'library.saveNote',
   'library.changeTrash',
   'library.trash',
   'library.trashHistory',

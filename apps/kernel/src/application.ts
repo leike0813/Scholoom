@@ -126,7 +126,11 @@ export class KernelApplication extends ManualApplication {
             limit: 1,
           })
         ).runs[0]?.graph;
-        if (graph?.materials?.some((item) => item.ref.source === 'library')) {
+        if (
+          graph?.materials?.some(
+            (item) => item.ref.source === 'library' || item.ref.source === 'note',
+          )
+        ) {
           this.library.check('read');
           this.library.check('send');
         }
@@ -605,6 +609,7 @@ export class KernelApplication extends ManualApplication {
     resource: ResourceDescriptor,
   ): Promise<ResourceSaveResult> {
     this.checkExecutionContext(context);
+    if (resource.ref.source === 'note') return { resource };
     if (
       resource.ref.source !== 'project' ||
       !resource.path ||

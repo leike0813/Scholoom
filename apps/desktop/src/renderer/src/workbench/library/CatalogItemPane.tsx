@@ -3,7 +3,12 @@
  * Sidenav + 滚动内容区 + 懒渲染
  */
 import type { KernelClient } from '@scholoom/client';
-import type { LibraryAttachment, LibraryBatch, LibrarySource } from '@scholoom/protocol';
+import type {
+  LibraryAttachment,
+  LibraryBatch,
+  LibraryNote,
+  LibrarySource,
+} from '@scholoom/protocol';
 import { type ReactNode, useRef, useState } from 'react';
 import { AttachmentsSection } from './AttachmentsSection';
 import { CatalogItemSidenav, type SidenavSection } from './CatalogItemSidenav';
@@ -21,6 +26,7 @@ interface CatalogItemPaneProps {
   metadata: ReactNode;
   onBatch: (batch: LibraryBatch) => void;
   onOpenResource?: ((material: LibraryAttachment) => void) | undefined;
+  onOpenNote?: ((note: LibraryNote, libraryId: string) => void) | undefined;
 }
 
 export function CatalogItemPane({
@@ -34,6 +40,7 @@ export function CatalogItemPane({
   metadata,
   onBatch,
   onOpenResource,
+  onOpenNote,
 }: CatalogItemPaneProps) {
   const [activeSection, setActiveSection] = useState<SidenavSection>('metadata');
   const contentRef = useRef<HTMLDivElement>(null);
@@ -93,7 +100,18 @@ export function CatalogItemPane({
           onBatch={onBatch}
           onOpenResource={onOpenResource}
         />
-        <ReadingSection />
+        {libraryId ? (
+          <ReadingSection
+            client={client}
+            libraryId={libraryId}
+            sourceId={entry.id}
+            enabled={enabled}
+            readable={readable}
+            writable={writable}
+            tick={tick}
+            onOpenNote={onOpenNote}
+          />
+        ) : null}
       </div>
     </section>
   );

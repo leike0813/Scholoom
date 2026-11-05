@@ -5,6 +5,7 @@ import { workbenchInstanceId } from './context-drafts';
 import { DocumentReader } from './DocumentReader';
 import { HtmlRenderView } from './HtmlRenderView';
 import { ImageResourceView } from './ImageResourceView';
+import { NoteSourcePanel } from './library/NoteSourcePanel';
 import { PdfReader } from './PdfReader';
 import { FileEditor } from './project-ui';
 import { readerKindForName } from './reader-material';
@@ -33,6 +34,7 @@ export function ResourceView({
   onOpenFile,
   onChanged,
   composerKey,
+  onOpenResource,
 }: {
   client: KernelClient;
   directory: string;
@@ -45,6 +47,7 @@ export function ResourceView({
   onOpenFile: (target: FileTarget) => void;
   onChanged: (target: FileTarget) => void;
   composerKey?: string | undefined;
+  onOpenResource?: ((target: ResourceTarget) => void) | undefined;
 }) {
   const port = useMemo(() => createResourcePort(client), [client]);
   const changed = useRef(onChanged);
@@ -119,7 +122,19 @@ export function ResourceView({
         onDirty={onDirty}
         onOpenFile={onOpenFile}
         onChanged={onChanged}
-      />
+      >
+        {target.locator.source === 'note' && onOpenResource ? (
+          <details>
+            <summary>阅读批注来源</summary>
+            <NoteSourcePanel
+              client={client}
+              noteRef={target.locator}
+              enabled={enabled}
+              onOpenResource={onOpenResource}
+            />
+          </details>
+        ) : null}
+      </FileEditor>
     );
   if (error) return <p role="alert">{error}</p>;
   if (!loaded) return <p role="status">{enabled ? '正在打开资源…' : '需连接内核。'}</p>;

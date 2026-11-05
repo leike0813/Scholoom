@@ -39,6 +39,7 @@ import { hasReportDraft } from './reports/report-drafts';
 import {
   attachmentResource,
   fileResource,
+  noteResource,
   projectTarget,
   type ResourceTarget,
   resourceKey,
@@ -878,20 +879,24 @@ export function useBusinessSession(
     },
     isResourceDirty: (resource) => {
       const target = projectTarget(resource);
-      if (!target) return false;
-      if (
-        target.fileId &&
-        hasReportDraft({
-          configurationId: directory,
-          windowId: workbenchInstanceId(),
-          ref: { source: 'project', projectId: target.projectId, fileId: target.fileId },
-        })
-      )
-        return true;
-      const document = fileDocument(
-        storedDraftKey(directory, target.projectId, target.fileId ?? target.path, 'file'),
-        storedDraftKey(directory, target.projectId, target.path, 'file'),
-      );
+      if (target) {
+        if (
+          target.fileId &&
+          hasReportDraft({
+            configurationId: directory,
+            windowId: workbenchInstanceId(),
+            ref: { source: 'project', projectId: target.projectId, fileId: target.fileId },
+          })
+        )
+          return true;
+      } else if (resource.locator.source !== 'note') return false;
+      const key = target
+        ? storedDraftKey(directory, target.projectId, target.fileId ?? target.path, 'file')
+        : storedDraftKey(directory, resourceKey(resource), 'file');
+      const legacyKey = target
+        ? storedDraftKey(directory, target.projectId, target.path, 'file')
+        : key;
+      const document = fileDocument(key, legacyKey);
       const value = document.get();
       return (
         !!value.conversionOwner ||
@@ -901,11 +906,14 @@ export function useBusinessSession(
     },
     flushResource: async (resource) => {
       const target = projectTarget(resource);
-      if (!target) return;
-      await fileDocument(
-        storedDraftKey(directory, target.projectId, target.fileId ?? target.path, 'file'),
-        storedDraftKey(directory, target.projectId, target.path, 'file'),
-      ).flush();
+      if (!target && resource.locator.source !== 'note') return;
+      const key = target
+        ? storedDraftKey(directory, target.projectId, target.fileId ?? target.path, 'file')
+        : storedDraftKey(directory, resourceKey(resource), 'file');
+      const legacyKey = target
+        ? storedDraftKey(directory, target.projectId, target.path, 'file')
+        : key;
+      await fileDocument(key, legacyKey).flush();
     },
     renderResource: (target, mode, onDirty, viewId) =>
       client ? (
@@ -914,6 +922,7 @@ export function useBusinessSession(
           client={client}
           directory={directory}
           target={target}
+          onOpenResource={(next) => setResourceTarget(next)}
           composerKey={draftKey(directory, selection.projectId, selection.sessionId || 'unsent')}
           enabled={phase === 'connected'}
           viewId={viewId}
@@ -938,6 +947,7 @@ export function useBusinessSession(
         enabled={phase === 'connected'}
         details={libraryDetails}
         onOpenResource={(material) => setResourceTarget(attachmentResource(material))}
+        onOpenNote={(note, libraryId) => setResourceTarget(noteResource(note, libraryId))}
       />
     ) : undefined,
     libraryDetails: client ? <LibraryDetails contribution={libraryDetails} /> : undefined,

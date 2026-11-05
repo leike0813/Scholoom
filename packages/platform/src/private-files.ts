@@ -4,6 +4,61 @@ import { chmod, lstat, mkdir, open, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { OperationError } from '@scholoom/protocol/core';
+import { nodeEnvironment } from './processes.js';
+
+/** A private child's cwd pins the parent without changing the host's working directory. */
+export async function unlinkPrivateFile(
+  directory: string,
+  filename: string,
+  identity: { dev: bigint; ino: bigint },
+): Promise<void> {
+  if (!filename || filename === '.' || filename === '..' || /[\\/\0:]/.test(filename))
+    throw new OperationError('invalidRequest', '清理对象必须是单个文件名。');
+  const script = `
+    const fs = require('node:fs');
+    try {
+      const current = fs.lstatSync('.', { bigint: true });
+      if (!current.isDirectory() || String(current.dev) !== process.argv[1] ||
+          String(current.ino) !== process.argv[2]) {
+        process.stdout.write('contentChanged');
+      } else {
+        fs.unlinkSync(process.argv[3]);
+      }
+    } catch (error) {
+      process.stdout.write(error.code === 'ENOENT' ? 'missing' : 'unavailable');
+    }
+  `;
+  let result: string;
+  try {
+    result = await new Promise<string>((resolve, reject) => {
+      execFile(
+        process.execPath,
+        [
+          '--input-type=commonjs',
+          '-e',
+          script,
+          String(identity.dev),
+          String(identity.ino),
+          filename,
+        ],
+        {
+          cwd: directory,
+          env: nodeEnvironment(),
+          windowsHide: true,
+          timeout: 5000,
+          maxBuffer: 1024,
+        },
+        (error, stdout) => (error ? reject(error) : resolve(stdout)),
+      );
+    });
+  } catch {
+    throw new OperationError('unavailable', '笔记文件清理未确认，已保留现场。');
+  }
+  if (result === 'contentChanged')
+    throw new OperationError('contentChanged', '笔记清理目录已经改变。');
+  if (result && result !== 'missing')
+    throw new OperationError('unavailable', '笔记文件清理未确认，已保留现场。');
+}
 
 export async function privateDirectory(path: string): Promise<void> {
   await mkdir(path, { recursive: true, mode: 0o700 });

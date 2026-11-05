@@ -6,7 +6,7 @@ import { count, id, object, page, text } from './schema.js';
 const revision = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } as const;
 const target = object(
   {
-    kind: { enum: ['source', 'attachment'] },
+    kind: { enum: ['source', 'attachment', 'note'] },
     id,
   },
   ['kind', 'id'],

@@ -1,6 +1,16 @@
 import type { KernelClient } from '@scholoom/client';
 import type { ContextItem, FileContent, ResourceDescriptor, ResourceRef } from '@scholoom/protocol';
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { ArtifactAnnotation } from './ArtifactAnnotation';
 import type { ContentSelection } from './content-selection';
 import { useContextContribution } from './context-contributions';
@@ -42,6 +52,7 @@ export function FileEditor({
   onOpenFile,
   onDirty,
   editorViewId,
+  children,
 }: {
   client: KernelClient;
   directory: string;
@@ -55,6 +66,7 @@ export function FileEditor({
   onOpenFile?: (target: FileTarget) => void;
   onDirty?: (() => void) | undefined;
   editorViewId?: string | undefined;
+  children?: ReactNode;
 }) {
   const project = useMemo(() => projectTarget(resourceTarget), [resourceTarget]);
   const locatorKey = resourceKey(resourceTarget);
@@ -95,20 +107,14 @@ export function FileEditor({
   changedCallback.current = onChanged;
   const [descriptor, setDescriptor] = useState<ResourceDescriptor>();
   const [accessRevoked, setAccessRevoked] = useState(false);
-  const libraryLocator =
-    resourceTarget.locator.source === 'library' ? resourceTarget.locator : undefined;
   const descriptorMatches = project
     ? descriptor?.ref.source === 'project' &&
       descriptor.ref.projectId === project.projectId &&
       (project.fileId ? descriptor.ref.fileId === project.fileId : descriptor.path === project.path)
-    : libraryLocator &&
-      descriptor?.ref.source === 'library' &&
-      descriptor.ref.attachmentId === libraryLocator.attachmentId &&
-      descriptor.ref.materialVersionId === libraryLocator.materialVersionId;
+    : !!descriptor && sameResourceRef(descriptor.ref, resourceTarget.locator as ResourceRef);
   const writable =
-    !!project &&
-    ((descriptorMatches && !!descriptor?.capabilities.write) ||
-      (!!project.create && !project.fileId && !value.source));
+    (descriptorMatches && !!descriptor?.capabilities.write) ||
+    (!!project?.create && !project.fileId && !value.source);
   const projectWritable = !!project && descriptorMatches && !!descriptor?.capabilities.write;
   const instanceId = useId();
   const viewId = editorViewId ?? instanceId;
@@ -241,18 +247,28 @@ export function FileEditor({
           document.moveTo(draftKey(directory, project.projectId, source.fileId, 'file'));
         const state = document.get();
         const dirty =
-          !!state.conversionOwner || (state.loaded && state.content !== state.source?.content);
-        if (!explicit && dirty && state.source?.content !== source.content) {
+          !!state.conversionOwner ||
+          ((state.loaded || document.hasDraft()) && state.content !== state.source?.content);
+        if (
+          !explicit &&
+          dirty &&
+          (state.source?.content !== source.content ||
+            (resourceTarget.locator.source === 'note' && state.source?.basis !== source.basis))
+        ) {
           document.update({ diskChanged: true, error: '' });
           return;
         }
-        document.update({
-          source,
-          content: dirty || (!state.loaded && document.hasDraft()) ? state.content : source.content,
-          loaded: true,
-          error: '',
-          diskChanged: false,
-        });
+        document.update(
+          {
+            source,
+            content:
+              dirty || (!state.loaded && document.hasDraft()) ? state.content : source.content,
+            loaded: true,
+            error: '',
+            diskChanged: false,
+          },
+          document.hasDraft(),
+        );
         if (project && !project.fileId && source.fileId)
           changedCallback.current?.({
             projectId: project.projectId,
@@ -273,7 +289,7 @@ export function FileEditor({
         }
       }
     },
-    [readResource, directory, project, document],
+    [readResource, directory, project, document, resourceTarget.locator.source],
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: 文件修订事件触发当前资源重读，保留草稿。
   useEffect(() => {
@@ -286,7 +302,7 @@ export function FileEditor({
     };
   }, [initialPath, project, revision, reload, document, enabled]);
   useEffect(() => {
-    if (resourceTarget.locator.source !== 'library') return;
+    if (!['library', 'note'].includes(resourceTarget.locator.source)) return;
     return port.subscribe(() => void reload());
   }, [resourceTarget.locator.source, port, reload]);
   const watchError = useFileWatch(
@@ -309,7 +325,8 @@ export function FileEditor({
       await document.flush();
       const submitted = document.get().content;
       const source = document.get().source;
-      if (project.create && !project.fileId && !source) {
+      let savedBasis: string | undefined;
+      if (project?.create && !project.fileId && !source) {
         const created = await client.call('files.save', {
           projectId: project.projectId,
           path: project.path,
@@ -329,19 +346,29 @@ export function FileEditor({
           verifiedSource.truncated ||
           source.fileId !== verifiedSource.fileId ||
           source.content !== verifiedSource.content ||
+          (current.ref.source === 'note' && source.basis !== verifiedSource.basis) ||
           !current.capabilities.write
         )
           throw new Error('资源内容或写入权限已变化，请重新读取并核对。');
-        await port.save({ ref: current.ref, basis: current.basis, content: submitted });
+        const receipt = await port.save({
+          ref: current.ref,
+          basis: current.basis,
+          content: submitted,
+        });
+        savedBasis = receipt.basis;
       }
       active.current++;
       const { descriptor: storedDescriptor, source: stored } = await readResource();
+      if (storedDescriptor.ref.source === 'note' && stored.basis !== savedBasis) {
+        document.update({ diskChanged: true });
+        throw new Error('保存后笔记已有新修订，草稿和原依据已保留，请核对后重新读取。');
+      }
       const latest = document.get();
       setDescriptor(storedDescriptor);
       setPath(stored.path);
-      if (stored.fileId)
+      if (project && stored.fileId)
         document.moveTo(draftKey(directory, project.projectId, stored.fileId, 'file'));
-      document.update({ source: stored, error: '', diskChanged: false });
+      document.update({ source: stored, error: '', diskChanged: false }, document.hasDraft());
       if (
         latest.content === submitted &&
         stored.content === submitted &&
@@ -352,7 +379,7 @@ export function FileEditor({
       if (mounted.current && storedDescriptor.ref.source === 'project')
         onChanged?.({
           projectId: storedDescriptor.ref.projectId,
-          path: project.fileId ? stored.path : project.path,
+          path: project?.fileId ? stored.path : (project?.path ?? stored.path),
           fileId: storedDescriptor.ref.fileId,
         });
     } catch (error) {
@@ -390,7 +417,10 @@ export function FileEditor({
   }, []);
   const renderable = writable && descriptorMatches && !!descriptor?.capabilities.render;
   return (
-    <section className="file-editor" aria-label={`编辑 ${path}`}>
+    <section
+      className={`file-editor${resourceTarget.locator.source === 'note' ? ' file-editor--note' : ''}`}
+      aria-label={`编辑 ${path}`}
+    >
       <div className="file-toolbar">
         <span>
           {path}
@@ -478,6 +508,7 @@ export function FileEditor({
           ) : null}
         </div>
       ) : null}
+      {children}
       {project && watchError ? <p role="status">自动更新暂不可用：{watchError}</p> : null}
       {!project && !enabled ? (
         <p role="status">需连接内核以读取此资源。</p>

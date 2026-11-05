@@ -385,20 +385,20 @@ export class Harness {
     this.checkExecutionContext(context);
     if (!context.projectId) throw new OperationError('instanceMismatch', '缺少工作项目。');
     const project = this.projects.get(context.projectId);
-    const key =
-      ref.source === 'library'
-        ? `library-context:${context.sessionId}`
-        : `target-read-context:${context.sessionId}`;
-    if (ref.source !== 'library' && ref.projectId === context.projectId) return;
+    const libraryResource = ref.source === 'library' || ref.source === 'note';
+    const key = libraryResource
+      ? `library-context:${context.sessionId}`
+      : `target-read-context:${context.sessionId}`;
+    if (!libraryResource && ref.projectId === context.projectId) return;
     const records = this.records(project);
-    const previous: string[] =
-      ref.source === 'library'
-        ? []
-        : JSON.parse(
-            records.select().from(tables.meta).where(eq(tables.meta.key, key)).get()?.value ?? '[]',
-          );
-    const value =
-      ref.source === 'library' ? '1' : JSON.stringify([...new Set([...previous, ref.projectId])]);
+    const previous: string[] = libraryResource
+      ? []
+      : JSON.parse(
+          records.select().from(tables.meta).where(eq(tables.meta.key, key)).get()?.value ?? '[]',
+        );
+    const value = libraryResource
+      ? '1'
+      : JSON.stringify([...new Set([...previous, ref.projectId])]);
     records
       .insert(tables.meta)
       .values({ key, value })
