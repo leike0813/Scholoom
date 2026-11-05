@@ -184,6 +184,8 @@ HTML排版与历史产物共用HtmlRenderView，复用renderedHtml的静态清�
 
 公共 `resources.describe/read/document/save` 由 editor 的 `ResourceAccess` 经窄端口组合项目与库权威，`ManualApplication` 可在无模型、无 harness 时使用。项目引用使用稳定 fileId，库附件引用包含附件和材料版本；库笔记使用独立的`{source:'note',libraryId,noteId}`，响应不含 nativePath。UTF-8 文字读取位置以 UTF-16 为单位，base64 以字节为单位，单片最多 256 KiB。项目字节读取绑定内容依据并在读取前后复查；正文保存复用所属领域条件保存和身份保护。附件正文只读，笔记按当前授权可写，阅读记录仍保存到原库。
 
+库分析正文使用`{source:'analysis',libraryId,analysisId,revision,role}`，必须指定正修订和已有合法角色，不接受latest。角色、修订及容量schema由`packages/protocol/src/library-analysis-contracts.ts`共用；basis取该角色manifest。ResourceAccess经`library.analysis/readAnalysis`读取指定版本，Markdown／JSON复用共同文本源码和轻量预览；保存、执行、阅读记录及文档解析资格均不扩大。读取片后和返回前复核身份、依据、授权及父子回收状态，原附件失效或原项目产物移走不阻断库内历史正文。人工仅需库read，Agent另核原项目send、执行有效性和库send，后续模型请求继续复核；targetRead不能扩大到库分析。资源key包含库、成果、修订、角色，打开不切换会话或工作域。定向入口为`tests/kernel/analysis-resources.spec.ts`、`tab-state.spec.ts`及报告资源测试；文献详情发现和人工接纳产品入口沿persist变更3.3后续接入。
+
 资源正文保存将原 strong basis 作为内部 `project.saveFile.resourceBasis` 传入所属项目，串行保存内核对原读取句柄与发布前的实际版本，不能仅在资源层核验后降为文本相等判断。同路径同内容的替换也拒绝旧版本保存；原文本读取令牌、fileId 及创建收据仍各自核验。`resource-identity.spec.ts` 的 queued／publishing 用例控制真实替换时序并核对文件未被覆盖；这不表示锁住外部编辑器。
 
 宿主通过 `executionResources(context)` 为活动执行装配同源 `ExecutionResourcePort`，无需打开资源视图。本项目沿原条件保存，其他项目只经 `project.readTarget` 读取已登记 fileId，按路径描述不能登记目标身份。资源交付前后复核工作域、实例与外发授权；读过的库和目标沿会话已有上下文记录，在后续模型请求前再次核查。相同执行信号共享目标实例绑定，项目重开不能悄悄替换原来源；嵌套项目操作和排队后的保存也保留当前执行检查。
@@ -318,9 +320,9 @@ useStatusBarItem('reading', {
 
 库分析成果的同源声明在`packages/protocol/src/library-analysis.ts`。`library.analyses`按库／可选题录分页，默认25、最多100，列表只含摘要；`library.analysis`按成果及可选内容修订读取元数据、角色依据、独立`sourceStatus`和与所示内容同次观察的`trashRevision`，旧版本的token不能回收当前新版本；`library.readAnalysis`按精确修订／角色分段取原始文本，UTF-16位置、单片最多256KiB；`library.analysisReceipt`只查询原请求，不触发提交。Agent只读工具与公共RPC使用这四个操作，仍核原项目外发、执行有效性及库read/send。
 
-内部`library.acceptAnalysis`只在`libraryModuleOperations`声明，由`ManualApplication.acceptVerifiedAnalysis`宿主接缝绑定research身份、原human/agent操作者与即时核验闭包，不在businessSchemas、公开RPC或Agent工具中。完整七角色及仅score/process模式、用途／方法、实际模型公开配置和原库材料读取证明沿同源schema；容量常量也只在那里维护。库独立保存成果身份、不可变修订和Markdown／JSON原字符串，候选先sync再按授权和CAS发布，稳定回执与版本同事务；失败候选及未知准备结果可按原requestId核查，重复查询／补交不会自动重放。科研图原调用核验与接纳编排尚未接入，此宿主接缝当前由受控测试独立验收，不能作为真实科研出处证明。
+内部`library.acceptAnalysis`只在`libraryModuleOperations`声明，由`ManualApplication.acceptVerifiedAnalysis`宿主接缝绑定research身份、原human/agent操作者与即时核验闭包，不在businessSchemas、公开RPC或Agent工具中。完整七角色及仅score/process模式、用途／方法、实际模型公开配置和原库材料读取证明沿同源schema，容量常量由共同leaf契约维护。库独立保存成果身份、不可变修订和Markdown／JSON原字符串，候选先sync再按授权和CAS发布，稳定回执与版本同事务；失败候选及未知准备结果可按原requestId核查，重复查询／补交不会自动重放。科研图原调用核验与显式接纳已沿research.acceptLibraryAnalysis接入，实际入口及边界见“科研Graph”一节；独立库测试的受控宿主输入仍不是真实科研出处证明。
 
-库v7→v8使用`0007_analysis`，升级前保留`before-migration-v7.sqlite`，原题录及笔记身份、修订和开放正文保持。分析正文在`library/analyses/<analysisId>/<库生成文件名>.md|json`；来源附件失效或单独删除只改变sourceStatus，不抹掉历史正文。`analysisState`从本域活动已提交成果派生，完整成果优先于仅评分，不修改题录revision。成果沿原LibraryTrash独立回收、父回收及精确清理，正常回收操作使用读取到的trashRevision；内容修订与回收修订分别保护，恢复不伪造正文版本。快照备份复制已登记修订及候选并报告缺项；独立恢复换库身份、重新授权，保留历史出处但不认领旧请求。模块、RPC、异常保护及迁移验证入口为`tests/kernel/library-analysis*.spec.ts`和`library-record-migration.spec.ts`，成果资源视图和产品接纳入口由后续实施接入。
+库v7→v8使用`0007_analysis`，升级前保留`before-migration-v7.sqlite`，原题录及笔记身份、修订和开放正文保持。分析正文在`library/analyses/<analysisId>/<库生成文件名>.md|json`；来源附件失效或单独删除只改变sourceStatus，不抹掉历史正文。`analysisState`从本域活动已提交成果派生，完整成果优先于仅评分，不修改题录revision。成果沿原LibraryTrash独立回收、父回收及精确清理，正常回收操作使用读取到的trashRevision；内容修订与回收修订分别保护，恢复不伪造正文版本。快照备份复制已登记修订及候选并报告缺项；独立恢复换库身份、重新授权，保留历史出处但不认领旧请求。模块、RPC、异常保护及迁移验证入口为`tests/kernel/library-analysis*.spec.ts`和`library-record-migration.spec.ts`，共同资源接口已接入，产品发现和人工接纳动作沿后续3.3实施。
 
 库笔记通过`library.notes/note/createNote/saveNote`维护，同一操作供GUI和Agent使用。库tab“独立笔记”和题录详情“笔记”按页查询；共同资源源码／Markdown预览使用原FileEditor及持久草稿，关闭重开与切项目保留身份和原依据。正文最多256KiB，以`library/notes/<noteId>/<修订文件>.md`开放保存，SQLite保存唯一当前指针和已提交版本登记；修改原文件会明确报内容变化，不回退旧文件。新候选先sync再条件发布，失败候选留在所属笔记目录供核查，不能据其存在判定提交成功。笔记永久删除会清理该对象修订与候选；已有备份保持。
 
@@ -400,7 +402,7 @@ Agent 的 `read_workbench_context` 工具按本次推进已注入的指令查询
 
 服务端保存完整 `contextItems`，原身份重试比较全部载荷，字段顺序不影响相等性；同身份修改摘录、批注、引用或选择内容会被拒绝，重试不替换原来源。SDK 内容适配集中在 harness，明确区分用户草稿摘录、所附摘录与整份材料引用，不把附加当作已实际读取。已使用的资源引用随会话保存，在恢复、模型排队前后及最终准入时复查当前读取／外发权限。历史摘录保留原 basis，版本核对发生在实际重新读取时，不因资源更新而抹去历史或永久阻塞会话。
 
-`KernelApplication.contextResources` 默认绑定已有 `executionResources(context)` 与资源所有者授权。受理前沿私有宿主标记核对接收会话、资源身份及读取／外发权限，只提供描述检查；活动执行才取得真实执行端口，不建立虚构 run，也不沿人工权限取材。`read_context_resource` 以明确的 `ref/basis` 复用共同资源读取，读取前后复查执行资格，取得的引用进入后续模型请求的授权检查。项目和库材料均已贯通；历史摘录与来源快照始终不构成授权凭证。
+`KernelApplication.contextResources` 默认绑定已有 `executionResources(context)` 与资源所有者授权。受理前沿私有宿主标记核对接收会话、资源身份及读取／外发权限，只提供描述检查；broker派生的editor上下文核对原受理身份，并使用宿主保留的原上下文复查接收者。活动执行才取得真实执行端口，不建立虚构 run，也不沿人工权限取材。`read_context_resource` 以明确的 `ref/basis` 复用共同资源读取，读取前后复查执行资格，取得的引用进入后续模型请求的授权检查。项目和库材料均已贯通；历史摘录与来源快照始终不构成授权凭证。
 
 `selectedItems` 中的每个 ID 必须对应同一快照 `selections` 的 `itemId`，并逐项通过资源所有者检查。缺少可核对证据的裸 ID 仍报 `unavailable`，不猜对象或退回最近窗口。拒绝发送保留可编辑草稿，结果未知保留原 pending 身份。普通 Agent 的直接初始化仍拒绝非空 `instructions`，实际 Agent 指令沿模型前置端口注入；registered 图沿上文持久指令通道接入，三线最终组合验收继续沿本 change 的 4.5 推进。
 
@@ -469,7 +471,7 @@ pnpm kernel cancel --project PROJECT_ID --session SESSION_ID
 
 ### 科研 Graph
 
-新registered调用的原材料包含库附件或库笔记时，宿主在核验真实材料和授权时绑定`run.graph.libraryId`，随原指令、材料ref／basis及内部worker初始化保存；异步核验后和提交前再核同一库。启动选择、人工`research.requestGraph`和模型配置不能声明该字段。原指令补交只查询原受理，普通接续及原调用新尝试保留原库绑定；当前库不同则拒绝依赖该库的推进，显式新调用另行核验。按`harness.executions`的run／instruction查询跨重启读取原证明，不用当前库或会话题录上下文回填旧执行。旧历史缺字段仍保持其既有执行合同，不能因此宣称具有库成果接纳资格；没有库材料及普通会话不制造证明。这一绑定不增加库成果保存能力，也不改变图stateFormat或源分析包。
+新registered调用的原材料包含库附件、库笔记或库分析时，宿主在核验真实材料和授权时绑定`run.graph.libraryId`，随原指令、材料ref／basis及内部worker初始化保存；异步核验后和提交前再核同一库。启动选择、人工`research.requestGraph`和模型配置不能声明该字段。原指令补交只查询原受理，普通接续及原调用新尝试保留原库绑定；当前库不同则拒绝依赖该库的推进，显式新调用另行核验。按`harness.executions`的run／instruction查询跨重启读取原证明，不用当前库或会话题录上下文回填旧执行。旧历史缺字段仍保持其既有执行合同，不能因此宣称具有库成果接纳资格；没有库材料及普通会话不制造证明。这一绑定不增加库成果保存能力，也不改变图stateFormat或源分析包。
 
 `scholoom.literature-analysis@1` 是单篇文献分析生产图，由宿主与 worker 同源注册。Agent 根据自然对话取得唯一原文 Evidence，配置已有项目成果目录 `outputDirectory`、`language`（默认 `zh-CN`）、`scoreOnly`（默认 false）及可选 `identifier`；目录需由已有文件操作创建。首批接受文本或PDF，不接受任务输入快照。完整模式生成 Digest、评分、参考文献、引文JSON／Markdown、匹配元数据及过程文件；仅评分模式只保存评分及过程。产物保存在项目，未替代库级分析记录。
 

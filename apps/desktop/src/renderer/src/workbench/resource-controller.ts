@@ -39,10 +39,19 @@ export const resourceSourceLabels: Record<ResourceRef['source'], string> = {
   project: '项目材料',
   library: '库材料',
   note: '库笔记',
+  analysis: '库分析成果',
   render: '排版产物',
 };
 
 export function sameResourceRef(left: ResourceRef, right: ResourceRef): boolean {
+  if (left.source === 'analysis')
+    return (
+      right.source === 'analysis' &&
+      left.libraryId === right.libraryId &&
+      left.analysisId === right.analysisId &&
+      left.revision === right.revision &&
+      left.role === right.role
+    );
   if (left.source === 'note')
     return (
       right.source === 'note' && left.libraryId === right.libraryId && left.noteId === right.noteId
@@ -68,6 +77,8 @@ export function sameResourceRef(left: ResourceRef, right: ResourceRef): boolean 
 
 export function resourceKey(target: ResourceTarget): string {
   const ref = target.locator;
+  if (ref.source === 'analysis')
+    return `analysis:${ref.libraryId}:${ref.analysisId}:${ref.revision}:${ref.role}`;
   if (ref.source === 'note') return `note:${ref.libraryId}:${ref.noteId}`;
   return ref.source === 'project'
     ? `${ref.projectId}:${ref.fileId ?? ref.path}`

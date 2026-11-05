@@ -376,6 +376,8 @@ export class ManualApplication {
           library: Object.fromEntries(
             [
               'attachment',
+              'analysis',
+              'readAnalysis',
               'note',
               'saveNote',
               'status',
@@ -963,7 +965,7 @@ export class ManualApplication {
     throw new OperationError('unavailable', '当前组合没有指令接收者提供者。');
   }
   // Broker copies contexts but preserves signal identity; admission marks stay host-private.
-  private readonly instructionAdmissions = new WeakSet<AbortSignal>();
+  private readonly instructionAdmissions = new WeakMap<AbortSignal, CallContext>();
   private readonly instructionResourcePorts = new WeakMap<
     CallContext,
     {
@@ -977,9 +979,20 @@ export class ManualApplication {
     return !!context.signal && this.instructionAdmissions.has(context.signal);
   }
   private checkResourceContext(context: CallContext): void {
-    if (this.isInstructionAdmission(context)) {
+    const original = context.signal && this.instructionAdmissions.get(context.signal);
+    if (original) {
       context.signal?.throwIfAborted();
-      this.checkInstructionContext(context);
+      if (
+        context.role !== original.role ||
+        context.projectId !== original.projectId ||
+        context.sessionId !== original.sessionId ||
+        context.runId !== original.runId ||
+        context.instanceId !== original.instanceId ||
+        !isDeepStrictEqual(context.principal, original.principal) ||
+        !isDeepStrictEqual(context.workDomain, original.workDomain)
+      )
+        throw new OperationError('instanceMismatch', '指令受理资源查询不属于原接收者。');
+      this.checkInstructionContext(original);
     } else this.checkExecutionContext(context);
   }
   protected instructionResources(context: CallContext) {
@@ -989,9 +1002,9 @@ export class ManualApplication {
     const signal = admission
       ? AbortSignal.any(context.signal ? [context.signal] : [])
       : context.signal;
-    if (admission && signal) this.instructionAdmissions.add(signal);
     const source = Object.freeze({
       ...context,
+      principal: Object.freeze({ ...context.principal }),
       ...(signal ? { signal } : {}),
       ...(admission
         ? {
@@ -1011,6 +1024,7 @@ export class ManualApplication {
           }
         : {}),
     });
+    if (admission && signal) this.instructionAdmissions.set(signal, source);
     const targets = this.projectTargetRead(source);
     const origin = source.projectId ? this.projects.get(source.projectId) : undefined;
     const reportEvidence = new Map<string, ResourceEvidence>();
@@ -1300,7 +1314,12 @@ export class ManualApplication {
       if (
         (context.role !== 'execution' && !this.isInstructionAdmission(context)) ||
         (!['harness', 'programs'].includes(context.moduleId) &&
-          !(ref.source === 'note' && context.moduleId === 'editor')) ||
+          !(ref.source === 'note' && context.moduleId === 'editor') &&
+          !(
+            context.moduleId === 'editor' &&
+            !write &&
+            (ref.source === 'analysis' || ref.source === 'library')
+          )) ||
         context.principal.kind !== 'agent' ||
         context.principal.id !== context.sessionId ||
         !context.projectId ||
@@ -1314,11 +1333,13 @@ export class ManualApplication {
         throw new OperationError('instanceMismatch', '来源项目实例已变化。');
       if (origin.project.trust !== 'trusted')
         throw new OperationError('permissionDenied', '来源项目外发未授权。');
-      if (ref.source === 'library' || ref.source === 'note') {
+      if (ref.source === 'library' || ref.source === 'note' || ref.source === 'analysis') {
         if (context.targetRead)
           throw new OperationError('permissionDenied', '不能扩大目标读取范围。');
         this.library.check('read');
         this.library.check('send');
+        if (ref.source === 'analysis' && ref.libraryId !== this.library.status().id)
+          throw new OperationError('instanceMismatch', '分析成果所属文献库已变化。');
       } else if (
         ref.source === 'render' &&
         (context.targetRead || ref.projectId !== context.projectId)
@@ -1453,6 +1474,13 @@ export class ManualApplication {
       checkReadIdentity: (item) => {
         const scoped = scope(item.ref);
         return this.resourceOperation(scoped, item.ref, false, async () => {
+          if (item.ref.source === 'analysis') {
+            const { source: _source, role, ...scope } = item.ref;
+            const { analysis } = await this.library.analysis(scope);
+            if (analysis.contents.find((content) => content.role === role)?.basis !== item.basis)
+              throw new OperationError('contentChanged', '分析角色的原版本依据已变化。');
+            return;
+          }
           if (item.ref.source === 'library') {
             const attachment = await this.library.attachment(item.ref.attachmentId);
             if (attachment.materialVersionId !== item.ref.materialVersionId)
@@ -1480,7 +1508,11 @@ export class ManualApplication {
         for (const item of evidence) {
           const scoped = scope(item.ref);
           await this.resourceOperation(scoped, item.ref, false, async () => {
-            if (item.ref.source === 'library' || item.ref.source === 'note') {
+            if (
+              item.ref.source === 'library' ||
+              item.ref.source === 'note' ||
+              item.ref.source === 'analysis'
+            ) {
               this.library.check('read');
               if (context.role === 'execution' || this.isInstructionAdmission(context))
                 this.library.check('send');
@@ -1517,10 +1549,12 @@ export class ManualApplication {
           throw new OperationError('permissionDenied', '不能扩大报告目标读取范围。');
         return this.resourceAuthorization(scoped, ref, false);
       }
-      if (ref.source === 'library' || ref.source === 'note')
+      if (ref.source === 'library' || ref.source === 'note' || ref.source === 'analysis')
         return () => {
           this.library.check('read');
           if (access === 'send') this.library.check('send');
+          if (ref.source === 'analysis' && ref.libraryId !== this.library.status().id)
+            throw new OperationError('instanceMismatch', '分析成果所属文献库已变化。');
         };
       const project = this.projects.get(ref.projectId);
       return () => {

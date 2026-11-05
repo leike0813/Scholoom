@@ -302,7 +302,7 @@ export function FileEditor({
     };
   }, [initialPath, project, revision, reload, document, enabled]);
   useEffect(() => {
-    if (!['library', 'note'].includes(resourceTarget.locator.source)) return;
+    if (!['library', 'note', 'analysis'].includes(resourceTarget.locator.source)) return;
     return port.subscribe(() => void reload());
   }, [resourceTarget.locator.source, port, reload]);
   const watchError = useFileWatch(

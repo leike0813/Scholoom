@@ -129,6 +129,8 @@
         "project.saveFile",
         "library.attachment",
         "library.note",
+        "library.analysis",
+        "library.readAnalysis",
         "library.saveNote",
         "library.status",
         "library.readAttachment",

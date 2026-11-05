@@ -1,5 +1,44 @@
 # 实际交付与交接
 
+## 第3.2片：独立只读资源（2026-11-05，工作树交付）
+
+基于2591257，仅完成tasks 3.2，整体7/10，待主线接收。用户本轮授权实施及独立提交，不同步、切分支、push或归档。沿design“第3.2片：独立只读资源”及既有总览图接入，不改library存储／迁移、3.1接纳资格、源图或RIS。
+
+ResourceRef及locator在既有分支末尾追加`{source:'analysis',libraryId,analysisId,revision,role}`；正修订、角色及容量从新leaf契约`library-analysis-contracts.ts`单源复用，无latest、无运行时循环，原附件anyOf索引保持。ResourceAccess通过broker的`library.analysis/readAnalysis`描述和读取确切角色manifest，basis不是修订号；Markdown／JSON原字符串使用共同文本视图。UTF-16文字和base64字节沿共同范围及预算，返回前复核依据、原库、授权和父子回收。保存、执行、阅读记录和文档解析能力不扩大；不因原附件失效或原项目产物移走而替换／阻断历史正文。
+
+manual将两项库只读操作注入资源端口，并为资源及报告落实库read/send、targetRead拒绝和原身份复核。application、harness及content-reads将analysis识别为库材料，记录实际使用并在后续模型请求继续核send；可作为后续材料，但3.1仍只认唯一原文附件。renderer仅完善完整资源key／比较、tab保留、共同文本与报告订阅，不增加发现区或人工接纳动作；不改变会话、工作域或草稿。
+
+| 写集 | 实际职责 |
+| --- | --- |
+| protocol library-analysis-contracts／library-analysis／resource-contracts／resources | 唯一角色／修订片段、正式ref及窄只读端口；8份生成映射核对一致，无需重写 |
+| editor resource-access／report-resources，kernel manual／application／content-reads，harness runtime，architecture | 共同有界读取、报告来源、当前身份及后续模型外发授权 |
+| renderer resource-controller／tab-state／Workbench／TabGroups／project-ui／report-client | 完整身份、只读文本及原报告更新／撤权机制适配 |
+| analysis-resources、tab-state、report-client、report-resources测试，docs/development及UI规范 | 稳定行为回归、实际入口及本片边界 |
+
+### 实际验证与证据
+
+证据根`/home/joshua/.cache/scholoom/analysis-resource-g32/`，TMPDIR／profile／library／project／output均位于该持久cache，测试文件与原材料均为隔离夹具。Linux、Node24.12.0、TypeScript7.0.2、Playwright1.63.0；使用本机已安装依赖与标准生产worker，无安装／恢复依赖、cache resolver、真实模型或开发服务器。
+
+| 实际命令／入口 | 结果与限制 |
+| --- | --- |
+| 直接`node node_modules/typescript/bin/tsc -p <包>/tsconfig.json`按依赖重建protocol→platform→broker→client→projects→models→programs→editor→library→harness→research→kernel；运行platform build-process-scope、editor build-visual/build-reports、research build-resources，复制programs inspect-lock、library/kernel migrations及architecture | 通过。最初局部构建因旧dist缺3.1 ResearchPorts.analyses／fixedArgs失败，完整依赖重建后解决，没有修改已接收业务代码。收尾再重建protocol/editor/harness/kernel并刷新architecture，见results/final-build.log |
+| `TMPDIR=<根>/tmp PLAYWRIGHT_JSON_OUTPUT_FILE=<根>/results/final-kernel.json node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/analysis-resources.spec.ts tests/kernel/library-analysis-rpc.spec.ts tests/kernel/library-analysis-protection.spec.ts --workers 1 --reporter=list,json --output <根>/results/final-kernel` | **23/23通过，0跳过**。10个新用例核历史修订、不同／缺角色、非法ref、原始JSON、UTF16／base64片、写／解析拒绝、父子及独立回收、源附件缺失／删除、项目产物移动、片后read/send撤权及真实恢复副本换库。真实普通worker核首次contextItem受理、取文、重启无新材料send复核；最终模型准入撤权时HTTP为0。registered夹具核真实worker取文及run.graph.libraryId；另13项既有RPC／特殊文件／发布和关闭保护通过 |
+| 同直接Playwright入口运行report-client.spec.ts、report-resources.spec.ts、resource-access.spec.ts，输出results/shared-first | **54/61通过**；7项原resource-access用例在默认5秒expect.poll内未观察到首次worker HTTP。仅用cache expect15.config.mts将expect改15秒，定向重跑这7项，**7/7通过、0跳过**，results/shared-expect15.json；未改测试生产配置或业务代码 |
+| 同直接入口运行analysis-resources.spec.ts、tab-state.spec.ts、context-resources.spec.ts，results/resource-final.json | 当时9个新资源＋7个tab均通过，context前2通过，总**18/20**；余2项原上下文用例同样在5秒内未到model acquire。cache context-expect15.config.mts定向重跑`--grep 'real project authorization\|real library authorization'`，**2/2通过、0跳过**，results/context-expect15.json。后来新增项目产物移动用例单跑通过，并已包含最终23项；不重复累计为新增用例数 |
+| desktop目录直接`node ../../node_modules/electron-vite/bin/electron-vite.js build`；`TMPDIR=<根>/tmp SCHOOLOOM_UI_PORT=6432 SCHOOLOOM_UI_DATA_DIR=<根>/ui-profile node node_modules/@playwright/test/cli.js test --config <根>/static-ui.config.mts` | 生产构建通过；复用静态产品夹具，Browser／真实Electron各运行resource-opening和library-notes，**4/4通过、0跳过**，results/ui.json。只验证共同资源与笔记／草稿路径；未新增或验收3.3成果发现／人工接纳产品路径 |
+| `tsc --noEmit -p <包>/tsconfig.json`：protocol、client、editor、library、harness、research、kernel、desktop；`tsc --noEmit -p tsconfig.tools.json` | 全部通过，results/final-types.log；消费者均按重建后的共享包检查，无同步前旧dist声明 |
+| `node scripts/check-architecture.ts`；定向`node_modules/.bin/biome check <本片TS/TSX/JSON>`；`openspec validate persist-library-analysis-results --strict`；`git diff --check` | 架构**14 modules／321 files／0 findings／0 exceptions**；Biome无error（保留既有及测试非空断言warning）；OpenSpec／diff通过。8份Inputs/Outputs实际操作键与schema映射一致，results/final-contract-mappings.log；生成器原始patch只显示格式差异，未应用无行为变化的改写 |
+
+首轮准备失败也保留：换库夹具恢复后默认send=false，补显式授权才核到instanceMismatch；报告header最初未转义UUID的连字符，被原安全codec拒绝，改用encodeReportHeader；registered夹具最初误把执行选择传给harness.send的WorkbenchSource参数，改用宿主startGraph后通过；cache expect15初次相对testDir未收集测试，修为绝对目录后才取得上述实跑结果。标准组合首轮并非全绿；9项旧等待用例延长expect后的结果不能冒充标准入口首轮通过。失败目录和复验JSON保留于证据根。
+
+### 接线边界、独立审查与剩余项
+
+资源／报告／worker／broker／SQLite／文件均使用生产实现。入库由受控可信宿主输入seed，原provenance及受控执行核验不是本片真实科研图质量证据；普通Agent的模型HTTP仅合成工具调用／响应，registered使用固定校准图而非源分析图。晚撤权／换库在真实库读返回处受控暂停，随后使用真实授权、回收或恢复副本执行变化。report-client夹具直接向真实Catalog入库，然后沿真实RPC和报告订阅验撤权，没有替换内部资源接线。
+
+原生独立审查使用用户确认的gpt-6.1-sol／high，沿契约审查权限与跨模块消费者，发现P2：broker派生editor查询时对错误module上下文核受理接收者。已将宿主标记改为保留冻结原受理上下文的WeakMap，先核role／project／session／run／instance／principal／workDomain一致，再用原上下文复查；不接受调用方自报身份，也不伪造moduleId。独审有限复核关闭P2，无其它待报告P1/P2；真实contextItem受理及最终23项补齐运行证据。独审没有代跑完整矩阵。
+
+只勾3.2；3.3及4.1／4.2保留未完成。主线后续接收本片并使用标准入口复验，再推进自然对话／人工动作及有界发现、跨项目用户闭环；本树到此停止。未运行真实模型、源分析图科研质量重验或其它平台分发。没有修改library数据结构、原接纳语义、原图快照或RIS；不将本片只读接口交付解释为整个proposal已完成。
+
 ## 主线第3.1片接入验收（2026-11-05）
 
 主线在f92c98b上以7afd377接收810100d，再以fdc8a3c接收宿主固定argv公共补充。两项代码无冲突；RIS设计文档只合并同一授权的不同表述，保留主线方案及精确六包限制。用户原有未跟踪进度工件保留。3.1已接入，整体6/10，3.2／3.3／4保持未完成，不归档。

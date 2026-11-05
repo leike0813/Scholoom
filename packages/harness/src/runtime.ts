@@ -386,7 +386,8 @@ export class Harness {
     this.checkExecutionContext(context);
     if (!context.projectId) throw new OperationError('instanceMismatch', '缺少工作项目。');
     const project = this.projects.get(context.projectId);
-    const libraryResource = ref.source === 'library' || ref.source === 'note';
+    const libraryResource =
+      ref.source === 'library' || ref.source === 'note' || ref.source === 'analysis';
     const key = libraryResource
       ? `library-context:${context.sessionId}`
       : `target-read-context:${context.sessionId}`;
@@ -1142,7 +1143,10 @@ export class Harness {
       if (
         registered.libraryId ||
         (selection &&
-          registered.materials.some((m) => m.ref.source === 'library' || m.ref.source === 'note'))
+          registered.materials.some(
+            (m) =>
+              m.ref.source === 'library' || m.ref.source === 'note' || m.ref.source === 'analysis',
+          ))
       ) {
         const before = this.latestRun(project, session.id);
         try {
