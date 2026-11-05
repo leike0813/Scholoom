@@ -1,5 +1,6 @@
 import { type CallContext, OperationError } from '@scholoom/protocol/core';
 import {
+  analysisLimits,
   type ResourceDescriptor,
   type ResourceDocumentInputs,
   type ResourceDocumentOutputs,
@@ -36,6 +37,42 @@ export class ResourceAccess {
     if (ports.target) throw new OperationError('permissionDenied', '产物不开放跨项目读取。');
     if (!ports.render) throw new OperationError('unavailable', '产物资源提供者不可用。');
     return ports.render;
+  }
+  private async analysisLocation(
+    ports: ResourcePorts,
+    ref: Extract<ResourceRef, { source: 'analysis' }>,
+  ) {
+    if (ports.target) throw new OperationError('permissionDenied', '分析成果不开放目标读取扩权。');
+    const { analysis } = await ports.library['library.analysis']({
+      libraryId: ref.libraryId,
+      analysisId: ref.analysisId,
+      revision: ref.revision,
+    });
+    if (analysis.id !== ref.analysisId || analysis.revision !== ref.revision) throw changed();
+    const manifest = analysis.contents.find((item) => item.role === ref.role);
+    if (!manifest) throw new OperationError('notFound', '指定分析修订没有该角色。');
+    return manifest;
+  }
+  private async analysisRead(
+    ports: ResourcePorts,
+    ref: Extract<ResourceRef, { source: 'analysis' }>,
+    basis: string,
+    offset: number,
+    limit: number,
+  ) {
+    const { source: _source, ...scope } = ref;
+    const value = await ports.library['library.readAnalysis']({ ...scope, offset, limit });
+    if (
+      value.libraryId !== ref.libraryId ||
+      value.analysisId !== ref.analysisId ||
+      value.revision !== ref.revision ||
+      value.role !== ref.role ||
+      value.basis !== basis ||
+      value.offset !== offset ||
+      value.length !== value.text.length
+    )
+      throw changed();
+    return value;
   }
 
   private async projectLocation(
@@ -75,6 +112,33 @@ export class ResourceAccess {
     options: { requireReadable?: boolean } = {},
   ): Promise<ResourceDescriptor> {
     const ports = this.ports(context);
+    if (locator.source === 'analysis') {
+      const manifest = await this.analysisLocation(ports, locator);
+      let readable = true,
+        unavailableReason: string | undefined;
+      try {
+        await this.analysisRead(ports, locator, manifest.basis, 0, 1);
+      } catch (error) {
+        if (
+          options.requireReadable ||
+          (error instanceof OperationError && error.code === 'permissionDenied')
+        )
+          throw error;
+        readable = false;
+        unavailableReason = error instanceof Error ? error.message : '分析正文当前不可读。';
+      }
+      const current = await this.analysisLocation(ports, locator);
+      if (current.basis !== manifest.basis) throw changed();
+      context.signal?.throwIfAborted();
+      return {
+        ref: locator,
+        name: `${locator.role}.${manifest.format === 'json' ? 'json' : 'md'}`,
+        basis: manifest.basis,
+        format: 'text',
+        capabilities: { read: readable, write: false, readingRecords: false, render: false },
+        ...(unavailableReason ? { unavailableReason } : {}),
+      };
+    }
     if (locator.source === 'render') {
       return this.renderPort(ports).describe(locator);
     }
@@ -151,6 +215,13 @@ export class ResourceAccess {
     };
   }
   private async verify(ports: ResourcePorts, ref: ResourceRef, basis: string) {
+    if (ref.source === 'analysis') {
+      const manifest = await this.analysisLocation(ports, ref);
+      if (manifest.basis !== basis) throw changed();
+      await this.analysisRead(ports, ref, basis, 0, 1);
+      if ((await this.analysisLocation(ports, ref)).basis !== basis) throw changed();
+      return;
+    }
     if (ref.source === 'note') {
       const value = await ports.library['library.note']({
         libraryId: ref.libraryId,
@@ -224,6 +295,53 @@ export class ResourceAccess {
     const { ref, basis, encoding, offset = 0, limit = 262144 } = input;
     const ports = this.ports(context);
     await this.verify(ports, ref, basis);
+    if (ref.source === 'analysis') {
+      const manifest = await this.analysisLocation(ports, ref);
+      if (manifest.basis !== basis) throw changed();
+      let data: string, size: number, end: number;
+      if (encoding === 'base64') {
+        // A committed role is bounded by the library contract; byte slicing follows common resources.
+        const value = await this.analysisRead(ports, ref, basis, 0, analysisLimits.contentLength);
+        const bytes = Buffer.from(value.text);
+        if (
+          value.nextOffset !== undefined ||
+          value.size !== manifest.length ||
+          bytes.length !== manifest.byteLength ||
+          bytes.length > analysisLimits.contentBytes
+        )
+          throw changed();
+        size = bytes.length;
+        if (offset > size) throw new OperationError('invalidRequest', '分析读取位置越界。');
+        end = Math.min(size, offset + limit);
+        data = bytes.subarray(offset, end).toString('base64');
+      } else {
+        if (offset > manifest.length)
+          throw new OperationError('invalidRequest', '分析读取位置越界。');
+        const value = await this.analysisRead(ports, ref, basis, offset, limit);
+        if (
+          value.size !== manifest.length ||
+          value.text.length > limit ||
+          Buffer.byteLength(value.text) > analysisLimits.readBytes
+        )
+          throw changed();
+        data = value.text;
+        size = value.size;
+        end = offset + value.text.length;
+        if (value.nextOffset !== (end < size ? end : undefined)) throw changed();
+      }
+      await this.verify(ports, ref, basis);
+      context.signal?.throwIfAborted();
+      return {
+        ref,
+        basis,
+        data,
+        offset,
+        size,
+        unit: encoding === 'base64' ? 'byte' : 'utf16',
+        truncated: false,
+        ...(end < size ? { nextOffset: end } : {}),
+      };
+    }
     if (ref.source === 'note') {
       const value = await ports.library['library.note']({
         libraryId: ref.libraryId,

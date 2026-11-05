@@ -3,7 +3,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { createReportClient } from '../../apps/desktop/src/renderer/src/workbench/reports/report-client.js';
+import { LiteratureCatalog } from '../../packages/library/dist/node.js';
 import { reportClientDomain } from '../fixtures/report-client/domain.js';
+import { analysisInput } from '../library-analysis-fixture.js';
 
 test('throwing report observers cannot block healthy observers or shared client reconnection', async () => {
   const domain = await reportClientDomain(test.info().outputPath('domain'));
@@ -206,89 +208,132 @@ test('held real RPCs settle before later checks; configuration replacement and d
   }
 });
 
-test('a retained old library source is rechecked even when the new report drops it; reconnect requires explicit recovery', async () => {
-  const domain = await reportClientDomain(test.info().outputPath('domain'));
-  const adapter = createReportClient({
-    client: domain.reader,
-    dataDirectory: domain.profile,
-    entry: domain.entry,
+for (const sourceKind of ['library', 'analysis'] as const) {
+  test(`a retained old ${sourceKind} source is rechecked even when the new report drops it; reconnect requires explicit recovery`, async () => {
+    const domain = await reportClientDomain(test.info().outputPath('domain'));
+    const adapter = createReportClient({
+      client: domain.reader,
+      dataDirectory: domain.profile,
+      entry: domain.entry,
+    });
+    let changes = 0;
+    const unchange = domain.reader.subscribeChanges(() => {
+      changes++;
+    });
+    const phases: string[] = [];
+    const unphase = domain.reader.subscribe(() => phases.push(domain.reader.getSnapshot().phase));
+    try {
+      await expect.poll(() => adapter.read().canDisplay).toBe(true);
+      let entry = domain.entry;
+      let manifest = domain.manifest;
+      if (sourceKind === 'analysis') {
+        // Synthetic admission seeds real library bytes; this does not exercise graph acceptance.
+        const catalog = new LiteratureCatalog(domain.profile, () => {});
+        try {
+          await catalog.initialize();
+          assert(domain.source.ref.source === 'library');
+          const attachment = await domain.writer.call('library.attachment', {
+            attachmentId: domain.source.ref.attachmentId,
+          });
+          const input = analysisInput(catalog.status().id, attachment.sourceId, attachment);
+          expect(
+            await catalog.acceptAnalysis(
+              input,
+              { kind: 'human', id: 'report-source-fixture' },
+              () => {},
+            ),
+          ).toMatchObject({ state: 'committed', revision: 1 });
+          const ref = {
+            source: 'analysis' as const,
+            libraryId: input.libraryId,
+            analysisId: input.analysisId,
+            revision: 1,
+            role: 'digest' as const,
+          };
+          const source = await domain.writer.call('resources.describe', { locator: ref });
+          expect(source.ref).toEqual(ref);
+          expect(source.basis).not.toBe(String(ref.revision));
+          manifest = { ...manifest, sources: [{ ref, basis: source.basis }] };
+        } finally {
+          await catalog.close();
+        }
+        entry = await domain.writer.call('resources.save', {
+          ref: entry.ref,
+          basis: entry.basis,
+          content: `<!--scholoom-report-v1\n${JSON.stringify(manifest).replaceAll('-', '\\u002d')}\n-->\n<html><body>Analysis source in retained version</body></html>`,
+        });
+        await expect.poll(() => adapter.read().current?.resource.basis).toBe(entry.basis);
+        expect(adapter.read().current?.manifest.sources).toEqual(manifest.sources);
+      }
+      adapter.protect({ pageDirty: true, explicitItems: false, composerDraft: true });
+      const nextManifest = {
+        ...manifest,
+        sources: [],
+        objects: manifest.objects.map((object) => ({ ...object, sourceIndexes: [] })),
+      };
+      const nextHtml = `<!--scholoom-report-v1\n${JSON.stringify(nextManifest).replaceAll('-', '\\u002d')}\n-->\n<html><body>No library source in new version</body></html>`;
+      const next = await domain.writer.call('resources.save', {
+        ref: entry.ref,
+        basis: entry.basis,
+        content: nextHtml,
+      });
+      await expect.poll(() => adapter.read().pending?.resource.basis).toBe(next.basis);
+      expect(adapter.read().canDisplay).toBe(true);
+      await domain.writer.call('library.grant', {
+        read: false,
+        write: false,
+        send: false,
+        autoBackup: false,
+      });
+      await expect.poll(() => adapter.read().error?.code).toBe('permissionDenied');
+      expect(adapter.read()).toMatchObject({ canDisplay: false, canReplace: false, pending: null });
+      // The new report itself is readable; the failure must come from the retained old source.
+      expect(
+        (await domain.writer.call('resources.report', { ref: next.ref, basis: next.basis }))
+          .manifest.sources,
+      ).toEqual([]);
+      const before = changes;
+      await domain.writer.call('library.grant', {
+        read: true,
+        write: true,
+        send: false,
+        autoBackup: false,
+      });
+      await expect.poll(() => changes).toBeGreaterThan(before);
+      expect(adapter.read().canDisplay).toBe(false);
+      await adapter.recheck();
+      expect(adapter.read()).toMatchObject({
+        canDisplay: false,
+        canReplace: true,
+        pending: { resource: { basis: next.basis } },
+      });
+      expect(adapter.viewPending()).toBe(true);
+      expect(adapter.read().canDisplay).toBe(true);
+      domain.proxy.dropConnections();
+      await expect.poll(() => phases.includes('reconnecting')).toBe(true);
+      expect(adapter.read().canDisplay).toBe(false);
+      await expect.poll(() => domain.reader.getSnapshot().phase).toBe('connected');
+      await domain.watch();
+      expect(adapter.read().canDisplay).toBe(false);
+      await adapter.recheck();
+      // Protection still exists, so restored permissions produce pending metadata, not old display.
+      expect(adapter.read().canReplace).toBe(true);
+      expect(adapter.viewPending()).toBe(true);
+      expect(adapter.read().current?.resource.basis).toBe(next.basis);
+      const source = manifest.sources[0]?.ref;
+      assert(source?.source === sourceKind);
+      await writeFile(
+        test.info().outputPath('facts.json'),
+        JSON.stringify({ source, phases, metadata: adapter.read(), rpc: domain.facts() }, null, 2),
+      );
+    } finally {
+      unphase();
+      unchange();
+      adapter.dispose();
+      await domain.close();
+    }
   });
-  let changes = 0;
-  const unchange = domain.reader.subscribeChanges(() => {
-    changes++;
-  });
-  const phases: string[] = [];
-  const unphase = domain.reader.subscribe(() => phases.push(domain.reader.getSnapshot().phase));
-  try {
-    await expect.poll(() => adapter.read().canDisplay).toBe(true);
-    adapter.protect({ pageDirty: true, explicitItems: false, composerDraft: true });
-    const nextManifest = {
-      ...domain.manifest,
-      sources: [],
-      objects: domain.manifest.objects.map((object) => ({ ...object, sourceIndexes: [] })),
-    };
-    const nextHtml = `<!--scholoom-report-v1\n${JSON.stringify(nextManifest).replaceAll('-', '\\u002d')}\n-->\n<html><body>No library source in new version</body></html>`;
-    const next = await domain.writer.call('resources.save', {
-      ref: domain.entry.ref,
-      basis: domain.entry.basis,
-      content: nextHtml,
-    });
-    await expect.poll(() => adapter.read().pending?.resource.basis).toBe(next.basis);
-    expect(adapter.read().canDisplay).toBe(true);
-    await domain.writer.call('library.grant', {
-      read: false,
-      write: false,
-      send: false,
-      autoBackup: false,
-    });
-    await expect.poll(() => adapter.read().error?.code).toBe('permissionDenied');
-    expect(adapter.read()).toMatchObject({ canDisplay: false, canReplace: false, pending: null });
-    // The new report itself is readable; the failure must come from the retained old source.
-    expect(
-      (await domain.writer.call('resources.report', { ref: next.ref, basis: next.basis })).manifest
-        .sources,
-    ).toEqual([]);
-    const before = changes;
-    await domain.writer.call('library.grant', {
-      read: true,
-      write: true,
-      send: false,
-      autoBackup: false,
-    });
-    await expect.poll(() => changes).toBeGreaterThan(before);
-    expect(adapter.read().canDisplay).toBe(false);
-    await adapter.recheck();
-    expect(adapter.read()).toMatchObject({
-      canDisplay: false,
-      canReplace: true,
-      pending: { resource: { basis: next.basis } },
-    });
-    expect(adapter.viewPending()).toBe(true);
-    expect(adapter.read().canDisplay).toBe(true);
-    domain.proxy.dropConnections();
-    await expect.poll(() => phases.includes('reconnecting')).toBe(true);
-    expect(adapter.read().canDisplay).toBe(false);
-    await expect.poll(() => domain.reader.getSnapshot().phase).toBe('connected');
-    await domain.watch();
-    expect(adapter.read().canDisplay).toBe(false);
-    await adapter.recheck();
-    // Protection still exists, so restored permissions produce pending metadata, not old display.
-    expect(adapter.read().canReplace).toBe(true);
-    expect(adapter.viewPending()).toBe(true);
-    expect(adapter.read().current?.resource.basis).toBe(next.basis);
-    const source = domain.source.ref;
-    assert(source.source === 'library');
-    await writeFile(
-      test.info().outputPath('facts.json'),
-      JSON.stringify({ source, phases, metadata: adapter.read(), rpc: domain.facts() }, null, 2),
-    );
-  } finally {
-    unphase();
-    unchange();
-    adapter.dispose();
-    await domain.close();
-  }
-});
+}
 
 test('an ordinary newer HTML file cannot displace a freshly authorized original report or its dirty draft', async () => {
   const domain = await reportClientDomain(test.info().outputPath('domain'));

@@ -2,39 +2,24 @@ import type { FromSchema } from 'json-schema-to-ts';
 import { compileContract } from './core.js';
 import { errorInfoSchema } from './error-contracts.js';
 import { graphContentReadSchema } from './graph-contracts.js';
+import {
+  analysisLimits,
+  type analysisRoles,
+  analysisRevisionSchema as revision,
+  analysisRoleSchema as role,
+  analysisIdSchema as uuid,
+} from './library-analysis-contracts.js';
 import { runModelConfigSchema } from './models.js';
 import { resourceEvidenceSchema, resourceRefSchema } from './resource-contracts.js';
 import { count, id, object, page } from './schema.js';
 
-export const analysisLimits = {
-  contentLength: 262144,
-  contentBytes: 262144,
-  totalBytes: 7 * 262144,
-  metadataBytes: 65536,
-  pageBytes: 524288,
-  readBytes: 262144,
-} as const;
-export const analysisRoles = [
-  'digest',
-  'references',
-  'citations',
-  'matching',
-  'citation-report',
-  'score',
-  'process',
-] as const;
+export { analysisLimits, analysisRoles } from './library-analysis-contracts.js';
 export const analysisJsonRoles: readonly (typeof analysisRoles)[number][] = [
   'references',
   'citations',
   'matching',
   'score',
 ];
-const uuid = {
-  type: 'string',
-  pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-} as const;
-const revision = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } as const;
-const role = { enum: analysisRoles } as const;
 const mode = { enum: ['full', 'score_only'] } as const;
 const actor = object({ kind: { enum: ['human', 'agent', 'system'] }, id }, ['kind', 'id']);
 const purpose = {

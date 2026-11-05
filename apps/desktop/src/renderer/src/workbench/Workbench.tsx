@@ -35,6 +35,7 @@ const THEME_ORDER: readonly ThemeMode[] = ['system', 'light', 'dark'];
 const isGlobalTab = (tab: TabItem) =>
   tab.resource?.locator.source === 'library' ||
   tab.resource?.locator.source === 'note' ||
+  tab.resource?.locator.source === 'analysis' ||
   tab.kind === 'library' ||
   tab.kind === 'settings';
 
@@ -455,7 +456,8 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
       const key = resourceKey(active.resource);
       if (
         active.resource.locator.source === 'library' ||
-        active.resource.locator.source === 'note'
+        active.resource.locator.source === 'note' ||
+        active.resource.locator.source === 'analysis'
       ) {
         if (mode !== 'source' && mode !== 'preview') return current;
         const preview = mode === 'preview';

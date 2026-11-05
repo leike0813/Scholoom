@@ -156,6 +156,7 @@ export class ReportResources {
         if (!current.capabilities.read) throw denied();
         if (current.ref.source === 'library' && current.basis !== current.ref.materialVersionId)
           throw changed();
+        if (current.ref.source === 'analysis' && current.basis !== item.basis) throw changed();
       });
       await this.ports.authorize(evidence, access);
     };

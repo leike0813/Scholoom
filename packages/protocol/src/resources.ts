@@ -22,6 +22,7 @@ import {
 } from './resource-contracts.js';
 import { count, flag, id, object, ok } from './schema.js';
 
+export { analysisLimits } from './library-analysis-contracts.js';
 export * from './resource-contracts.js';
 export type ResourceEvidence = FromSchema<typeof resourceEvidenceSchema>;
 export type ResourceSaveResult = FromSchema<typeof resourceSaveResultSchema>;
@@ -248,6 +249,8 @@ export type ResourceProjectPort = {
     ) => Promise<ProjectExecutionOutputs['project.saveFile']>;
   };
 export type ResourceLibraryMethod =
+  | 'library.analysis'
+  | 'library.readAnalysis'
   | 'library.note'
   | 'library.saveNote'
   | 'library.attachment'

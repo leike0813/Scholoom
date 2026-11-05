@@ -13,13 +13,15 @@ import {
 export const sameEvidence = (a: ResourceEvidence, b: ResourceEvidence) =>
   a.basis === b.basis && isDeepStrictEqual(a.ref, b.ref);
 export const sourceKey = ({ ref }: ResourceEvidence): string =>
-  ref.source === 'note'
-    ? `note:${ref.libraryId}:${ref.noteId}`
-    : ref.source === 'library'
-      ? `library:${ref.attachmentId}:${ref.materialVersionId}`
-      : ref.source === 'project'
-        ? `project:${ref.projectId}:${ref.fileId}`
-        : `render:${ref.projectId}:${ref.outputId}`;
+  ref.source === 'analysis'
+    ? `analysis:${ref.libraryId}:${ref.analysisId}:${ref.revision}:${ref.role}`
+    : ref.source === 'note'
+      ? `note:${ref.libraryId}:${ref.noteId}`
+      : ref.source === 'library'
+        ? `library:${ref.attachmentId}:${ref.materialVersionId}`
+        : ref.source === 'project'
+          ? `project:${ref.projectId}:${ref.fileId}`
+          : `render:${ref.projectId}:${ref.outputId}`;
 
 const textContract = compileContract(resourceOperations['resources.read']);
 const documentContract = compileContract(resourceOperations['resources.document']);

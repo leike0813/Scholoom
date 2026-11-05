@@ -67,13 +67,15 @@ function fixture(content = html) {
   let revoked = false;
   let onRead: ((input: ResourceInputs['resources.read']) => void) | undefined;
   const key = (ref: ResourceInputs['resources.read']['ref']) =>
-    ref.source === 'project'
-      ? ref.fileId
-      : ref.source === 'library'
-        ? ref.attachmentId
-        : ref.source === 'note'
-          ? ref.noteId
-          : ref.outputId;
+    ref.source === 'analysis'
+      ? `analysis:${ref.libraryId}:${ref.analysisId}:${ref.revision}:${ref.role}`
+      : ref.source === 'project'
+        ? ref.fileId
+        : ref.source === 'library'
+          ? ref.attachmentId
+          : ref.source === 'note'
+            ? ref.noteId
+            : ref.outputId;
   const ports: ReportResourcePorts = {
     async describe(locator) {
       if (revoked) throw new OperationError('permissionDenied', 'fixture revoked');

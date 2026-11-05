@@ -1,4 +1,9 @@
 import { errorInfoSchema } from './error-contracts.js';
+import {
+  analysisIdSchema,
+  analysisRevisionSchema,
+  analysisRoleSchema,
+} from './library-analysis-contracts.js';
 import { array, flag, id, object, text } from './schema.js';
 
 const projectRef = object({ source: { const: 'project' }, projectId: id, fileId: id }, [
@@ -20,6 +25,16 @@ const renderRef = object({ source: { const: 'render' }, projectId: id, outputId:
   'projectId',
   'outputId',
 ]);
+const analysisRef = object(
+  {
+    source: { const: 'analysis' },
+    libraryId: id,
+    analysisId: analysisIdSchema,
+    revision: analysisRevisionSchema,
+    role: analysisRoleSchema,
+  },
+  ['source', 'libraryId', 'analysisId', 'revision', 'role'],
+);
 export const renderInputSchema = object(
   {
     ref: projectRef,
@@ -28,7 +43,9 @@ export const renderInputSchema = object(
   },
   ['ref', 'basis', 'dependencies'],
 );
-export const resourceRefSchema = { anyOf: [projectRef, libraryRef, renderRef, noteRef] } as const;
+export const resourceRefSchema = {
+  anyOf: [projectRef, libraryRef, renderRef, noteRef, analysisRef],
+} as const;
 export const resourceEvidenceSchema = object({ ref: resourceRefSchema, basis: id, role: id }, [
   'ref',
   'basis',
@@ -40,6 +57,7 @@ export const resourceLocatorSchema = {
     libraryRef,
     noteRef,
     renderRef,
+    analysisRef,
   ],
 } as const;
 export const resourceDescriptorSchema = object(

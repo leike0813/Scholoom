@@ -130,7 +130,10 @@ export class KernelApplication extends ManualApplication {
         ).runs[0]?.graph;
         if (
           graph?.materials?.some(
-            (item) => item.ref.source === 'library' || item.ref.source === 'note',
+            (item) =>
+              item.ref.source === 'library' ||
+              item.ref.source === 'note' ||
+              item.ref.source === 'analysis',
           )
         ) {
           this.library.check('read');
@@ -639,7 +642,10 @@ export class KernelApplication extends ManualApplication {
     original?: Pick<GraphBinding, 'libraryId'>,
   ): Promise<Pick<GraphBinding, 'libraryId'> & { check(): void }> {
     const hasLibrary = input.materials.some(
-      (item) => item.ref.source === 'library' || item.ref.source === 'note',
+      (item) =>
+        item.ref.source === 'library' ||
+        item.ref.source === 'note' ||
+        item.ref.source === 'analysis',
     );
     const libraryId = original
       ? original.libraryId

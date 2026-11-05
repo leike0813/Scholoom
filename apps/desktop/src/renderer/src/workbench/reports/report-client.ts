@@ -155,7 +155,8 @@ export function createReportClient({
     let library = false;
     for (const snapshot of snapshots) {
       for (const { ref } of [...snapshot.manifest.resources, ...snapshot.manifest.sources]) {
-        if (ref.source === 'library' || ref.source === 'note') library = true;
+        if (ref.source === 'library' || ref.source === 'note' || ref.source === 'analysis')
+          library = true;
         else projects.add(ref.projectId);
       }
     }

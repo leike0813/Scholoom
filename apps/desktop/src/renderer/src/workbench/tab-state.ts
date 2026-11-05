@@ -1,6 +1,6 @@
 import type { ResourceLocator, TaskRef } from '@scholoom/protocol';
 import { readerKindForName } from './reader-material.js';
-import { type ResourceTarget, resourceKey } from './resource-controller.js';
+import { type ResourceTarget, resourceKey, sameResourceRef } from './resource-controller.js';
 import type { FileTarget } from './session.js';
 
 export type TabKind =
@@ -44,19 +44,13 @@ function sameResource(left: ResourceTarget | undefined, right: ResourceTarget): 
   if (!left) return false;
   const a = left.locator;
   const b = right.locator;
-  if (a.source !== b.source) return false;
-  if (a.source === 'note' && b.source === 'note')
-    return a.libraryId === b.libraryId && a.noteId === b.noteId;
-  if (a.source === 'library' && b.source === 'library')
-    return a.attachmentId === b.attachmentId && a.materialVersionId === b.materialVersionId;
-  if (a.source === 'render' && b.source === 'render')
-    return a.projectId === b.projectId && a.outputId === b.outputId;
-  if (a.source === 'project' && b.source === 'project') {
-    if (a.projectId !== b.projectId) return false;
+  if (a.source === 'project' || b.source === 'project') {
+    if (a.source !== 'project' || b.source !== 'project' || a.projectId !== b.projectId)
+      return false;
     if (a.fileId && b.fileId) return a.fileId === b.fileId;
     return !!a.path && !!b.path && a.path === b.path;
   }
-  return false;
+  return sameResourceRef(a, b);
 }
 
 export function openResourceTab(
