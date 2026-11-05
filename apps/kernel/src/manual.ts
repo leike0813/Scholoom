@@ -1,16 +1,19 @@
 import { readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { Broker, type Handlers } from '@scholoom/broker';
 import {
+  decodeRisWriterResult,
   EditorRuntime,
   type ReportResourcePorts,
   ReportResources,
   ResourceAccess,
   reportHeaderStart,
+  risWriterEntry,
 } from '@scholoom/editor/node';
 import { LiteratureCatalog, MaterialReading } from '@scholoom/library/node';
-import { failure, ManagedNode, ProcessAdmission } from '@scholoom/platform/node';
+import { failure, fileFingerprint, ManagedNode, ProcessAdmission } from '@scholoom/platform/node';
 import { ProgramEnvironments, ProgramRecords, ProgramRuns } from '@scholoom/programs/node';
 import {
   DirectoryBrowser,
@@ -43,9 +46,9 @@ import {
   type WorkbenchChange,
 } from '@scholoom/protocol';
 import {
-  type EditorCommandInput,
-  type EditorCommandResult,
   type EditorInputs,
+  type EditorPlatformInputs,
+  type EditorPlatformOutputs,
   editorPlatformOperations,
 } from '@scholoom/protocol/editor';
 import {
@@ -149,9 +152,9 @@ const applicationSchemas: typeof editorPlatformOperations &
   ...projectTargetReadOperations,
 } as const;
 type InternalInputs = {
-  'platform.editorCommand': EditorCommandInput;
   'platform.command': PlatformCommandInput;
-} & PlatformProgramInputs &
+} & EditorPlatformInputs &
+  PlatformProgramInputs &
   ProgramsInternalInputs &
   ProjectMaterialInputs &
   ProjectExecutionInputs &
@@ -162,9 +165,9 @@ type InternalInputs = {
   ModelsModuleInputs &
   ProjectTargetReadInputs;
 type InternalOutputs = {
-  'platform.editorCommand': EditorCommandResult;
   'platform.command': PlatformCommandResult;
-} & PlatformProgramOutputs &
+} & EditorPlatformOutputs &
+  PlatformProgramOutputs &
   ProgramsInternalOutputs &
   ProjectMaterialOutputs &
   ProjectExecutionOutputs &
@@ -284,6 +287,7 @@ export class ManualApplication {
         },
         command: ({ tool, ...input }) =>
           port.call('platform.command', { ...input, executableId: tool }),
+        risWriter: (input) => port.call('platform.editorRisWriter', input),
         importBegin: (input) => port.call('files.importBegin', input),
         importChunk: (input) => port.call('files.importChunk', input),
         importFinish: (input) => port.call('files.importFinish', input),
@@ -301,6 +305,7 @@ export class ManualApplication {
         )
           this.checkExecutionContext(context);
         if (workspace.projectId) this.projects.get(workspace.projectId).check('read');
+        if (context.moduleId === 'library') this.checkBibliographyContext(context);
       },
     );
     this.commandRunner = commands;
@@ -314,6 +319,21 @@ export class ManualApplication {
     );
     this.registerProjectHandlers('command-platform', {
       'platform.command': (input, context) => commands.execute(input, context),
+      'platform.editorRisWriter': async (input, context) => {
+        if (Buffer.byteLength(input.json) > 262144)
+          throw new OperationError('tooLarge', 'RIS 输入超过256KiB。');
+        const result = await commands.execute(
+          {
+            workspaceId: input.workspaceId,
+            executableId: 'ris-writer',
+            args: [],
+            input: input.json,
+            timeoutMs: 30000,
+          },
+          context,
+        );
+        return decodeRisWriterResult(result);
+      },
       'platform.programStart': (input, context) => {
         let seq = 0;
         return commands.start(
@@ -947,18 +967,86 @@ export class ManualApplication {
       this.library.check('send');
     };
   }
+  private readonly risWriterBasis = new WeakMap<object, string[]>();
+  private checkBibliographyContext(context: CallContext): void {
+    context.signal?.throwIfAborted();
+    this.library.check('read');
+    if (context.principal.kind === 'agent') {
+      this.checkExecutionContext(context);
+      this.library.check('send');
+      if (context.projectId && context.projectId !== 'application') {
+        this.projects.get(context.projectId).check('read');
+        this.projects.get(context.projectId).check('send');
+      }
+    }
+  }
   protected commandWorkspace(workspaceId: string): CommandWorkspace {
     const zotero = this.zotero.workspace(workspaceId);
     if (zotero) return zotero;
     const program = this.programWorkspaces.get(workspaceId);
     if (program) return program;
+    const workspace = this.editor.commandWorkspace(workspaceId);
+    const executables = new Map<
+      string,
+      string | { executable: string; fixedArgs: readonly string[] }
+    >([
+      ['quarto', 'quarto'],
+      ['latexmk', 'latexmk'],
+    ]);
+    let beforeLaunch: (() => Promise<void>) | undefined;
+    if (workspace.ris) {
+      const entry = fileURLToPath(risWriterEntry);
+      executables.set('ris-writer', { executable: process.execPath, fixedArgs: [entry] });
+      const paths = [process.execPath, entry, workspace.directory];
+      const read = () => {
+        try {
+          return paths.map((path, index) => {
+            const stat = statSync(path, { bigint: true });
+            if (index === 2 ? !stat.isDirectory() : !stat.isFile())
+              throw new Error('not a fixed resource');
+            return fileFingerprint(stat);
+          });
+        } catch {
+          throw new OperationError('unavailable', 'RIS writer 固定程序或资源不可用。');
+        }
+      };
+      const initial = this.risWriterBasis.get(workspace) ?? read();
+      this.risWriterBasis.set(workspace, initial);
+      beforeLaunch = async () => {
+        if (!isDeepStrictEqual(read(), initial))
+          throw new OperationError('contentChanged', 'RIS writer 固定资源已变化。');
+      };
+    }
+    const authorizationContext = workspace.authorizationContext;
     return {
-      ...this.editor.commandWorkspace(workspaceId),
+      ...workspace,
       ownerModuleId: 'editor',
-      executables: new Map([
-        ['quarto', 'quarto'],
-        ['latexmk', 'latexmk'],
-      ]),
+      executables,
+      ...(beforeLaunch ? { beforeLaunch } : {}),
+      ...(authorizationContext
+        ? {
+            authorizationContext: (caller: CallContext) => {
+              const original = authorizationContext();
+              if (
+                caller.targetRead ||
+                [
+                  'role',
+                  'projectId',
+                  'sessionId',
+                  'runId',
+                  'instanceId',
+                  'principal',
+                  'workDomain',
+                ].some(
+                  (field) =>
+                    !isDeepStrictEqual(Reflect.get(caller, field), Reflect.get(original, field)),
+                )
+              )
+                throw new OperationError('permissionDenied', '书目命令不属于原执行。');
+              return original;
+            },
+          }
+        : {}),
     };
   }
   protected checkInstructionContext(_context: CallContext): void {
@@ -2368,12 +2456,14 @@ export class ManualApplication {
       );
     },
     'library.format': async (input, context) => {
-      if (context.principal.kind === 'agent') this.checkExecutionContext(context);
+      this.checkBibliographyContext(context);
       const port = this.modulePort(context, 'library');
-      return this.library.format(input, {
+      const result = await this.library.format(input, {
         'editor.bibliographyConvert': (request) => port.call('editor.bibliographyConvert', request),
         'editor.references': (request) => port.call('editor.references', request),
       });
+      this.checkBibliographyContext(context);
+      return result;
     },
     'library.batch': async (input) => {
       return this.library.batch(input);

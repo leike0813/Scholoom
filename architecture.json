@@ -146,6 +146,7 @@
         "files.resolve",
         "platform.command",
         "platform.editorCommand",
+        "platform.editorRisWriter",
         "files.importBegin",
         "files.importChunk",
         "files.importFinish"

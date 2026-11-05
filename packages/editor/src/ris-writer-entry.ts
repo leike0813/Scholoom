@@ -1,4 +1,5 @@
 import { OperationError } from '@scholoom/protocol/core';
+import { bibliographyLimits } from './bibliography-data.js';
 import { writeRis } from './ris-writer.js';
 
 try {
@@ -9,7 +10,8 @@ try {
   for await (const chunk of process.stdin) {
     const buffer = Buffer.from(chunk as Uint8Array);
     bytes += buffer.byteLength;
-    if (bytes > 262144) throw new OperationError('tooLarge', 'RIS stdin 超过256KiB。');
+    if (bytes > bibliographyLimits.input)
+      throw new OperationError('tooLarge', 'RIS stdin 超过256KiB。');
     chunks.push(buffer);
   }
   let input: unknown;

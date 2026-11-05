@@ -199,6 +199,11 @@ export type EditorPort = {
 };
 
 export const editorPlatformOperations = {
+  'platform.editorRisWriter': {
+    params: object({ workspaceId: id, json: content }, ['workspaceId', 'json']),
+    result: bibliographyResultSchema,
+    semantics: { effect: 'read', returns: 'result', waitMs: 30000 },
+  },
   'platform.editorCommand': {
     params: object(
       {
@@ -217,6 +222,16 @@ export const editorPlatformOperations = {
     semantics: { effect: 'write', returns: 'result', waitMs: 190000 },
   },
 } as const;
+export type EditorPlatformInputs = {
+  [M in keyof typeof editorPlatformOperations]: FromSchema<
+    (typeof editorPlatformOperations)[M]['params']
+  >;
+};
+export type EditorPlatformOutputs = {
+  [M in keyof typeof editorPlatformOperations]: FromSchema<
+    (typeof editorPlatformOperations)[M]['result']
+  >;
+};
 export type EditorCommandInput = FromSchema<
   (typeof editorPlatformOperations)['platform.editorCommand']['params']
 >;

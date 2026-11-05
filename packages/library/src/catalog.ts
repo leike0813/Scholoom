@@ -950,6 +950,11 @@ export class LiteratureCatalog {
     const metadata = sources.map((source) => {
       const key = this.record({ libraryId: input.libraryId, sourceId: source.id, limit: 1 })
         .citationKey?.value;
+      if (input.format === 'ris' && !key)
+        throw new OperationError(
+          'invalidRequest',
+          'RIS 导出需要已保存的正式引用键；请先明确设置引用键。',
+        );
       if (input.format === 'bibtex' && (!key || /[\s,{}()="\\#%]/u.test(key)))
         throw new OperationError(
           'invalidRequest',

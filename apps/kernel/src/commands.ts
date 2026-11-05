@@ -26,7 +26,7 @@ export type CommandWorkspace = {
   >;
   env?: Readonly<Record<string, string>>;
   beforeLaunch?: () => Promise<void>;
-  authorizationContext?: () => CallContext;
+  authorizationContext?: (caller: CallContext) => CallContext;
   launchInput?: (commandInstanceId: string) => Promise<string>;
 };
 const contract = compileContract(platformCommandOperations['platform.command']);
@@ -65,7 +65,7 @@ export class ManagedCommands {
     const check = () => {
       context.signal?.throwIfAborted();
       const workspace = this.resolve(workspaceId);
-      const authority = workspace.authorizationContext?.() ?? context;
+      const authority = workspace.authorizationContext?.(context) ?? context;
       authority.signal?.throwIfAborted();
       const description = workspace.executables.get(executableId);
       if (workspace.ownerModuleId !== context.moduleId || !description)

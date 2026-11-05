@@ -283,7 +283,7 @@ test('entry without candidate dependencies diagnoses unavailable rather than pub
       join(root, 'node_modules/@scholoom/protocol'),
       'dir',
     );
-    for (const file of ['ris-writer.js', 'ris-writer-entry.js'])
+    for (const file of ['ris-writer.js', 'ris-writer-entry.js', 'bibliography-data.js'])
       await cp(new URL(`../../packages/editor/dist/${file}`, import.meta.url), join(root, file));
     const result = run(JSON.stringify([record]), join(root, 'ris-writer-entry.js'));
     expect(result.code).toBe(1);
