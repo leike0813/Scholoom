@@ -6,6 +6,7 @@ import {
 } from '@assistant-ui/react';
 import type { Message, Run } from '@scholoom/protocol';
 import { forwardRef } from 'react';
+import { PendingAnalysisSaves } from '../AnalysisSave';
 import {
   GraphRunContent,
   MessageArtifacts,
@@ -94,6 +95,7 @@ export interface AgentOverlayProps {
   messageKey: string;
   openFile?: WorkbenchSession['openMessageFile'];
   openResource?: WorkbenchSession['openMessageResource'];
+  analysisSave?: WorkbenchSession['analysisSave'];
   context: WorkbenchSession['executionContext'];
   reset?: (() => void) | undefined;
   onCollapse: () => void;
@@ -103,7 +105,18 @@ export interface AgentOverlayProps {
 
 /** 展开态 Agent 面板：占满中间区的 overlay，完整消息流 + composer。 */
 export const AgentOverlay = forwardRef<HTMLDivElement, AgentOverlayProps>(function AgentOverlay(
-  { title, messageKey, openFile, openResource, context, reset, onCollapse, cancel, loadEarlier },
+  {
+    title,
+    messageKey,
+    openFile,
+    openResource,
+    analysisSave,
+    context,
+    reset,
+    onCollapse,
+    cancel,
+    loadEarlier,
+  },
   ref,
 ) {
   return (
@@ -124,6 +137,7 @@ export const AgentOverlay = forwardRef<HTMLDivElement, AgentOverlayProps>(functi
       </header>
 
       <ThreadPrimitive.Viewport className="overlay-messages" aria-live="polite">
+        {analysisSave ? <PendingAnalysisSaves port={analysisSave} /> : null}
         {loadEarlier ? (
           <button type="button" onClick={loadEarlier}>
             更早消息
@@ -131,7 +145,7 @@ export const AgentOverlay = forwardRef<HTMLDivElement, AgentOverlayProps>(functi
         ) : null}
         <MessageFiles.Provider
           key={messageKey}
-          value={{ documentKey: messageKey, openFile, openResource }}
+          value={{ documentKey: messageKey, openFile, openResource, analysisSave }}
         >
           <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
         </MessageFiles.Provider>

@@ -16,6 +16,7 @@ import type {
 import { isContextItems, validateBusiness } from '@scholoom/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArtifactNotice } from './ArtifactNotice';
+import { createAnalysisSavePort } from './analysis-save';
 import {
   confirmContextDraft,
   emptyConversationField,
@@ -629,7 +630,30 @@ export function useBusinessSession(
       }
     });
   };
+  const openLibraryResource = async (
+    ref: import('@scholoom/protocol').ResourceRef,
+    stillCurrent = () => true,
+  ) => {
+    if (!client || client.getSnapshot().phase !== 'connected') throw new Error('需连接内核。');
+    const selected = selectedRef.current;
+    const resource = await client.call('resources.describe', { locator: ref });
+    if (selected === selectedRef.current && stillCurrent())
+      setResourceTarget({ locator: resource.ref, name: resource.name, openMode: 'permanent' });
+  };
   return {
+    ...(client && phase === 'connected' && selection.sessionId
+      ? {
+          analysisSave: createAnalysisSavePort(
+            client,
+            selection,
+            () => {
+              if (client.getSnapshot().phase !== 'connected' || selectedRef.current !== selection)
+                throw new Error('接收会话已变化，请回到原会话核查保存请求。');
+            },
+            snapshot?.run?.id,
+          ),
+        }
+      : {}),
     ...(delegationAccess
       ? { delegations: { ...delegationAccess, revision: delegationRevision } }
       : {}),
@@ -749,13 +773,7 @@ export function useBusinessSession(
             client.call('files.resolve', { projectId: selection.projectId, fileIds }),
         }
       : {}),
-    openMessageResource: async (ref) => {
-      if (!client || phase !== 'connected') throw new Error('需连接内核。');
-      const selected = selectedRef.current;
-      const resource = await client.call('resources.describe', { locator: ref });
-      if (selected === selectedRef.current)
-        setResourceTarget({ locator: resource.ref, name: resource.name, openMode: 'permanent' });
-    },
+    openMessageResource: openLibraryResource,
     openMessageFile: async (path, fileId) => {
       if (!client || phase !== 'connected') throw new Error('内核未连接。');
       const selected = selectedRef.current;
@@ -948,6 +966,7 @@ export function useBusinessSession(
         details={libraryDetails}
         onOpenResource={(material) => setResourceTarget(attachmentResource(material))}
         onOpenNote={(note, libraryId) => setResourceTarget(noteResource(note, libraryId))}
+        onOpenAnalysis={openLibraryResource}
       />
     ) : undefined,
     libraryDetails: client ? <LibraryDetails contribution={libraryDetails} /> : undefined,

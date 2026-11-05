@@ -513,6 +513,33 @@ test('research graph reads project and managed library text, waits and delivers 
     const next = await app.call('research.graphCalls', { ...f.scope, offset: 1, limit: 1 });
     expect(next.calls[0]?.call.invocationId).toBe(f.input.invocationId);
     expect(next.nextOffset).toBeUndefined();
+    const query = { ...f.scope, instructionId: f.input.instructionId, limit: 1 };
+    const historyScope = { ...f.scope, originInstructionId: f.input.instructionId };
+    const history = await app.harness.executions(historyScope);
+    const calls = await app.call('research.graphCalls', f.scope);
+    expect(await app.call('research.graphCalls', query)).toEqual({ calls: [completed] });
+    expect(
+      await app.call('research.graphCalls', { ...query, invocationId: f.input.invocationId }),
+    ).toEqual({ calls: [completed] });
+    const otherSession = await app.call('session.create', { projectId: f.project.id });
+    const otherProject = await app.call('project.create', {
+      path: join(f.profile, '..', 'other-project'),
+      trust: 'trusted',
+    });
+    const otherProjectSession = await app.call('session.create', { projectId: otherProject.id });
+    for (const filter of [
+      { invocationId: independent.invocationId },
+      { instructionId: randomUUID() },
+      { instructionId: f.input.instructionId.slice(0, -1) },
+      { offset: 1 },
+      { sessionId: otherSession.id },
+      { projectId: otherProject.id, sessionId: otherProjectSession.id },
+    ])
+      expect(await app.call('research.graphCalls', { ...query, ...filter })).toEqual({
+        calls: [],
+      });
+    expect(await app.call('research.graphCalls', f.scope)).toEqual(calls);
+    expect(await app.harness.executions(historyScope)).toEqual(history);
     await expect(
       app.call('research.graphCalls', { ...f.scope, executionOffset: 1 }),
     ).rejects.toMatchObject({ code: 'invalidRequest' });

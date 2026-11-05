@@ -271,7 +271,14 @@ export const researchOperations = {
   'research.graphCalls': {
     semantics: { effect: 'read', returns: 'result', waitMs: 5000 },
     params: object(
-      { ...session, invocationId: id, offset: count, limit: page, executionOffset: count },
+      {
+        ...session,
+        invocationId: id,
+        instructionId: id,
+        offset: count,
+        limit: page,
+        executionOffset: count,
+      },
       ['projectId', 'sessionId'],
     ),
     result: object(

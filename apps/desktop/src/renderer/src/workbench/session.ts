@@ -15,6 +15,7 @@ import type {
   WorkbenchContextSnapshot,
 } from '@scholoom/protocol';
 import type { ReactNode } from 'react';
+import type { AnalysisSavePort } from './analysis-save.js';
 import type { ResourceTarget } from './resource-controller.js';
 
 export type { FileTarget } from './resource-controller.js';
@@ -117,6 +118,7 @@ export interface WorkbenchSession {
   activeSessionTitle?: string;
   openMessageFile?: (path: string, fileId?: string) => Promise<void>;
   openMessageResource?: (ref: import('@scholoom/protocol').ResourceRef) => Promise<void>;
+  analysisSave?: AnalysisSavePort;
   projectId?: string;
   fileRevision?: number;
   taskPort?: TaskPort;

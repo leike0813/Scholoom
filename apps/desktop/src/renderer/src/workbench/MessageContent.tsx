@@ -1,6 +1,8 @@
 import { useAuiState } from '@assistant-ui/react';
 import type { Artifact, Message, ResourceRef, Run } from '@scholoom/protocol';
 import { createContext, useContext, useState } from 'react';
+import { AnalysisSave } from './AnalysisSave';
+import { analysisRoleLabels } from './analysis-labels';
 import { ContextItemLocation } from './ContextItemLocation';
 import { MarkdownText } from './MarkdownText';
 import { graphPrompt, graphResults, graphStateLabel } from './projection';
@@ -8,6 +10,7 @@ import { resourceSourceLabels } from './resource-controller';
 import type { WorkbenchSession } from './session';
 
 const graphRoleLabels: Record<string, string> = {
+  ...analysisRoleLabels,
   report: '报告',
   process: '研究过程',
   'evidence-review': '证据审核',
@@ -18,10 +21,11 @@ export const MessageFiles = createContext<{
   documentKey: string;
   openFile: WorkbenchSession['openMessageFile'];
   openResource?: ((ref: ResourceRef) => Promise<void>) | undefined;
+  analysisSave?: WorkbenchSession['analysisSave'];
 }>({ documentKey: '', openFile: undefined });
 
 export function GraphRunContent({ run }: { run: Run }) {
-  const { openResource } = useContext(MessageFiles);
+  const { openResource, analysisSave } = useContext(MessageFiles);
   const [error, setError] = useState('');
   const [page, setPage] = useState(0);
   const rows = graphResults(run);
@@ -35,9 +39,16 @@ export function GraphRunContent({ run }: { run: Run }) {
       <strong>研究进展 · {graphStateLabel(run)}</strong>
       {prompt !== undefined ? <p className="message-user-text">{prompt}</p> : null}
       {failure ? <p>{failure}</p> : null}
-      {rows.length ? (
+      {rows.length || run.graph?.graphId === 'scholoom.literature-analysis' ? (
         <section aria-label="研究成果">
           <p>研究成果</p>
+          {run.graph?.graphId === 'scholoom.literature-analysis' && analysisSave ? (
+            <AnalysisSave
+              key={`${analysisSave.projectId}:${analysisSave.sessionId}:${run.id}:${run.graph.libraryId}`}
+              run={run}
+              port={analysisSave}
+            />
+          ) : null}
           {rows.slice(currentPage * 25, (currentPage + 1) * 25).map((row) => {
             const resource =
               row.result?.resource ??
