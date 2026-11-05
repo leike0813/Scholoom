@@ -62,4 +62,4 @@ sequenceDiagram
 
 主线接入时，Agent批次授权回调由ingest与resume共用，每项写入前复查原执行、项目信任及库read/send。全局书目操作在editor临时workspace绑定宿主可信workDomain；受管命令只接受同application会话及完整执行身份的绑定，普通工具／程序workspace无此声明仍拒绝全局执行，targetRead继续拒绝。固定Pandoc参数和原容量／取消／未知结果保证保持。
 
-RIS writer 的两个复用候选、精确依赖准备提案、键／换行限制及待验样本见 [investigation 的任务1.4](investigation.md)；该调查不构成选型定案、依赖准备授权或 writer 交付，RIS 导出仍不可用，任务1.4保持未完成。样式在线获取与资源发布更新、Office 插件不在本片补造。样式从用户所选文件取得，不维护另一个库表。
+RIS writer 的两个复用候选、精确依赖范围及实际缓存验证见 [investigation 的任务1.4](investigation.md)。六包仅获准在缓存准备，32例原始探针明确了键截断／碰撞、CRLF标签注入、70单元折行与非BMP损坏；未修改的 Citation.js 0.9.0 文本 writer 不直接接入产品。主线后续须核定上游修复或明确可诊断限制，单独拒绝长键与输入换行不足以闭合自动折行风险；不得篡改正式键或自造整套 writer。项目依赖及受管入口未接入，RIS 导出仍不可用，任务1.4保持未完成。样式在线获取与资源发布更新、Office 插件不在本片补造。样式从用户所选文件取得，不维护另一个库表。

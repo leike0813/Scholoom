@@ -63,3 +63,20 @@ XML 接入后的最终增量证据（隔离根 `/home/joshua/.cache/scholoom-cit
 - `tsc --noEmit -p tsconfig.tools.json`、kernel／desktop类型、定向Biome及`git diff --check`通过；架构14模块／313文件／0问题。三份delta已逐块同步正式规格并比对，正式规格25/25通过。
 
 本次仅接收已完成切片，RIS writer仍无实现；任务保持7/8，change保持活动，不归档，不宣称跨平台或真实模型科研质量通过。
+
+## RIS writer 缓存候选验证（2026-11-05）
+
+本轮基线为 `6ff9e9a`，用户授权以缓存 `prepare-plan.md` 限定六包准备与验证；没有同步dev、修改项目源码／manifest／lock、运行真实模型或开发服务器。项目写集仅 investigation／design／本交付记录；tasks不变，1.4未完成。实际字段结果与承接判断以 [investigation 的缓存验证](investigation.md) 为准，未修改的 Citation.js 0.9.0 text writer 不满足直接产品接入条件。
+
+证据根 `/home/joshua/.cache/scholoom-ris-writer-verification-20261105/`，Node24.12.0／npm11.6.2／实际Quarto Pandoc3.8.3。按顺序实际执行：
+
+1. `node <证据根>/metadata-check.mjs` → `metadata-check.log`／`closure.json`，0：官方发布元数据核完整运行／optional／peer闭包，恰6个已授权版本、7条有效边，无额外包；core/plugin gitHead匹配固定上游。只有metadata GET。
+2. `node <证据根>/prepare.mjs` → `prepare.log`／`tarball-receipts.json`，0：获取6个精确发布归档，全部SHA-512匹配，生成缓存install/package.json，无项目写入。
+3. `npm install --prefix <证据根>/install --cache <证据根>/npm-cache --userconfig <证据根>/user.npmrc --globalconfig <证据根>/global.npmrc --offline --ignore-scripts --no-audit --no-fund --workspaces=false --package-lock=true` → `install-offline.log`，0：6包。本机项目既有依赖未新增／升级。首次user/global均为`/dev/null`时npm在配置阶段退出，失败留`install.log`；改为两份缓存空配置后通过，未绕过安装脚本限制。
+4. `node <证据根>/audit-install.mjs` → `installed-inventory.json`，0：已安装manifest／锁与完整闭包一致。六包声明MIT，4份随包许可正文保留；date/name无独立正文，如实保留分发前归属补证限制。最初临时inventory遇缺正文中断，未伪称全部许可文本齐备。
+5. `node <证据根>/verify.mjs` → `verify.log`／`probe-summary.json`／`results/`／`network-result.json`，0：实际候选API运行32例，预先写定兼容预期无偏差，但17例部分完整性检查失败；退出0仅为实验复现口径。原始RIS、独立reader stdout/stderr均保留，未加入自制writer或mock内部实现。HTTP正对照1、候选加载与固定对象数组写出阶段请求0／API观察0；仅说明本轮样本，fixture自有接收器和子进程正常退出。
+6. `node <证据根>/assess.mjs` → `assessment.log`／`final-assessment.json`，**2（有意拒收）**：`NOT_ACCEPTABLE_FOR_DIRECT_PRODUCT_ADOPTION`，不是基础设施故障。该结论区分writer缺字段、reader读回损失、键／注入／Unicode失败，不将其余局部检查true当安全或无损。完整命令和不覆盖原结果的缓存重放方式见缓存README。
+
+独立 `gpt-6.1-sol high` 只读复核确认主要边界有证据，并要求上述退出码、兼容预期、字段损失与网络范围口径校正，已纳入同一记录。没有候选源码修复、生产受管入口／broker／库／UI验收、分发或跨平台证据；现有主线P2修复及既有回归保持。到本轮候选可行性与未闭合边界明确即停止，不自动扩展其它功能。
+
+收尾实际检查：`openspec validate add-library-citation-and-formats --strict`、`git diff --check`通过；9个本地文档链接存在，文档秘密模式扫描无匹配。写集仅上述3份文档，根／editor manifest、pnpm-lock及tasks逐字与`6ff9e9a`核对一致，7/8且1.4未勾；只读核对自有回环端口已释放。不重建旧产物或重复旧内核／双宿主矩阵。
