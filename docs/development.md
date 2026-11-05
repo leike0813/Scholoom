@@ -388,7 +388,7 @@ Agent 的 `read_workbench_context` 工具按本次推进已注入的指令查询
 | 阅读交互 | 文字摘录保留 saved/draft 及原 basis；区域／对象使用规范化位置或明确 provider 语义 | 保存阅读记录走原领域，重新读取核对版本；精细命中依赖明确 provider，报告脚本沿受限报告承载 |
 | Zotero 生态 | 只贡献已确认身份的题录、附件或导出结果，不猜 SQL／旧宿主对象映射 | 沿共同 broker 和所属授权；原包生产接线与生态身份映射另验 |
 
-例如模型取得 `ambiguous` 后可查询 `read_workbench_context({ instructionId })`，其中身份必须来自本推进返回的引用；取得合法 `ref/basis` 后才调用 `read_context_resource({ ref, basis, encoding: 'utf8' })`。显式项保留用户原载荷，实际读取记录与它分开。完整组合入口为 `tests/kernel/workbench-integration.spec.ts` 和双宿主 `tests/ui/context-bridge.spec.ts`：前者使用真实认证连接、全局取材和固定图创建／结果查询，后者经现有 composer 附加库资源、发送后更换选择并刷新核对持久消息。生产 Graph 注册集合仍为空，样例及受控 HTTP 不代表科研业务已交付。
+例如模型取得 `ambiguous` 后可查询 `read_workbench_context({ instructionId })`，其中身份必须来自本推进返回的引用；取得合法 `ref/basis` 后才调用 `read_context_resource({ ref, basis, encoding: 'utf8' })`。显式项保留用户原载荷，实际读取记录与它分开。完整组合入口为 `tests/kernel/workbench-integration.spec.ts` 和双宿主 `tests/ui/context-bridge.spec.ts`：前者使用真实认证连接、全局取材和固定图创建／结果查询，后者经现有 composer 附加库资源、发送后更换选择并刷新核对持久消息。本夹具验证上下文接线，生产科研 Graph 的实际注册及验收范围见“科研 Graph”一节。
 
 普通 Agent 的大型 beforeModel 更新按实际编码字节分帧，消息及结构化上下文逐项进入当前 worker，完整响应成功后才交给 SDK 保存及消费。分帧用当次 token 绑定，失败后释放临时输入；单 run 的 100 条上限、未消费项原回执和 2 MiB 帧上限保持。beforeModel 的 30 秒期限覆盖真实资源授权及完整传递，超时仍保留待核查输入，不提交半份更新。容量与传递中断回归见 `context-instructions.spec.ts`，正常保存／确认故障仍沿 `harness-recovery.spec.ts`。
 

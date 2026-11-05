@@ -1,0 +1,83 @@
+# 实现设计
+
+## 变更总览
+
+主线选择investigation的方案A：保留`scholoom.literature-analysis@1`的项目交付，显式核验并接纳为独立库知识成果；保存本身不调用模型。笔记已在dev e130cfd接入、9c4f764同步规格归档，库为v7；后续以实际代码为准。
+
+```mermaid
+flowchart LR
+  Entry[自然对话明确保存或人工成果入口] --> Research[research 接纳编排]
+  Research --> Facts[harness 原指令 run 与宿主原库绑定]
+  Research --> Files[projects 原角色 FileEdit 与内容依据]
+  Research --> Library[library 分析成果权威]
+  Library --> Storage[本库元数据 已提交内容与修订]
+  Discover[库详情 与 Agent 同源发现] --> Library
+  View[共同只读资源视图] --> Library
+  Library --> Lifecycle[原回收 备份 独立恢复]
+```
+
+## 方案与接口
+
+### 原库身份先补齐
+
+现有library附件ref没有libraryId，GraphBinding仅保存原材料ref/basis；会话级catalog-library-context不能证明某次旧执行的原库。先在现有graph binding与内部registered初始化契约增加可选原库身份，由宿主在新执行受理核材料时绑定，随现有runs.value持久保存，不新增表、不修改图stateFormat或源包。核查前后库身份必须一致；执行和重启读取不得重新绑定。来源不含库材料时不制造库身份。
+
+该字段不进入人工research.requestGraph或模型可选配置。harness.startGraph由宿主管理，不能信任调用方自述身份；续做、同指令重试和恢复副本沿原绑定核对。旧记录保持可读／可执行的既有契约，但缺原库证明时不能接纳成新库成果；当前library.status、文件相同和会话后来绑定均不补造证明。
+
+### 独立成果及版本
+
+library拥有分析成果稳定身份、单调修订、当前已确认内容、用途、方法、来源与可信操作者。用途明确区分通用和具体问题；同一成果对象的用途与方法固定，更新须显式指向该对象及原修订。不同用途／方法另建对象，不依据最近时间或正文相似度认领。原修订保持可核查，项目采用指针绑定明确库身份、成果身份和修订；正常更新不自动改项目判断。
+
+正文为已核验的开放Markdown／JSON产物，保留digest、评分、参考文献、引文分析及匹配元数据的真实角色文件，配套引文Markdown和process.md按实际输出保留。完整模式与score_only各自沿原图必需角色判断，不能把仅评分标为Digest，也不把候选／缺项标为完整成果。成果不是附件、笔记或题录abstract，不复制源过程SQLite，不提供首批任意编辑正文或任意文件夹导入。
+
+公开接纳入口位于research，输入为稳定请求身份、原调用／run及明确用途或目标成果修订；原执行、材料、模型和角色保存证明由宿主取回核验，调用方不能直接提交可信出处或自由正文冒充原图成果。核验沿graphCalls、harness.executions与verifySave／FileEdit真实内容依据；research不读取其他领域数据库，library不读取项目或harness数据库。库内部接纳端口只接收宿主核验后的有界快照，实际DTO由protocol唯一声明，GUI和Agent共用。
+
+接纳身份冻结选择、用途、目标修订及已核内容；同身份异参拒绝。library先写并sync候选，再在事务中复核授权、对象状态和修订后发布完整版本与回执，失败保持旧版本。库提交和项目采用关联分开核查；关联失败不删除已入库成果，按原请求身份查询并补关联，不重跑原图、不重复新建。项目原输出保留为原执行依据，入库后读取不依赖原项目仍在或当前文件未修改。
+
+```mermaid
+sequenceDiagram
+  participant U as 用户或Agent明确接纳
+  participant R as research宿主编排
+  participant H as harness及projects事实端口
+  participant L as library
+  U->>R: 原调用 run 稳定请求 用途及目标修订
+  R->>H: 原库绑定 材料及实际角色保存核查
+  alt 缺证明或未核实成果
+    H-->>R: 明确缺口
+    R-->>U: 拒绝接纳 保留原分析
+  else 事实与授权有效
+    H-->>R: 同次核验快照
+    R->>L: 已核有界内容及出处
+    L->>L: 候选sync 授权及CAS 发布回执
+    L-->>R: 已保存身份与修订 或可核查失败
+    R-->>U: 库结果及项目采用关联分别表达
+  end
+```
+
+### 生命周期、资源与用户入口
+
+成果作为独立可回收对象接入原LibraryTrash；父题录回收阻断其正常读取，恢复父不恢复此前独立回收的成果。永久删除成果清理其修订／候选，永久删除题录按页清理所属成果，最少删除事实和可信操作者保留。原附件单独删除、缺失、外改或失联不删除已保存分析；历史正文与原文健康状态分别表达，读历史分析不声称重新读到原文，后续依赖原文的工作继续沿材料引用行为矩阵处理。没有fallback或库到项目的反向映射。
+
+备份只复制快照已登记的成果及修订，缺项明确列出；独立恢复使用新库身份、默认重新授权，保留历史出处而不冒充原库或重新认领接纳请求。恢复结果可作为历史成果读取，新增接纳仍需当前有效来源证明。
+
+新正式只读资源分支包含库身份、成果身份、确定修订及角色，不借note或library附件ref。发现列表有界、不预读全文；正文复用resources.describe/read/document及共同格式视图，精确读取可分页，结果返回前复核授权。Agent取用遵守项目与库send；人工打开不切换harness工作域、会话或指令草稿。
+
+首批用户路径为：从自然对话明确保存已完成分析，必要歧义通过现有会话确认；另一会话／项目在库题录详情发现并打开该成果。人工保存可沿既有科研成果记录提供动作，不要求用户选择Graph／版本、填写JSON或理解内部ID；入口须与同一接纳操作接线。UI模式先更新所属规范。最终操作名、字段和分页／容量沿protocol及已有边界落实，不维护第二DTO来源。
+
+## 文件变化与所有权
+
+- 图／接纳线拥有本change的specs／design／tasks及科研编排实现；首片先交付宿主原库绑定、同指令接续与重启核查。涉及`packages/protocol/src/graph-contracts.ts`、内部初始化、`packages/harness/src/runtime.ts`、`apps/kernel/src/application.ts`及既有execution-history／registered回归。
+- library后续唯一写者负责新分析成果module、`schema.ts`、下一迁移、catalog／trash／备份及对应protocol；笔记已占0006，不抢迁移号、不再造笔记机制。实际新职责成立后才提取共同文件发布代码。
+- 接纳编排扩展research及宿主窄端口；跨模块装配、共同protocol、architecture和生成映射由主线顺序整合。没有明确交付接口前不让多个树并写这些文件。
+- 共同资源／库UI在库领域接口接收后实施，涉及editor ResourceAccess、资源key／tab及题录详情；修改前核对UI规范。界面不展示原始执行JSON及内部ID。
+- `docs/development.md`更新真实入口并消除“生产Graph注册集合仍为空”的漂移。正式规格在实际交付后同步归档。
+
+## 验证与风险
+
+复用execution-history、registered-graph／context、literature-analysis、library-notes／trash／迁移／resource-access及双宿主静态产品夹具。先核新执行原库身份、同指令重试、接续和重启持久性、库切换拒绝与旧记录不补造；再核完整与score_only接纳、稳定请求异参、CAS／撤权、文件发布和回执未知、角色依据更改、父子回收及精确删除、备份独立副本、源材料状态与历史正文分离。预期来自已确认契约及独立样本，不用新实现生成期望。
+
+整合从真实产品入口发起分析并明确接纳，另开会话／项目从库发现和重开，原项目文件移走后库正文保持。内部使用真实worker／broker／SQLite／资源，模型边界可受控替换；不重复当前MiniMax科研质量验收，不借外部Agent代写成果。Linux双宿主与其他平台实际分发分别声明，关键数据保护和跨模块接口安排独立审查。
+
+## 待办边界
+
+Graph直接向库交付的新版本、全局直接分析、自动维护、检索索引、线上获取及自由编辑知识成果后置。旧执行缺原库证明时保留原项目成果，用户可明确发起新分析；系统不自动重跑。

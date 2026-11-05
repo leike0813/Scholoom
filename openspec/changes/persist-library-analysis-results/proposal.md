@@ -10,18 +10,15 @@
 - 保存需核对实际库／文献／材料身份与版本、原分析调用和实际产物依据；通用与面向问题的成果可并存，保留目的、方法、局限和原执行出处。题录 abstract 仍是元数据。
 - 人和 Agent 使用同一 library 权威；成果可有界发现、直接读取并经共同资源入口重开，项目只保留采用指针与自身研究判断。科研调用、执行和 checkpoint 仍归 research／harness。
 - 成果内容及其来源可用性分别表达；保存／关联部分失败保护已有成果，上次成功成果不被后续障碍覆盖。删除、版本变化、外链及授权异常沿既有材料引用矩阵，不自动换源或重跑。
-- 本轮**仅交付 proposal 与 investigation**：调查源码调用链和产物映射，比较至多两种接缝，列出笔记合入后的真实依赖及待主线决定的共享契约。最终产品取舍及跨模块 Interface 由主线收束。
+- 主线已接入并验收库笔记，采用方案A，先补齐宿主在新执行受理时保存的原库身份，再实施独立库成果接纳与读取。具体模块取舍和依赖顺序见design，不为保存另跑模型。
 - 自动维护、语义搜索／向量索引、RSS／全文获取、RIS writer、库笔记实施和源分析语义修订均不在本轮范围；不新建知识执行系统，不迁移源过程 SQLite 为库数据库。
 
 ## 完成判据
 
-本轮规划完成须满足：
-
-1. investigation 以当前源码路径和版本为依据，区分已实现能力、历史实跑证据、候选方案和待定项；引用源包许可及已归档验收，不调用旧 dist 或重复构建来声称验证。
-2. 主线能据此选择最小持久化接缝，看到身份／文件／版本、回收删除、备份独立恢复、资源读取及图交付之间的真实缺口；未定库字段或操作名不伪装成已发布契约。
-3. 变更保持 `scholoom-dev`，仅两个正文工件及 CLI 元数据；最小文档检查后提交。本轮不创建 design、specs、tasks、delivery，不实施或归档。
-
-后续功能的可观察目标（本轮不宣称完成）：用户手动发起分析并明确保存后，在另一会话／项目能从文献发现、读取和重开同一库成果；原项目文件移走不导致库正文丢失。来源、目的、方法、局限和原执行出处可核查；仅评分不伪装完整分析，通用／定向成果不因时间较新互相覆盖。来源变化、回收、缺失、撤权及保存回执未知各自可辨，已有成果受保护，恢复副本不冒充原库或自动执行。
+1. 新执行由宿主绑定核验时的原库身份，原指令／run／材料依据跨重启可查；旧执行缺证明不回填、不凭当前库或会话状态认领。
+2. 用户手动发起分析并明确保存后，在另一会话／项目能从文献发现、读取和重开同一库成果；原项目文件移走不导致库正文丢失。来源、目的、方法、局限和原执行出处可核查；仅评分不伪装完整分析，通用／定向成果不因时间较新互相覆盖。
+3. 稳定请求、版本与内容发布、撤权、回执未知和项目关联部分失败保护已有成果；回收删除、真实v7迁移和备份独立恢复有确定性验证，恢复副本不冒充原库或自动执行。
+4. 真实内部接线及Linux双宿主从用户入口完成明确接纳、跨会话发现和读取；实际结果、独立审查和未验边界记录于实施后delivery。规划或单一模块通过不代表整个变更交付。
 
 ## Capabilities
 
@@ -43,6 +40,6 @@
 
 - 已确认内容与归属：[分层知识 #33](../../../.scratch/scholoom-foundations/issues/33-layered-literature-knowledge.md#answer)、[分析维护 #34](../../../.scratch/scholoom-foundations/issues/34-analysis-synthesis-maintenance.md#answer)、[工作区承接 #35](../../../.scratch/scholoom-foundations/issues/35-research-workspace-context.md#answer)、[文献职责](../../../.scratch/domain-development/issues/02-literature-knowledge-scope.md#answer)、[项目资产及引用矩阵](../../../.scratch/domain-development/issues/03-project-research-assets-scope.md#材料引用行为矩阵)、[科研 Graph 职责](../../../.scratch/domain-development/issues/04-research-methods-scope.md#answer)。自动维护是后续已确认产品方向，本次手动持久化切片不承诺实现它。
 - 复用及验收事实：[convert-literature-analysis-to-graph delivery](../archive/2026-11-04-convert-literature-analysis-to-graph/delivery.md)。用户已接受当前样本效果，保留源局限，不再次将语义质量当作本功能开工阻塞。
-- 2026-11-04 用户本轮完整交接明确：在 `research-graph-runtime` 建立 `persist-library-analysis-results`，仅写 proposal／investigation，可只读参考笔记变更，最小检查后显式提交本次工件并停止。此前推进下一阶段的授权沿用，**本条不授权实施**；主线决定共享契约后、笔记接入后再实施。
+- 2026-11-04原调查工作包仅授权proposal／investigation，8e16cbc已经交付。2026-11-05用户要求“各工作树已完成工作，请检查并推进下一阶段”，主线完成笔记接入后收束方案A，并沿持续开发、并行、提交及同步授权推进本变更；当前首片为规划齐备后的原库身份依据，后续按实际接口逐片派发，不扩大依赖安装、系统部署或真实模型调用范围。
 - 基线：dev `6749cb2`，本树合并提交 `eb084c1e84a622526411237a794e8e09ccdcc9e0`。本轮开始 Git 干净，`openspec list --json` 确认 root 为本工作树，`openspec list --specs --json` 已核对现有 capability。
 - `literature-workbench` 独占活跃 `add-library-notes-workbench` 的 notes／schema／migrations；未提交设计只用来识别依赖。本轮不改该树、library schema／migrations、protocol 或其他生产代码，不安装依赖、运行服务／模型、push、同步／切分支、reset 或归档。

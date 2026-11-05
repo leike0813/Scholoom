@@ -1,5 +1,7 @@
 # 调查依据
 
+2026-11-05主线补核：笔记已合入e130cfd并于9c4f764同步规格归档，实际库版本为7。主线选择方案A，当前设计及接口责任见[design](design.md)。新增只读调查确认runs.value可持久保存GraphBinding，但graphBindingSchema／registeredGraphSchema没有原库身份；旧材料ref只有attachmentId／materialVersionId，不能用当前library.status或会话级catalog-library-context补造某次旧执行的原库。最小接缝是宿主核材料时为新执行绑定库身份，沿原run持久化、接续及历史查询保留；无需新增表或改变图状态格式。事实入口为packages/protocol/src/graph-contracts.ts、packages/harness/src/runtime.ts的send／executions及apps/kernel/src/application.ts的authorizeGraphMaterials。下文保留2026-11-04调查时的源码快照和候选比较，旧版本与“待主线决定”仅描述当时状态，不覆盖当前design。
+
 ## 当前事实与复用选择
 
 ### 基线、证据与结论
@@ -12,7 +14,7 @@
 
 - **当前源码事实**：下列路径均在本树，行号仅用于本次基线定位。库部分由只读 scout 调查，父代理抽查了资源引用、schema 版本门、备份和永久清理。
 - **历史实跑及用户接受**：[原 delivery](../archive/2026-11-04-convert-literature-analysis-to-graph/delivery.md#实际验证)记录生产接线的受控 HTTP 模型验证和独立应用的真实 MiniMax 验证，两层分开。生产内核定向组合最终 36 passed，Browser／Electron 自然对话 2 passed；真实完整分析与 score_only 从原失败现场接续完成，用户接受当前效果。不能表述成“真实模型在生产 GUI 完整路径已全部实跑”。本轮交接再次确认验收有效，不重开质量阻塞。
-- **并行候选**：[笔记 proposal](/home/joshua/orca/workspaces/Scholoom/literature-workbench/openspec/changes/add-library-notes-workbench/proposal.md)和[design](/home/joshua/orca/workspaces/Scholoom/literature-workbench/openspec/changes/add-library-notes-workbench/design.md)仅供冲突调查；观察时仍是活跃未合入工作，文档记录基线 `1be5fc3`。不能据此声明本树已有 notes 端口或文件发布机制。
+- **当时的并行候选**：[笔记 proposal](../archive/2026-11-05-add-library-notes-workbench/proposal.md)和[design](../archive/2026-11-05-add-library-notes-workbench/design.md)用于原冲突调查；观察时仍是活跃未合入工作，文档记录基线 `1be5fc3`。后续实际接入和验收见同一归档delivery，当前接口以代码为准。
 
 ### 已确认方向与当前正式契约
 
