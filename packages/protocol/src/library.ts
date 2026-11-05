@@ -8,6 +8,7 @@ import {
   citationLanguageSchema,
   citationStyleSchema,
 } from './editor.js';
+import { libraryAnalysisModuleOperations, libraryAnalysisOperations } from './library-analysis.js';
 import { cslMetadataSchema } from './library-metadata.js';
 import { createLibraryNoteOperations } from './library-notes.js';
 import { libraryOrganizationOperations } from './library-organization.js';
@@ -16,6 +17,7 @@ import { libraryTrashOperations } from './library-trash.js';
 import { array, count, flag, id, object, page, text } from './schema.js';
 
 export * from './catalog-selection.js';
+export * from './library-analysis.js';
 export {
   catalogEditorDates,
   catalogEditorFields,
@@ -52,7 +54,7 @@ export const librarySourceSchema = object(
     updatedAt: text,
     metadataOrigin: { enum: ['provided', 'filename'] },
     attachmentState: { enum: ['unavailable', 'recorded'] },
-    analysisState: { const: 'notGenerated' },
+    analysisState: { enum: ['notGenerated', 'generated', 'scoreOnly'] },
   },
   [
     'id',
@@ -123,6 +125,7 @@ export const libraryBackupSchema = object(
       anyOf: [
         object({ attachmentId: id, reason: text }, ['attachmentId', 'reason']),
         object({ noteId: id, file: id, reason: text }, ['noteId', 'file', 'reason']),
+        object({ analysisId: id, file: id, reason: text }, ['analysisId', 'file', 'reason']),
       ],
     }),
   },
@@ -557,6 +560,7 @@ export const librarySchemas = {
   ...libraryRecordOperations,
   ...libraryOrganizationOperations,
   ...libraryTrashOperations,
+  ...libraryAnalysisOperations,
   'library.attachment': {
     semantics: { effect: 'read', returns: 'result', waitMs: 5000 },
     params: object({ attachmentId: id }, ['attachmentId']),
@@ -768,6 +772,7 @@ export const validateLibrary = (
 ): boolean => operationValidators.get(method)?.[kind](value) === true;
 
 export const libraryModuleOperations = {
+  ...libraryAnalysisModuleOperations,
   ...catalogSelectionOperations,
   'library.check': {
     params: object({ access: { enum: ['read', 'write', 'send'] } }, ['access']),
@@ -776,6 +781,9 @@ export const libraryModuleOperations = {
   },
 } as const;
 export type LibraryModuleInputs = {
+  'library.acceptAnalysis': FromSchema<
+    (typeof libraryModuleOperations)['library.acceptAnalysis']['params']
+  >;
   'library.check': FromSchema<(typeof libraryModuleOperations)['library.check']['params']>;
   'library.selection': FromSchema<(typeof libraryModuleOperations)['library.selection']['params']>;
   'library.checkSelection': FromSchema<
@@ -783,6 +791,9 @@ export type LibraryModuleInputs = {
   >;
 };
 export type LibraryModuleOutputs = {
+  'library.acceptAnalysis': FromSchema<
+    (typeof libraryModuleOperations)['library.acceptAnalysis']['result']
+  >;
   'library.check': FromSchema<(typeof libraryModuleOperations)['library.check']['result']>;
   'library.selection': FromSchema<(typeof libraryModuleOperations)['library.selection']['result']>;
   'library.checkSelection': FromSchema<
@@ -790,6 +801,10 @@ export type LibraryModuleOutputs = {
   >;
 };
 export const libraryToolMethods = [
+  'library.analyses',
+  'library.analysis',
+  'library.readAnalysis',
+  'library.analysisReceipt',
   'library.format',
   'library.record',
   'library.commitRecords',
@@ -828,8 +843,10 @@ export const libraryToolMethods = [
   'library.removeReadingRecord',
 ] as const;
 type LibraryToolMethod = (typeof libraryToolMethods)[number];
-type LibraryToolInputs = Pick<LibraryInputs, LibraryToolMethod> & LibraryModuleInputs;
-type LibraryToolOutputs = Pick<LibraryOutputs, LibraryToolMethod> & LibraryModuleOutputs;
+type LibraryToolInputs = Pick<LibraryInputs, LibraryToolMethod> &
+  Omit<LibraryModuleInputs, 'library.acceptAnalysis'>;
+type LibraryToolOutputs = Pick<LibraryOutputs, LibraryToolMethod> &
+  Omit<LibraryModuleOutputs, 'library.acceptAnalysis'>;
 export type LibraryToolPort = {
   call: <A extends CallArguments<LibraryToolInputs>>(
     ...args: A

@@ -11,6 +11,7 @@ import {
   validateTrash,
 } from '@scholoom/protocol/library';
 import { and, asc, desc, eq, gt, ne, sql } from 'drizzle-orm';
+import type { LibraryAnalyses } from './analysis.js';
 import type { MaterialFiles } from './material-files.js';
 import type { LibraryNotes } from './notes.js';
 import { type LibraryStore, requestFingerprint } from './record-receipts.js';
@@ -23,6 +24,7 @@ type Store = {
   changed(): void;
   materials: MaterialFiles;
   notes(): LibraryNotes;
+  analyses(): LibraryAnalyses;
 };
 
 /** Object lifecycle and deletion evidence share the library transaction and authority. */
@@ -49,6 +51,14 @@ export class LibraryTrash {
         'objectDeleted',
         `已删除：${record.title}。请查询删除历史后决定恢复或调整引用。`,
       );
+  }
+  analysisRevision(id: string, contentRevision: number): number {
+    const record = this.record({ kind: 'analysis', id });
+    const revision =
+      record?.state === 'trashed' ? record.revision : contentRevision + (record?.revision ?? 0);
+    if (!Number.isSafeInteger(revision))
+      throw new OperationError('resourceLimit', '分析回收修订达到上限。');
+    return revision;
   }
   private input(method: keyof TrashInputs, input: { libraryId: string }, write = false): void {
     this.store.access(input.libraryId, write);
@@ -357,11 +367,18 @@ export class LibraryTrash {
           target.kind === 'note'
             ? this.db.select().from(tables.notes).where(eq(tables.notes.id, target.id)).get()
             : undefined;
-        if (!source && !attachment && !note)
+        const analysis =
+          target.kind === 'analysis'
+            ? this.db.select().from(tables.analyses).where(eq(tables.analyses.id, target.id)).get()
+            : undefined;
+        if (!source && !attachment && !note && !analysis)
           throw new OperationError('notFound', '目标不存在且无可恢复对象。');
         if (attachment) this.assertActive({ kind: 'source', id: attachment.sourceId });
         if (note?.sourceId) this.assertActive({ kind: 'source', id: note.sourceId });
-        const revision = source?.value.revision ?? note?.value.revision ?? current?.revision ?? 0;
+        if (analysis) this.assertActive({ kind: 'source', id: analysis.sourceId });
+        const revision = analysis
+          ? this.analysisRevision(analysis.id, analysis.value?.revision ?? 0)
+          : (source?.value.revision ?? note?.value.revision ?? current?.revision ?? 0);
         if (revision !== input.expectedRevision)
           throw new OperationError('contentChanged', '对象已变化，请重读后操作。');
         if (action === 'trash' ? current?.state === 'trashed' : current?.state !== 'trashed')
@@ -405,13 +422,17 @@ export class LibraryTrash {
         const next = revision + 1;
         if (!Number.isSafeInteger(next))
           throw new OperationError('resourceLimit', '对象修订达到上限。');
+        if (analysis && active && !Number.isSafeInteger((analysis.value?.revision ?? 0) + next))
+          throw new OperationError('resourceLimit', '分析回收修订达到上限。');
         const record: TrashRecord = {
           target,
           ...(attachment ? { sourceId: attachment.sourceId } : {}),
           ...(note?.sourceId ? { sourceId: note.sourceId } : {}),
+          ...(analysis ? { sourceId: analysis.sourceId } : {}),
           title: (
             source?.value.metadata.title ??
             note?.value.title ??
+            (analysis ? '分析成果' : undefined) ??
             attachment?.value.value.name ??
             '文献'
           ).slice(0, 512),
@@ -442,6 +463,12 @@ export class LibraryTrash {
             .set({ active, value: { ...note.value, revision: next, updatedAt: record.occurredAt } })
             .where(eq(tables.notes.id, note.id))
             .run();
+        if (analysis)
+          this.db
+            .update(tables.analyses)
+            .set({ active })
+            .where(eq(tables.analyses.id, analysis.id))
+            .run();
         this.remember(record);
         const result: TrashReceipt = {
           libraryId: input.libraryId,
@@ -467,6 +494,48 @@ export class LibraryTrash {
     if (receipt.state !== 'pending') return receipt;
     const record = receipt.record;
     try {
+      if (record.target.kind === 'analysis' || record.target.kind === 'source') {
+        let afterAnalysis = '';
+        for (;;) {
+          const ids =
+            record.target.kind === 'analysis'
+              ? afterAnalysis
+                ? []
+                : [record.target.id]
+              : this.store.analyses().owners(record.target.id, afterAnalysis);
+          if (!ids.length) break;
+          for (const id of ids) {
+            await this.store.analyses().discard(id, () => {
+              signal?.throwIfAborted();
+              this.store.access(input.libraryId, true);
+            });
+            this.db.transaction(() => {
+              if (record.target.kind === 'source') {
+                const row = this.db
+                  .select()
+                  .from(tables.analyses)
+                  .where(eq(tables.analyses.id, id))
+                  .get();
+                this.remember({
+                  ...record,
+                  target: { kind: 'analysis', id },
+                  sourceId: record.target.id,
+                  title: '分析成果',
+                  revision:
+                    Math.max(
+                      row?.value?.revision ?? 0,
+                      this.record({ kind: 'analysis', id })?.revision ?? 0,
+                    ) + 1,
+                  state: 'purged',
+                });
+              }
+              this.db.delete(tables.analyses).where(eq(tables.analyses.id, id)).run();
+            });
+            afterAnalysis = id;
+          }
+          await this.cleanupYield(input, signal);
+        }
+      }
       if (record.target.kind === 'note' || record.target.kind === 'source') {
         let afterNote = '';
         for (;;) {
@@ -505,7 +574,7 @@ export class LibraryTrash {
         }
       }
       let after = '';
-      for (; record.target.kind !== 'note'; ) {
+      for (; record.target.kind === 'source' || record.target.kind === 'attachment'; ) {
         const rows = this.db
           .select()
           .from(tables.attachments)
@@ -545,7 +614,8 @@ export class LibraryTrash {
       }
       this.store.access(input.libraryId, true);
       signal?.throwIfAborted();
-      if (record.target.kind !== 'note') await this.redactBatches(record.target, input, signal);
+      if (record.target.kind === 'source' || record.target.kind === 'attachment')
+        await this.redactBatches(record.target, input, signal);
       if (record.target.kind === 'source') await this.redactSource(record.target.id, input, signal);
       receipt = this.db.transaction<TrashReceipt>(() => {
         if (record.target.kind === 'source') this.clearSource(record.target.id);

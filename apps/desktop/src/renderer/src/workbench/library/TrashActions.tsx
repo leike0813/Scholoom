@@ -83,28 +83,34 @@ const notifyChanged = (onChanged: (() => void) | undefined) => {
   }
 };
 
+const kindLabel: Record<TrashTarget['kind'], string> = {
+  source: '题录',
+  attachment: '附件',
+  note: '笔记',
+  analysis: '分析成果',
+};
+
 const subjectOf = (target: TrashTarget, title: string) =>
-  title.trim() ||
-  (target.kind === 'note' ? '当前笔记' : target.kind === 'attachment' ? '当前附件' : '当前题录');
+  title.trim() || `当前${kindLabel[target.kind]}`;
 
 const descriptionFor = (action: TrashActionKind, target: TrashTarget, title: string): string => {
   const subject = subjectOf(target, title);
-  if (target.kind === 'note')
+  if (target.kind === 'note' || target.kind === 'analysis')
     return action === 'trash'
-      ? `确认将笔记“${subject}”移到回收站？正文及修订会保留以供恢复。`
+      ? `确认将${kindLabel[target.kind]}“${subject}”移到回收站？正文及修订会保留以供恢复。`
       : action === 'restore'
-        ? `确认恢复笔记“${subject}”？`
-        : `确认永久删除笔记“${subject}”？当前库中的正文及修订会清除；已有备份可能仍含原内容。`;
+        ? `确认恢复${kindLabel[target.kind]}“${subject}”？`
+        : `确认永久删除${kindLabel[target.kind]}“${subject}”？当前库中的正文及修订会清除；已有备份可能仍含原内容。`;
   if (action === 'trash')
     return target.kind === 'source'
-      ? `确认将“${subject}”移到回收站？该题录、附件及子笔记将不可读；恢复题录不会自动恢复此前单独回收的附件或笔记。`
+      ? `确认将“${subject}”移到回收站？该题录、附件、子笔记及分析成果将不可读；恢复题录不会自动恢复此前单独回收的附件、笔记或分析成果。`
       : `确认将附件“${subject}”移到回收站？附件将暂时不可读，可从回收站恢复；外链原文件不受影响。`;
   if (action === 'restore')
     return target.kind === 'source'
-      ? `确认恢复“${subject}”？此前单独移到回收站的附件或笔记仍保留在回收站。`
+      ? `确认恢复“${subject}”？此前单独移到回收站的附件、笔记或分析成果仍保留在回收站。`
       : `确认恢复附件“${subject}”？外链原文件保持原位置。`;
   return target.kind === 'source'
-    ? `确认永久删除“${subject}”？当前库中的题录、附件、子笔记及托管文件将清除；外链原文件与已有备份保持，旧备份可能仍含原内容。`
+    ? `确认永久删除“${subject}”？当前库中的题录、附件、子笔记、分析正文及其修订和托管文件将清除；外链原文件与已有备份保持，旧备份可能仍含原内容。`
     : `确认永久删除附件“${subject}”？只清理当前库附件及托管文件；外链原文件与已有备份保持，旧备份可能仍含原内容。`;
 };
 

@@ -64,7 +64,7 @@ sequenceDiagram
 | --- | --- |
 | 内部`library.acceptAnalysis` | libraryId、requestId、analysisId、sourceId、expectedRevision（新建0）、purpose、method、provenance及完整模式要求的contents；返回独立成果身份、修订及稳定回执。只列入libraryModuleOperations，不进入公共business操作或Agent工具；宿主核验编排在第3组接入前，不提供人工自由提交正文的入口 |
 | 公共`library.analyses` | 明确libraryId，可按sourceId过滤，offset／limit默认25、最多100；返回有界摘要和继续位置，不取正文 |
-| 公共`library.analysis` | libraryId、analysisId及可选revision，缺省读取该对象当前已提交版本；返回元数据、各角色内容依据／大小及独立sourceStatus，不批量返回正文 |
+| 公共`library.analysis` | libraryId、analysisId及可选revision，缺省读取该对象当前已提交版本；返回元数据、各角色内容依据／大小、独立sourceStatus及与所示内容同次观察的trashRevision，不批量返回正文；共同回收条件操作使用trashRevision，旧版本的token不能回收当前新版本，内容revision不因回收／恢复伪造新内容版本 |
 | 公共`library.readAnalysis` | 明确libraryId、analysisId、revision、role及文字offset／limit；返回已提交UTF-8正文片段、basis及实际范围／继续位置，单片最多256KiB，位置语义沿共同文本读取 |
 | 公共`library.analysisReceipt` | libraryId及原requestId，只查原结果；缺请求明确未找到，不能创建、重放或把同文认作提交成功 |
 
@@ -73,6 +73,8 @@ analysisId／requestId使用调用方稳定UUID；同对象revision由库从1递
 contents按原图角色`digest/references/citations/matching/citation-report/score/process`唯一登记；full需要全部七项，score_only只接受score和process。每项原字符串内容保持，格式由角色确定，JSON先验证可解析，不重排字段或改写正文。沿当前resources.create每项262144 UTF-16单位的产物上限设置同源容量常量，并检查UTF-8字节、总量与元数据预算；超限整体失败，不能截断成成功成果。内部写入为进程内broker，不把全部正文挤入公共RPC帧；公共读取始终分页。文件名由库生成，输入不带原生路径。
 
 库检查当前库／题录／原附件版本及创建时有效授权；候选准备后、发布临界区及回执返回前复核。内部提供者只接受宿主绑定的research身份，并沿宿主保留原human／agent操作者与有效授权闭包；公开RPC和模型不能自行取得该身份。第2组可以用真实broker及受控宿主核验端口独立验证，不将合成provenance算成真实科研端到端验收。
+
+成果内容revision仅随已提交版本递增；活动对象的trashRevision由当前内容revision与最近回收记录revision之和派生，任一变化都使条件依据前进。回收后恢复／永久删除使用回收记录自身revision；恢复后再次操作先读取新的trashRevision。两者沿同一事务核查，不增加第二对象权威，也不以max掩盖较小的内容修订变化。
 
 analysisState从本域当前活动且已提交成果派生：完整成果为generated，仅有评分为scoreOnly，没有为notGenerated；它不代表原材料可读。精确元数据提供sourceStatus，复用现有附件检查和删除证据；已保存正文读取不因原附件单独失效而被抹掉，实际取原文仍遵守原引用矩阵。失败更新不切换原成功版本。该投影不改变题录revision或把笔记／abstract算作分析。
 

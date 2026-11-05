@@ -36,6 +36,8 @@ import Database from 'better-sqlite3';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { LibraryAnalyses } from './analysis.js';
+import { contentDirectory } from './content-files.js';
 import type { DocumentMethod, DocumentRequest } from './document-parser.js';
 import { MaterialFiles, type StoredMaterial } from './material-files.js';
 import { MaterialReading, type PdfRequest } from './material-reading.js';
@@ -92,6 +94,7 @@ export class LiteratureCatalog {
   private readonly materials: MaterialFiles;
   private readonly trashStore: LibraryTrash;
   private readonly noteStore: LibraryNotes;
+  private readonly analysisStore: LibraryAnalyses;
   private readonly organization = new OrganizationEditor({
     database: () => this.db,
     access: (libraryId, write) => this.recordAccess(libraryId, write),
@@ -123,6 +126,7 @@ export class LiteratureCatalog {
       changed: () => this.changed(),
       materials: this.materials,
       notes: () => this.noteStore,
+      analyses: () => this.analysisStore,
     });
     this.noteStore = new LibraryNotes({
       directory: this.directory,
@@ -133,6 +137,64 @@ export class LiteratureCatalog {
         this.source(id);
       },
       reading: (id) => this.readingRecord(id),
+      changed: () => this.changed(),
+    });
+    this.analysisStore = new LibraryAnalyses({
+      directory: this.directory,
+      database: () => this.db,
+      access: (id, write) => this.recordAccess(id, write),
+      active: (kind, id) => this.trashStore.assertActive({ kind, id }),
+      lifecycle: (sourceId, analysisId) =>
+        JSON.stringify([
+          this.trashStore.record({ kind: 'source', id: sourceId }),
+          this.trashStore.record({ kind: 'analysis', id: analysisId }),
+        ]),
+      trashRevision: (id, contentRevision) => this.trashStore.analysisRevision(id, contentRevision),
+      source: (id) => {
+        this.source(id);
+      },
+      original: async (input) => {
+        const evidence = input.provenance.original;
+        const before = this.material(evidence.ref.attachmentId);
+        const check = () => {
+          const current = this.material(evidence.ref.attachmentId);
+          if (
+            current.value.sourceId !== input.sourceId ||
+            current.value.materialVersionId !== evidence.ref.materialVersionId ||
+            evidence.basis !== current.value.materialVersionId ||
+            current.hash !== before.hash ||
+            current.fingerprint !== before.fingerprint
+          )
+            throw new OperationError('contentChanged', '原库材料身份或版本已变化。');
+        };
+        check();
+        const state = await this.materials.status(before);
+        check();
+        if (state.state !== 'available')
+          throw new OperationError('contentChanged', '原文材料当前不可核验。');
+        return check;
+      },
+      sourceStatus: async (provenance) => {
+        if (provenance.libraryId !== this.status().id) return { state: 'differentLibrary' };
+        try {
+          const material = this.material(provenance.original.ref.attachmentId);
+          if (
+            material.value.sourceId !== provenance.sourceId ||
+            material.value.materialVersionId !== provenance.original.ref.materialVersionId ||
+            provenance.original.basis !== material.value.materialVersionId
+          )
+            return { state: 'changed' };
+          const result = await this.materials.status(material);
+          const current = this.material(provenance.original.ref.attachmentId);
+          if (current.value.materialVersionId !== material.value.materialVersionId)
+            return { state: 'changed' };
+          return { state: result.state };
+        } catch (error) {
+          if (error instanceof OperationError && error.code === 'objectDeleted')
+            return { state: 'deleted', error: failure(error) };
+          return { state: 'unavailable', error: failure(error) };
+        }
+      },
       changed: () => this.changed(),
     });
   }
@@ -155,6 +217,7 @@ export class LiteratureCatalog {
     await privateDirectory(this.directory);
     await this.materials.initialize();
     await this.noteStore.initialize();
+    await this.analysisStore.initialize();
     const path = join(this.directory, 'library.sqlite');
     const stats = await lstat(path).catch((error) => {
       if (error.code !== 'ENOENT') throw error;
@@ -168,8 +231,8 @@ export class LiteratureCatalog {
       database.pragma('busy_timeout = 1000');
       if (database.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('corrupt');
       const version = Number(database.pragma('user_version', { simple: true }));
-      if (version > 7) throw new Error('newer schema');
-      if (version < 7) {
+      if (version > 8) throw new Error('newer schema');
+      if (version < 8) {
         if (stats)
           await database.backup(
             join(
@@ -180,7 +243,7 @@ export class LiteratureCatalog {
         migrate(drizzle(database), {
           migrationsFolder: fileURLToPath(new URL('./migrations/', import.meta.url)),
         });
-        database.pragma('user_version = 7');
+        database.pragma('user_version = 8');
       }
       this.database = database;
       this.store = drizzle(database, { schema: tables });
@@ -588,7 +651,11 @@ export class LiteratureCatalog {
       .where(and(eq(tables.attachments.sourceId, source.id), eq(tables.attachments.active, true)))
       .limit(1)
       .get();
-    return { ...source, attachmentState: exists ? 'recorded' : 'unavailable' };
+    return {
+      ...source,
+      attachmentState: exists ? 'recorded' : 'unavailable',
+      analysisState: this.analysisStore.state(source.id),
+    };
   }
   list(input: LibraryInputs['library.list']): LibraryOutputs['library.list'] {
     this.check('read');
@@ -1922,6 +1989,26 @@ export class LiteratureCatalog {
   notes(input: LibraryInputs['library.notes']) {
     return this.noteStore.list(input);
   }
+  analyses(input: LibraryInputs['library.analyses']) {
+    return this.analysisStore.list(input);
+  }
+  analysis(input: LibraryInputs['library.analysis']) {
+    return this.analysisStore.describe(input);
+  }
+  readAnalysis(input: LibraryInputs['library.readAnalysis']) {
+    return this.analysisStore.read(input);
+  }
+  analysisReceipt(input: LibraryInputs['library.analysisReceipt']) {
+    return this.analysisStore.receipt(input);
+  }
+  acceptAnalysis(
+    input: import('@scholoom/protocol/library').AcceptAnalysis,
+    actor: CallContext['principal'],
+    authorize: () => void,
+    signal?: AbortSignal,
+  ) {
+    return this.analysisStore.accept(input, actor, authorize, signal);
+  }
   note(input: LibraryInputs['library.note']) {
     return this.noteStore.read(input);
   }
@@ -1988,6 +2075,39 @@ export class LiteratureCatalog {
       const files = new MaterialFiles(temporary);
       try {
         await files.initialize();
+        const analysisDirectory = join(temporary, 'analyses');
+        await privateDirectory(analysisDirectory);
+        let afterAnalysisFile = '';
+        for (;;) {
+          const versions = snapshot
+            .prepare(
+              'SELECT file,analysisId,requestId,digest FROM analysis_files WHERE file > ? ORDER BY file LIMIT 100',
+            )
+            .all(afterAnalysisFile) as (typeof tables.analysisFiles.$inferSelect)[];
+          if (!versions.length) break;
+          for (const version of versions) {
+            afterAnalysisFile = version.file;
+            try {
+              const bytes = await LibraryAnalyses.bytes(this.analysisStore.directory, version);
+              const pinned = await contentDirectory(analysisDirectory, version.analysisId, true);
+              if (!pinned) throw new OperationError('unavailable', '备份正文目录缺失。');
+              await atomicPrivateFile(
+                join(analysisDirectory, version.analysisId),
+                version.file,
+                bytes,
+                pinned.identity,
+              );
+              await pinned.verify();
+            } catch (error) {
+              exclusions.push({
+                analysisId: version.analysisId,
+                file: version.file,
+                reason: failure(error).code,
+              });
+            }
+          }
+          await yieldTask();
+        }
         const notesDirectory = join(temporary, 'notes');
         await privateDirectory(notesDirectory);
         let afterFile = '';
@@ -2002,8 +2122,15 @@ export class LiteratureCatalog {
             afterFile = version.file;
             try {
               const bytes = await LibraryNotes.bytes(this.noteStore.directory, version);
-              await privateDirectory(join(notesDirectory, version.noteId));
-              await atomicPrivateFile(join(notesDirectory, version.noteId), version.file, bytes);
+              const pinned = await contentDirectory(notesDirectory, version.noteId, true);
+              if (!pinned) throw new OperationError('unavailable', '备份正文目录缺失。');
+              await atomicPrivateFile(
+                join(notesDirectory, version.noteId),
+                version.file,
+                bytes,
+                pinned.identity,
+              );
+              await pinned.verify();
             } catch (error) {
               exclusions.push({
                 noteId: version.noteId,
@@ -2084,6 +2211,43 @@ export class LiteratureCatalog {
       copy.putMeta('identity', randomUUID());
       copy.grant({ read: true, write: false, send: false, autoBackup: true });
       copy.putMeta('restored-backup', JSON.stringify(backup));
+      let afterAnalysisFile = '';
+      for (;;) {
+        const versions = copy.db
+          .select()
+          .from(tables.analysisFiles)
+          .where(sql`${tables.analysisFiles.file} > ${afterAnalysisFile}`)
+          .orderBy(tables.analysisFiles.file)
+          .limit(100)
+          .all();
+        if (!versions.length) break;
+        for (const version of versions) {
+          afterAnalysisFile = version.file;
+          this.check('read');
+          if (
+            backup.exclusions?.some((entry) => 'analysisId' in entry && entry.file === version.file)
+          )
+            continue;
+          const bytes = await LibraryAnalyses.bytes(
+            join(this.directory, 'backups', id, 'analyses'),
+            version,
+          );
+          this.check('read');
+          const pinned = await contentDirectory(
+            copy.analysisStore.directory,
+            version.analysisId,
+            true,
+          );
+          if (!pinned) throw new OperationError('unavailable', '恢复正文目录缺失。');
+          await atomicPrivateFile(
+            join(copy.analysisStore.directory, version.analysisId),
+            version.file,
+            bytes,
+            pinned.identity,
+          );
+          await pinned.verify();
+        }
+      }
       let afterFile = '';
       for (;;) {
         const versions = copy.db
@@ -2103,12 +2267,15 @@ export class LiteratureCatalog {
             join(this.directory, 'backups', id, 'notes'),
             version,
           );
-          await privateDirectory(join(copy.noteStore.directory, version.noteId));
+          const pinned = await contentDirectory(copy.noteStore.directory, version.noteId, true);
+          if (!pinned) throw new OperationError('unavailable', '恢复正文目录缺失。');
           await atomicPrivateFile(
             join(copy.noteStore.directory, version.noteId),
             version.file,
             bytes,
+            pinned.identity,
           );
+          await pinned.verify();
         }
       }
       const files = new MaterialFiles(join(this.directory, 'backups', id));
@@ -2158,6 +2325,7 @@ export class LiteratureCatalog {
     this.stopping = true;
     await this.trashStore.close();
     await this.noteStore.close();
+    await this.analysisStore.close();
     await this.reading.close();
     if (this.timer) clearInterval(this.timer);
     await Promise.allSettled([...this.active.values()]);

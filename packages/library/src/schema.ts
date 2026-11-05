@@ -1,4 +1,7 @@
 import type {
+  AnalysisReceipt,
+  AnalysisSummary,
+  LibraryAnalysis,
   LibraryBatch,
   LibraryCollection,
   LibraryEntry,
@@ -201,6 +204,51 @@ export const noteVersions = sqliteTable(
     digest: text().notNull(),
   },
   (t) => [index('note_version_owner').on(t.noteId)],
+);
+
+export const analyses = sqliteTable(
+  'analyses',
+  {
+    id: text().primaryKey(),
+    sourceId: text().notNull(),
+    active: integer({ mode: 'boolean' }).notNull().default(true),
+    value: text({ mode: 'json' }).$type<AnalysisSummary>(),
+  },
+  (t) => [index('analysis_parent').on(t.sourceId, t.active, t.id)],
+);
+export const analysisVersions = sqliteTable(
+  'analysis_versions',
+  {
+    analysisId: text().notNull(),
+    revision: integer().notNull(),
+    value: text({ mode: 'json' }).$type<LibraryAnalysis>().notNull(),
+  },
+  (t) => [uniqueIndex('analysis_revision').on(t.analysisId, t.revision)],
+);
+export const analysisFiles = sqliteTable(
+  'analysis_files',
+  {
+    file: text().primaryKey(),
+    analysisId: text().notNull(),
+    requestId: text().notNull(),
+    digest: text().notNull(),
+  },
+  (t) => [index('analysis_file_owner').on(t.analysisId)],
+);
+export const analysisRequests = sqliteTable(
+  'analysis_requests',
+  {
+    requestId: text().primaryKey(),
+    libraryId: text().notNull(),
+    analysisId: text().notNull(),
+    sourceId: text().notNull(),
+    fingerprint: text().notNull(),
+    value: text({ mode: 'json' }).$type<AnalysisReceipt>().notNull(),
+  },
+  (t) => [
+    index('analysis_request_owner').on(t.analysisId),
+    index('analysis_request_source').on(t.sourceId),
+  ],
 );
 
 export const trashObjects = sqliteTable('trash_objects', {

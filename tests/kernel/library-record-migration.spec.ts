@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -36,7 +36,7 @@ const source: LibrarySource = {
 
 async function createLegacy(root: string, version = 3): Promise<string> {
   const profile = join(root, 'profile');
-  const migrationsFolder = join(root, 'v3-migrations');
+  const migrationsFolder = join(root, `v${version}-migrations`);
   const original = new URL('../../packages/library/src/migrations/', import.meta.url);
   const journal = JSON.parse(await readFile(new URL('meta/_journal.json', original), 'utf8'));
   const entries = journal.entries.slice(0, version) as { tag: string }[];
@@ -94,7 +94,7 @@ test('v3 library migration preserves CSL without inferring originals or formal k
       fileMustExist: true,
     });
     try {
-      expect(current.pragma('user_version', { simple: true })).toBe(7);
+      expect(current.pragma('user_version', { simple: true })).toBe(8);
     } finally {
       current.close();
     }
@@ -120,6 +120,153 @@ test('v3 library migration preserves CSL without inferring originals or formal k
   }
 });
 
+test('a real version-six database upgrades with a readable pre-migration copy', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-note-migration-'));
+  let catalog: LiteratureCatalog | undefined;
+  try {
+    const profile = await createLegacy(root, 6);
+    catalog = new LiteratureCatalog(profile, () => {});
+    await catalog.initialize();
+    expect(catalog.status()).toEqual({ id: libraryId, revision: 11, ...grants });
+    const copy = new Database(join(profile, 'library', 'before-migration-v6.sqlite'), {
+      readonly: true,
+      fileMustExist: true,
+    });
+    try {
+      expect(copy.pragma('user_version', { simple: true })).toBe(6);
+      expect(copy.pragma('quick_check', { simple: true })).toBe('ok');
+      expect(copy.prepare('SELECT count(*) AS count FROM __drizzle_migrations').get().count).toBe(
+        6,
+      );
+      expect(
+        copy.prepare("SELECT name FROM sqlite_master WHERE name='notes'").get(),
+      ).toBeUndefined();
+    } finally {
+      copy.close();
+    }
+    catalog.grant({ ...grants, write: true });
+    const note = await catalog.createNote(
+      { libraryId, noteId: randomUUID(), title: 'After upgrade', content: 'migrated' },
+      { kind: 'human', id: 'notes-test' },
+    );
+    expect(note.content).toBe('migrated');
+  } finally {
+    await catalog?.close();
+    await rm(root, { recursive: true });
+  }
+});
+
+test('a real v7 library upgrades to v8 without changing authority, records or Markdown note revisions', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-library-v7-records-'));
+  let catalog: LiteratureCatalog | undefined;
+  try {
+    const profile = await createLegacy(root, 7);
+    const note = {
+      id: randomUUID(),
+      sourceId: source.id,
+      title: '升级前的笔记',
+      revision: 2,
+      createdAt: source.createdAt,
+      updatedAt: source.updatedAt,
+      createdBy: { kind: 'human', id: 'v7-notes-test' },
+      updatedBy: { kind: 'human', id: 'v7-notes-test' },
+    };
+    const versions = ['# 初稿\n\n保留原文。\n', '# 修订\n\n已确认的正文。\n'].map((content) => ({
+      file: `${randomUUID()}.md`,
+      noteId: note.id,
+      digest: createHash('sha256').update(content).digest('hex'),
+      content,
+    }));
+    const current = versions[1];
+    if (!current) throw new Error('Missing current v7 note fixture');
+    const noteDirectory = join(profile, 'library', 'notes', note.id);
+    await mkdir(noteDirectory, { recursive: true });
+    for (const version of versions)
+      await writeFile(join(noteDirectory, version.file), version.content, 'utf8');
+    const noteRow = {
+      id: note.id,
+      sourceId: source.id,
+      active: 1,
+      value: JSON.stringify(note),
+      file: current.file,
+      creation: 'synthetic-v7-note-creation',
+    };
+    const sourceHistory = { ...source, revision: 6 };
+    const seed = new Database(join(profile, 'library', 'library.sqlite'));
+    try {
+      expect(seed.pragma('user_version', { simple: true })).toBe(7);
+      expect(seed.prepare('SELECT count(*) AS count FROM __drizzle_migrations').get().count).toBe(
+        7,
+      );
+      seed
+        .prepare(
+          'INSERT INTO notes(id,sourceId,active,value,file,creation) VALUES(@id,@sourceId,@active,@value,@file,@creation)',
+        )
+        .run(noteRow);
+      for (const version of versions)
+        seed
+          .prepare('INSERT INTO note_versions(file,noteId,digest) VALUES(?,?,?)')
+          .run(version.file, version.noteId, version.digest);
+      seed
+        .prepare('INSERT INTO history(sourceId,value) VALUES(?,?)')
+        .run(source.id, JSON.stringify(sourceHistory));
+    } finally {
+      seed.close();
+    }
+    for (let opening = 0; opening < 2; opening++) {
+      catalog = new LiteratureCatalog(profile, () => {});
+      await catalog.initialize();
+      expect(catalog.status()).toEqual({ id: libraryId, revision: 11, ...grants });
+      expect(catalog.get(source.id)).toEqual(source);
+      expect(catalog.history({ sourceId: source.id }).sources).toEqual([sourceHistory]);
+      expect(await catalog.note({ libraryId, noteId: note.id })).toEqual({
+        note,
+        content: current.content,
+        basis: `${note.revision}:${current.file}`,
+      });
+      await catalog.close();
+      catalog = undefined;
+    }
+    for (const [filename, version] of [
+      ['library.sqlite', 8],
+      ['before-migration-v7.sqlite', 7],
+    ] as const) {
+      const database = new Database(join(profile, 'library', filename), {
+        readonly: true,
+        fileMustExist: true,
+      });
+      try {
+        expect(database.pragma('user_version', { simple: true })).toBe(version);
+        expect(database.pragma('quick_check', { simple: true })).toBe('ok');
+        expect(database.prepare("SELECT value FROM meta WHERE key='identity'").get().value).toBe(
+          libraryId,
+        );
+        expect(
+          JSON.parse(database.prepare("SELECT value FROM meta WHERE key='grants'").get().value),
+        ).toEqual(grants);
+        expect(
+          JSON.parse(database.prepare('SELECT value FROM sources WHERE id=?').get(source.id).value),
+        ).toEqual(source);
+        expect(database.prepare('SELECT * FROM notes WHERE id=?').get(note.id)).toEqual(noteRow);
+        for (const { content, ...row } of versions) {
+          expect(
+            database.prepare('SELECT * FROM note_versions WHERE file=?').get(row.file),
+          ).toEqual(row);
+          expect(await readFile(join(noteDirectory, row.file), 'utf8')).toBe(content);
+        }
+        expect(
+          database.prepare('SELECT count(*) AS count FROM __drizzle_migrations').get().count,
+        ).toBe(version);
+      } finally {
+        database.close();
+      }
+    }
+  } finally {
+    await catalog?.close();
+    await rm(root, { recursive: true });
+  }
+});
+
 test('a future library version is rejected while its version and unfamiliar records remain inspectable', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-library-future-records-'));
   const catalog = new LiteratureCatalog(root, () => {});
@@ -133,14 +280,14 @@ test('a future library version is rejected while its version and unfamiliar reco
       database
         .prepare('INSERT INTO future_records(id,value) VALUES(?,?)')
         .run('future-source', JSON.stringify(value));
-      database.pragma('user_version = 8');
+      database.pragma('user_version = 9');
     } finally {
       database.close();
     }
     await expect(catalog.initialize()).rejects.toMatchObject({ code: 'unavailable' });
     const preserved = new Database(path, { readonly: true, fileMustExist: true });
     try {
-      expect(preserved.pragma('user_version', { simple: true })).toBe(8);
+      expect(preserved.pragma('user_version', { simple: true })).toBe(9);
       expect(preserved.pragma('quick_check', { simple: true })).toBe('ok');
       expect(
         JSON.parse(
@@ -268,7 +415,7 @@ test('v4 organization migration preserves authority receipts and forbids cross-k
     catalog = undefined;
     const current = new Database(join(profile, 'library/library.sqlite'), { readonly: true });
     try {
-      expect(current.pragma('user_version', { simple: true })).toBe(7);
+      expect(current.pragma('user_version', { simple: true })).toBe(8);
       expect(
         current
           .prepare('SELECT kind,request,value FROM record_operations WHERE requestId=?')

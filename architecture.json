@@ -185,7 +185,7 @@
       "systemAdapters": [
         { "path": "src/catalog.ts", "apis": ["fs/promises"] },
         { "path": "src/material-files.ts", "apis": ["fs", "fs/promises"] },
-        { "path": "src/notes.ts", "apis": ["fs", "fs/promises"] },
+        { "path": "src/content-files.ts", "apis": ["fs", "fs/promises"] },
         { "path": "src/pdf-execution.ts", "apis": ["fs/promises", "module"] }
       ],
       "provides": [],
@@ -316,6 +316,10 @@
         "library.list",
         "library.changeTrash",
         "library.notes",
+        "library.analyses",
+        "library.analysis",
+        "library.readAnalysis",
+        "library.analysisReceipt",
         "library.note",
         "library.createNote",
         "library.saveNote",
@@ -414,6 +418,7 @@
         "harness.execute",
         "harness.startGraph",
         "harness.executions",
+        "library.acceptAnalysis",
         "research.startGraph",
         "files.edit",
         "project.artifacts",

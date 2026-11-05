@@ -1143,10 +1143,16 @@ function LibraryContents({
                           key={
                             'attachmentId' in exclusion
                               ? `attachment:${exclusion.attachmentId}`
-                              : `note:${exclusion.noteId}:${exclusion.file}`
+                              : 'noteId' in exclusion
+                                ? `note:${exclusion.noteId}:${exclusion.file}`
+                                : `analysis:${exclusion.analysisId}:${exclusion.file}`
                           }
                         >
-                          {'attachmentId' in exclusion ? '附件资料未纳入：' : '笔记正文未纳入：'}
+                          {'attachmentId' in exclusion
+                            ? '附件资料未纳入：'
+                            : 'noteId' in exclusion
+                              ? '笔记正文未纳入：'
+                              : '分析正文未纳入：'}
                           {EXCLUSION_REASON[exclusion.reason] ?? '原因未读取'}
                         </li>
                       ))}
