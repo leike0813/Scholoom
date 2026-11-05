@@ -1,5 +1,11 @@
 # 实际交付与交接
 
+## 主线接收修复原型及后续授权（2026-11-05）
+
+49ad779的五份文档／补丁／原许可已由主线保留历史接入，未作为RIS产品交付。主线核缓存final-assessment及原补丁：47例、27接受／20结构化拒绝，三项已定位根因在缓存闭合；CJS实际入口与ESM源补丁核对、字段损失和许可证据分别保留，productionComplete=false。
+
+用户随后明确回复“允许按该范围离线接入”。准确范围为/home/joshua/.cache/scholoom-ris-writer-verification-20261105/project-integration-approval.md中的六包固定版本、editor两个直接声明、四个传递解析、唯一补丁登记及必要锁文件变化；不下载、不升级其它包，不将其扩大为任意安装／恢复。主线已把该许可交接生态线，不重复询问。当前工作包先实施固定argv公共约束，独立提交并接收后再同步推进RIS产品接线；六包尚未在项目准备，任务1.4仍未完成，change不归档。
+
 ## 当前状态与成果
 
 交付已完成的 CSL JSON／BibTeX 双向、RIS 导入及安全样式引用切片，RIS 导出缺口保留，整个 change 不归档、不 push。原起点为 `1be5fc33f5a7164dd141122997750d05cec41bbe`，本树 `leike0813/zotero-ecosystem` 起始干净；没有操作 dev 或其他工作树，也未接入主线 `8f9c471`。用户授权本树实施与独立提交，后续明确回复“允许复用并离线绑定现有版本”，仅授权 editor 声明及离线绑定项目既有 @xmldom/xmldom@0.9.12。

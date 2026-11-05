@@ -1,6 +1,6 @@
 # 执行任务
 
-本变更按主线方案A推进。第1组89a62c9已由主线接入验收；本轮派literature-workbench独占第2组及其必要领域协议／薄宿主注册，其余任务保持未完成。任务存在不构成额外依赖、系统部署或真实模型授权。
+本变更按主线方案A推进。第1组和第2组均已由主线接入验收，第2组接入为297a081；本轮派research-graph-runtime独占3.1，按当前design核真实原图并显式接纳。3.2／3.3及第4组保持未完成，不同时并写harness或application。任务存在不构成额外依赖、系统部署或真实模型授权。
 
 ```mermaid
 flowchart LR
@@ -37,4 +37,4 @@ flowchart LR
 
 ## 续做入口
 
-首片入口为graph-contracts.ts、内部registered初始化、harness runtime.send／registered执行与kernel application.authorizeGraphMaterials。依赖与所有权见design；实际执行后读取同一delivery及本任务状态再继续，不以CLI ready或工件存在当作整体验收。
+下一片入口为design“第3.1片：核验原图后显式接纳”、research现有graphCalls／verifySave、宿主acceptVerifiedAnalysis及已交付library接口。原图事实与当前操作者授权分开，原库缺证不补造；读同一delivery的主线第2组验收再继续，不以CLI ready或工件存在当作整体验收。
