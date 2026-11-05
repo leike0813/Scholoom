@@ -15,7 +15,12 @@ export {
   type IsolationProgram,
   provisionSystemReportRoot,
 } from './isolated-reports.js';
-export { atomicPrivateFile, privateDirectory, unlinkPrivateFile } from './private-files.js';
+export {
+  atomicPrivateFile,
+  ownedPrivateDirectory,
+  privateDirectory,
+  unlinkPrivateFile,
+} from './private-files.js';
 export {
   inspectPrivateResourceTree,
   type PrivateTreeSnapshot,

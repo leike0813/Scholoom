@@ -4,6 +4,8 @@
 
 本树以`7bf581f`续做第2组，用户授权持续实施及本树提交，不切换或同步工作树。独立只读审查发现候选正文通过可替换父目录按路径写入会外写；本补充为平台`atomicPrivateFile`增加可选目录身份，用私有Node子进程的固定cwd核dev/ino并完成write、sync及rename，沿既有精确unlink机制。不传身份的既有调用保持原行为，library接入在下一提交完成。
 
+公共补充`6ca2769`已提交。后续定向复核指出owner身份也必须从固定root下取得，补充`ownedPrivateDirectory`在固定root的cwd内核原root身份、按单名称创建或捕获普通child；不能通过两次可变原生路径lstat认领外部owner。`private-file-publication.spec.ts`扩为3/3通过，证据为同根`results/pinned-root`；库候选、备份及恢复将在领域提交统一接入。
+
 `node node_modules/typescript/bin/tsc -p packages/platform/tsconfig.json`及`TMPDIR=/home/joshua/.cache/scholoom/library-analysis-g2/tmp node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/private-file-publication.spec.ts --output /home/joshua/.cache/scholoom/library-analysis-g2/results/pinned-write`通过，2/2。真实磁盘夹具核原字节、坏文件名／错误目录身份拒绝，并在子进程open前替换父目录，外部目录保持空，正文只落入原固定目录。仅Linux实跑；不宣称Windows/macOS验证。此补充不含库业务或科研图接线，第2组仍在实现中，任务不提前勾选。
 
 ## 主线首片接入（2026-11-05）

@@ -102,6 +102,69 @@ export async function privateDirectory(path: string): Promise<void> {
   }
 }
 
+/** Captures/creates a child under a fixed root; no owner identity is taken through a mutable root path. */
+export async function ownedPrivateDirectory(
+  directory: string,
+  name: string,
+  root: { dev: bigint; ino: bigint },
+  create = false,
+): Promise<{ dev: bigint; ino: bigint } | undefined> {
+  if (!name || name === '.' || name === '..' || /[\\/\0:]/.test(name))
+    throw new OperationError('invalidRequest', '正文目录必须是单个名称。');
+  const script = `
+    const fs = require('node:fs');
+    try {
+      const current = fs.lstatSync('.', { bigint: true });
+      if (!current.isDirectory() || String(current.dev) !== process.argv[1] || String(current.ino) !== process.argv[2]) process.stdout.write('contentChanged');
+      else {
+        if (process.argv[4] === 'create') {
+          try { fs.mkdirSync(process.argv[3], { mode: 0o700 }); } catch (error) { if (error.code !== 'EEXIST') throw error; }
+        }
+        const owner = fs.lstatSync(process.argv[3], { bigint: true });
+        if (!owner.isDirectory() || owner.isSymbolicLink()) process.stdout.write('permissionDenied');
+        else process.stdout.write(JSON.stringify({ dev: String(owner.dev), ino: String(owner.ino) }));
+      }
+    } catch (error) { process.stdout.write(error.code === 'ENOENT' ? 'missing' : 'unavailable'); }
+  `;
+  let result: string;
+  try {
+    result = (
+      await promisify(execFile)(
+        process.execPath,
+        [
+          '--input-type=commonjs',
+          '-e',
+          script,
+          String(root.dev),
+          String(root.ino),
+          name,
+          create ? 'create' : 'inspect',
+        ],
+        {
+          cwd: directory,
+          env: nodeEnvironment(),
+          windowsHide: true,
+          timeout: 5000,
+          maxBuffer: 1024,
+        },
+      )
+    ).stdout;
+  } catch {
+    throw new OperationError('unavailable', '正文目录核验未确认。');
+  }
+  if (result === 'missing' && !create) return undefined;
+  if (result === 'contentChanged')
+    throw new OperationError('contentChanged', '正文根目录已经改变。');
+  if (result === 'permissionDenied')
+    throw new OperationError('permissionDenied', '正文目录归属异常。');
+  try {
+    const value = JSON.parse(result) as { dev: string; ino: string };
+    return { dev: BigInt(value.dev), ino: BigInt(value.ino) };
+  } catch {
+    throw new OperationError('unavailable', '正文目录核验未确认。');
+  }
+}
+
 export async function atomicPrivateFile(
   directory: string,
   filename: string,
