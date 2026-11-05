@@ -106,7 +106,64 @@ export async function atomicPrivateFile(
   directory: string,
   filename: string,
   data: string | Uint8Array,
+  identity?: { dev: bigint; ino: bigint },
 ): Promise<void> {
+  if (identity) {
+    if (!filename || filename === '.' || filename === '..' || /[\\/\0:]/.test(filename))
+      throw new OperationError('invalidRequest', '写入对象必须是单个文件名。');
+    const script = `
+      const fs = require('node:fs');
+      const crypto = require('node:crypto');
+      let temporary;
+      try {
+        const current = fs.lstatSync('.', { bigint: true });
+        if (!current.isDirectory() || String(current.dev) !== process.argv[1] || String(current.ino) !== process.argv[2]) {
+          process.stdout.write('contentChanged');
+        } else {
+          const bytes = fs.readFileSync(0);
+          temporary = '.' + crypto.randomUUID() + '.tmp';
+          const fd = fs.openSync(temporary, 'wx', 0o600);
+          try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+          if (process.platform !== 'win32') fs.chmodSync(temporary, 0o600);
+          fs.renameSync(temporary, process.argv[3]);
+          temporary = undefined;
+        }
+      } catch { process.stdout.write('unavailable'); }
+      finally { if (temporary) { try { fs.unlinkSync(temporary); } catch {} } }
+    `;
+    let result: string;
+    try {
+      result = await new Promise<string>((resolve, reject) => {
+        const child = execFile(
+          process.execPath,
+          [
+            '--input-type=commonjs',
+            '-e',
+            script,
+            String(identity.dev),
+            String(identity.ino),
+            filename,
+          ],
+          {
+            cwd: directory,
+            env: nodeEnvironment(),
+            windowsHide: true,
+            timeout: 5000,
+            maxBuffer: 1024,
+          },
+          (error, stdout) => (error ? reject(error) : resolve(stdout)),
+        );
+        child.stdin?.on('error', () => {});
+        child.stdin?.end(data);
+      });
+    } catch {
+      throw new OperationError('unavailable', '正文写入未确认，已保留现场。');
+    }
+    if (result === 'contentChanged')
+      throw new OperationError('contentChanged', '正文目录已经改变。');
+    if (result) throw new OperationError('unavailable', '正文写入未确认，已保留现场。');
+    return;
+  }
   const temporary = join(directory, `.${randomUUID()}.tmp`);
   const handle = await open(temporary, 'wx', 0o600);
   try {
