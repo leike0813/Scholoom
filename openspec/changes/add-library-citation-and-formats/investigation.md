@@ -160,6 +160,37 @@ JS
 
 项目依赖、受管固定入口／注册、容量、取消、权限、库输出和双宿主产品验收均未新增；现有主线逐项撤权与全局书目修复未改动、不重跑。任务1.4继续未完成，7/8，不归档。独立只读审查已核对缓存材料并校正汇总口径：不得将退出0、上游兼容预期或不完整的字段检查当作产品／标准／无损验收。
 
+## RIS writer 三根因修复原型（2026-11-05，实际执行）
+
+本轮基线为 `59bff43`，沿用户明确授权在原缓存根新建 `repair-prototype-v1/`。只复制既有六包，不运行安装器、下载、真实模型或服务；原包、元数据与全部反例保持。项目只保存本节、design／delivery及供审查的补丁工件，不登记依赖或接入产品，任务1.4仍未完成。
+
+### 最小实际补丁与入口
+
+[补丁工件](artifacts/citation-js-plugin-ris-0.9.0.patch) 基于真实发布包 `@citation-js/plugin-ris@0.9.0`，上游提交仍为 `51a37ce28fd3508e5cc2957b7d17794cdbad8ed0`；[随附许可](artifacts/citation-js-plugin-ris-0.9.0.LICENSE) 是原包 MIT 正文，版权为 Lars Willighagen 2015–2026，没有修改或补写许可。CJS／ESM 各两处语义改动：ID converter移除`.slice(0,20)`；原text formatter移除70个UTF-16单元的折行替换。apply_patch同时为四个原本无末行换行的发布文件补了EOF换行，该机械差异如实进入补丁。`git apply --check` 对原包通过；工件未注册到项目包管理器。
+
+缓存 `writer.mjs` 是固定纯CSL数组原型入口：在构造Cite前验证纯JSON树、输入容量、有效Unicode及C0/C1控制字符／Unicode行分隔符，要求明确字符串正式键，不缩写、不修剪、不生成键；CR/LF、NUL等输入返回`{ok:false,error:{code,reason,path,message}}`，不发布text。序列化仍调用修复后的公开**文本writer**，没有从object输出手写RIS serializer。固定`forceType: @csl/list+object`，只对自身生成的RIS用既有`@ris/file`解析器做逐字段往返比较；对象URL字段只当数据，不接受调用方URL／文件／插件／程序输入。
+
+损失诊断采用`candidateRoundTrip`阶段，不把Cite自带reader的改变全归因于writer；真实独立Pandoc另与原输入比较，记录`independentReaderRoundTrip`。生产结果仍拟沿现有text／warnings契约，原型额外结构化诊断仅供核查。无诊断或基线成功均不是无损证明。
+
+### 实际结果、失败保留与边界
+
+最终 `repair-prototype-v1/run-3/` 为 **47例通过，27接受、20结构化拒绝**。原32输入逐字复用，修复后的键预期使用完整原键；新增回归限实际控制字符、非法Unicode、缺键、长键／长题名、纯数组及共享引用边界。所有接受样本经实际Quarto Pandoc3.8.3解析；输入不变、TI整行及UTF-8完整、记录数和完整正式键均核对，字段损失另行诊断。没有以全部拒绝困难样本过关。
+
+| 根因／样本 | 修复后的实际结果 |
+| --- | --- |
+| 20／21单元、同前20的两个长键、非BMP键、125单元键 | 完整ID保持，不碰撞、不由reader追加生成键；21单元代理对不再被截断。缺键／空键明确失败 |
+| 70／71／140／141单元题名、216单元中文／非BMP题名 | 原值作为完整TI行写出；跨原折行边界的非BMP字节完整，独立reader能解析。值内ID／TY形状不再成为新标签或额外记录 |
+| LF／CRLF／单独CR的跨记录、同记录ID／DO及作者字段注入 | 固定入口按字段路径返回invalidRequest，不发布输出；NUL、其它所列控制字符、嵌套未知字段中的控制字符及非法代理项同样拒绝，源输入不变 |
+| 字段表达与诊断 | 正常中文、多作者、DOI及完整DA仍保留。姓名粒子、日期范围尾端／literal、DOI规范化／省略、未知字段产生逐字段候选往返诊断；season即使已进入DA也有往返差异。真实Pandoc另丢月日／season、改变测试姓名given/suffix；这些不冒称writer没写出 |
+| 值内`  - ` | 原writer文字完整；Cite自身reader会截断该值，Pandoc会合并双空格。手写独立RIS样本确认后，分别保存两种reader差异并诊断；没有通过改写用户文字修复reader |
+| 固定纯对象路径网络 | 模块加载、writer及生成RIS的诊断解析过程中，HTTP/TCP/DNS/fetch/undici观察调用为0。真实方法未mock；本轮不启动监听服务／接收器，结论限这些固定样本的零观察调用，不扩大为通用外发证明 |
+
+首轮46例中两项“reader题名字节不变”预期失败，保留于原型根results和`round1-sources/`。追加手写独立reader空格样本后，更正损失归属及reader兼容预期，未改writer输出；第二轮46例保留于`run-2/`／`round2-sources/`。独立复核另发现JSON共享引用可在长度检查前放大、runner将null退出码当成功：前者在序列化前拒绝共享／循环对象图，并加小样本回归；后者显式要求code=0、无signal、观察器已载入且网络调用为0。自有child的SIGTERM回归使runner返回1，结果在`signal-check/`，不将终止当通过。最终复核确认两项闭合，无剩余已知阻塞；未进行无边界安全认证。
+
+证据根：`/home/joshua/.cache/scholoom-ris-writer-verification-20261105/repair-prototype-v1/`。`source-receipt.json`核251个原始文件哈希未变，六包副本仅四个声明的发布文件改变；补丁SHA-256为`57356cd0e84fa3f2423e07c4bac32820a2d85a792c89c9d365135dba84908f17`。实际运行的是CJS发布入口，等价ESM改动仅完成源补丁核对，不宣称单独加载验收。`final-assessment.json`记录三根因在缓存原型闭合、productionComplete=false及lossless=false；README保留命令、复放方式和前两轮失败，原反例不覆盖。
+
+原六包闭包与许可声明不变，date/name缺独立许可正文仍未闭合，没有编造文本。当前仅能进入 [design的待批准生产接入方案](design.md)，不能勾选1.4、开放产品RIS或宣称受管授权／取消／库UI／分发已验收；本轮到此停止。
+
 [C1]: https://github.com/citation-js/citation-js/blob/51a37ce28fd3508e5cc2957b7d17794cdbad8ed0/packages/plugin-ris/package.json
 [C2]: https://github.com/citation-js/citation-js/blob/51a37ce28fd3508e5cc2957b7d17794cdbad8ed0/packages/core/package.json
 [C3]: https://github.com/citation-js/citation-js/blob/51a37ce28fd3508e5cc2957b7d17794cdbad8ed0/LICENSE.md

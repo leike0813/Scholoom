@@ -80,3 +80,21 @@ XML 接入后的最终增量证据（隔离根 `/home/joshua/.cache/scholoom-cit
 独立 `gpt-6.1-sol high` 只读复核确认主要边界有证据，并要求上述退出码、兼容预期、字段损失与网络范围口径校正，已纳入同一记录。没有候选源码修复、生产受管入口／broker／库／UI验收、分发或跨平台证据；现有主线P2修复及既有回归保持。到本轮候选可行性与未闭合边界明确即停止，不自动扩展其它功能。
 
 收尾实际检查：`openspec validate add-library-citation-and-formats --strict`、`git diff --check`通过；9个本地文档链接存在，文档秘密模式扫描无匹配。写集仅上述3份文档，根／editor manifest、pnpm-lock及tasks逐字与`6ff9e9a`核对一致，7/8且1.4未勾；只读核对自有回环端口已释放。不重建旧产物或重复旧内核／双宿主矩阵。
+
+## RIS 三根因修复原型与接入方案（2026-11-05）
+
+本轮基线`59bff43`，没有同步dev或接入其它树变更。用户明确授权在既有缓存下新建隔离副本、用apply_patch做最小修复和可审查方案；未运行安装器／下载／模型／服务。项目写集为本change三份文档及补丁／原MIT许可工件，未登记patchedDependencies或改生产源码／依赖／锁，tasks保持7/8、1.4未完成。生产待批准文件、封闭内部入口及验证方案见同一 [design](design.md)，实验事实及损失归属见 [investigation](investigation.md)。
+
+新证据根`/home/joshua/.cache/scholoom-ris-writer-verification-20261105/repair-prototype-v1/`。只以Node fs.cp复制原六包到新目录，先记录原件哈希，再用apply_patch改CJS／ESM各两行语义：完整ID和去掉70单元折行；没有重写text formatter。最小补丁与原许可证在`artifacts/`可审查，未装进产品。固定纯JSON数组入口在序列化前拒绝控制字符／非法Unicode／缺键等，保留错误码、原因和字段路径；不静默清洗用户文字。候选及独立reader的损失分别诊断，不用基线true冒充无损。
+
+实际命令／结果：
+
+- `node <新证据根>/run.mjs` → `run-3-controller.log`／`run-3/`，0：最终47例、27接受／20结构化拒绝；所有接受例使用本机既有Quarto Pandoc3.8.3独立解析，此缓存runner不是生产ManagedNode验收。完整长键不碰撞、长中文／非BMP文本正常可用，原注入输入不发布text；实际方法观察到HTTP/TCP/DNS/fetch/undici调用0，观察器在候选加载前载入，不启动监听服务或mock响应，范围限该固定路径。
+- 首轮`run.log`／根results为46例中两条reader空格预期失败，`round1-sources/`和结果均保留。用手写RIS经真实Pandoc确认空格归一；Cite自带reader另截断值内分隔形状。更正诊断层次与reader预期后`run-2/`46例通过，未改写writer文本；保留`round2-sources/`。不能把候选自读改变都归因于writer，也不隐去这些失败。
+- `node <新证据根>/run.mjs --signal-check` → `signal-check/`，**1（预期拒绝成功）**：只让自有child接收SIGTERM，明确code=null／signal=SIGTERM不能通过。独立只读审查发现的另一个问题是对象共享引用在JSON.stringify前可放大；现已前置拒绝重复／循环引用，并以小型共享图回归，未运行内存膨胀样本。最终源码复核确认两项must-fix闭合。
+- 在原发布包目录执行`git apply --check <新证据根>/citation-js-plugin-ris-0.9.0.patch`，0。`node <新证据根>/verify-originals.mjs` → `source-receipt.json`，0：251原文件未变，六包副本仅四个发布文件有声明改动；patch SHA-256为`57356cd0e84fa3f2423e07c4bac32820a2d85a792c89c9d365135dba84908f17`。版权及已有许可原文不改，date/name许可正文缺项不编造。
+- `node <新证据根>/assess-prototype.mjs` → `final-assessment.json`／`assessment.log`，0：`THREE_IDENTIFIED_ROOT_CAUSES_CLOSED_IN_CACHE_PROTOTYPE`，productionComplete=false／task14Complete=false／lossless=false。CJS实际入口已测；ESM仅源补丁核对。缓存README保留实际命令、重放方法和未覆盖边界。
+
+本轮达到“已定位三根因有真实修复、原型／生产差距与具体批准范围可审查”的停止条件。原发布text writer直接拒收的历史结论不撤回，修复版仅为下一实施候选；date/name归属／许可正文、项目六包与patch锁定、固定受管入口注册、权限／容量／取消／unknown、真实库／双宿主和分发仍是生产前置。未重跑旧绿色矩阵，不归档、不push，不自动继续产品接入。
+
+收尾检查：`openspec validate add-library-citation-and-formats --strict`、`git diff --check`通过；16个本地文档链接存在，秘密模式扫描无匹配。工件逐字匹配已测cache patch和原包MIT许可；再核251个原文件哈希不变。根／editor manifest、workspace配置、pnpm锁及tasks与`59bff43`一致，当前写集仅三文档＋patch／许可，不包含生产文件或缓存运行工件。
