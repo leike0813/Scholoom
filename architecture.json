@@ -305,6 +305,7 @@
         "research.graphs",
         "research.graph",
         "research.graphCalls",
+        "research.acceptAnalysis",
         "research.method",
         "research.attempts",
         "research.invoke",
@@ -332,6 +333,7 @@
         "library.record",
         "library.commitRecords",
         "library.commitResult",
+        "library.attachment",
         "library.batch",
         "library.batches",
         "library.resume",
@@ -401,6 +403,7 @@
         "@scholoom/protocol/projects",
         "@scholoom/protocol/execution",
         "@scholoom/protocol/resources",
+        "@scholoom/protocol/library",
         "@scholoom/platform/node"
       ],
       "systemAdapters": [
@@ -419,6 +422,9 @@
         "harness.startGraph",
         "harness.executions",
         "library.acceptAnalysis",
+        "library.analysisReceipt",
+        "library.analysis",
+        "library.attachment",
         "research.startGraph",
         "files.edit",
         "project.artifacts",

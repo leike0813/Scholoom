@@ -3135,6 +3135,37 @@ export class Harness {
                       ),
                   },
                   {
+                    name: 'accept_library_analysis',
+                    description:
+                      '仅在用户明确要求保存到文献库时，核验已完成的原分析并接纳。当前会话可采用同项目另一会话的原图；libraryId只是目标，缺少原库或成果证明会拒绝。复用稳定requestId和analysisId；结果未知时按原选择再次查询，不更换身份或重跑模型。purpose是采用用途，不表示原分析已围绕该问题执行。',
+                    schema: {
+                      ...researchOperations['research.acceptAnalysis'].params,
+                      properties: Object.fromEntries(
+                        Object.entries(
+                          researchOperations['research.acceptAnalysis'].params.properties,
+                        ).filter(([key]) => key !== 'projectId' && key !== 'sessionId'),
+                      ),
+                      required: researchOperations[
+                        'research.acceptAnalysis'
+                      ].params.required.filter((key) => key !== 'projectId' && key !== 'sessionId'),
+                    },
+                    func: async (
+                      input: Omit<
+                        import('@scholoom/protocol/research').ResearchInputs['research.acceptAnalysis'],
+                        'projectId' | 'sessionId'
+                      >,
+                    ) => {
+                      this.checkExecutionContext(fileContext);
+                      return JSON.stringify(
+                        await research['research.acceptAnalysis']({
+                          ...input,
+                          projectId: project.id,
+                          sessionId: run.sessionId,
+                        }),
+                      );
+                    },
+                  },
+                  {
                     name: 'start_research_workflow',
                     description:
                       '将用户要求的科研工作交给已发现的预设流程。先读取实际材料取得Evidence，按schema组织配置。交接返回queued后结束本轮，宿主确认当前执行退出后开始流程；queued不表示成果完成。结果未知先查询原调用，不能改身份重放。',

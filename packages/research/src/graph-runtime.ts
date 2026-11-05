@@ -114,7 +114,7 @@ export class ResearchGraphRuntime {
         .from(attempts)
         .where(eq(attempts.id, graphArtifactOperation(input.invocationId, 'call')))
         .get()?.value;
-      if (prior && 'kind' in prior && prior.restoredFromProjectId)
+      if (prior && 'kind' in prior && prior.kind === 'graph' && prior.restoredFromProjectId)
         throw new OperationError('unavailable', '恢复副本需要核查材料与成果后发起新调用。');
       const check = await request.authorize(input, context);
       const accepted = await ports.executions({
@@ -186,7 +186,8 @@ export class ResearchGraphRuntime {
         .run();
     });
     const call = db.select().from(attempts).where(eq(attempts.id, id)).get()?.value;
-    if (!call || !('kind' in call)) throw new OperationError('unavailable', '科研图调用记录无效。');
+    if (!call || !('kind' in call) || call.kind !== 'graph')
+      throw new OperationError('unavailable', '科研图调用记录无效。');
     const {
       kind: _kind,
       id: _id,
@@ -309,7 +310,7 @@ export class ResearchGraphRuntime {
       .all();
     const calls: ResearchOutputs['research.graphCalls']['calls'] = [];
     for (const row of rows.slice(0, limit)) {
-      if (!('kind' in row.value)) continue;
+      if (!('kind' in row.value) || row.value.kind !== 'graph') continue;
       const call: ResearchGraphCall = row.value;
       const view: ResearchOutputs['research.graphCalls']['calls'][number] = {
         call,

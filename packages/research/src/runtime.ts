@@ -18,6 +18,7 @@ import {
   type ResearchRequest,
 } from '@scholoom/protocol/research';
 import { and, desc, sql } from 'drizzle-orm';
+import { AnalysisAcceptance, type AnalysisAcceptancePorts } from './analysis-acceptance.js';
 import { ResearchContent } from './content.js';
 import { type ResearchGraphPorts, ResearchGraphRuntime } from './graph-runtime.js';
 import { ResearchGraphs } from './graphs.js';
@@ -40,6 +41,7 @@ export type ResearchPorts = {
   session: ResearchSessionPort;
   execute: (execution: CapabilityExecution, context: CallContext) => Promise<void>;
   graphs?: ResearchGraphPorts;
+  analyses?: AnalysisAcceptancePorts;
 };
 const now = () => new Date().toISOString();
 
@@ -47,6 +49,7 @@ export class ResearchRuntime {
   readonly content = new ResearchContent();
   readonly graphs: ResearchGraphs;
   readonly graphCalls: ResearchGraphRuntime;
+  readonly analyses: AnalysisAcceptance;
   private active = new Set<string>();
   private initialized = new Set<string>();
   private executing = new Map<
@@ -67,6 +70,11 @@ export class ResearchRuntime {
     graphs: readonly ResearchGraph[] = [],
   ) {
     this.graphs = new ResearchGraphs(graphs);
+    this.analyses = new AnalysisAcceptance(
+      (projectId) => this.records(projectId),
+      ports.graphs,
+      ports.analyses,
+    );
     this.graphCalls = new ResearchGraphRuntime(
       this.graphs,
       (projectId) => this.records(projectId),

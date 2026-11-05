@@ -1,5 +1,49 @@
 # 实际交付与交接
 
+## 第3.1片：原图核验与显式接纳（2026-11-05）
+
+本树基线`f92c98b`，开工clean；用户明确只实施tasks3.1并授权独立提交，不再次同步／切分支、push或归档。本片已完成本树验证，待主线接入；仅勾3.1，整体为**6/10部分交付**，保留下文既有主线验收、首败及边界。没有修改library存储／迁移、platform、manual适配、editor、renderer、源Skill／Python快照或图@1/stateFormat。
+
+实际接线对应[design第3.1片](design.md#第31片核验原图后显式接纳)：公共`research.acceptAnalysis`输入当前`projectId/sessionId`、原`originSessionId/invocationId/runId`以及目标`libraryId/requestId/analysisId/expectedRevision/purpose`，拒绝自由正文、actor、method、model和provenance。普通Agent工具为`accept_library_analysis`，宿主绑定当前项目／会话，只在明确保存意图下使用；人工经同一认证JSON-RPC操作。图完成本身不入库，保存不再调用模型。purpose是项目采用用途，不能倒推@1执行了问题定向分析。
+
+research从自己的GraphCall、原instruction及指定已完成run核图／配置／材料一致、原`run.graph.libraryId`、唯一库原文ref/basis、实际contentReads和run.modelConfig；每个模式按真实角色复用verifySave核FileEdit.afterEvidence、原execution来源和project.artifacts关联，再按确切basis读取实际完整内容。full七角色、score_only两角色均不得跨run拼接；process只随已核角色保存。方法映射限定已固定的@1：源提交`c5951a302ef052dee67f8acec2ca570eda4b7851`、runner`1.2.0`，依据沿[原包说明](../../../packages/research/workflows/literature-analysis-graph/README.md)与原转换delivery；没有默认模型、当前库／会话出处回填或历史文件fallback。
+
+当前操作者／执行保留在宿主核验闭包，继续经`acceptVerifiedAnalysis → library.acceptAnalysis`发布，原图出处保持旧session/run；同项目新会话可接纳旧图。Agent读操作沿既有harness身份，当前执行、项目信任和库read/write/send在异步后及发布临界区复核。人工保存不要求启动模型。库回执沿现有公共操作读取，不需要扩大library DTO／回执或增加ledger。
+
+稳定选择与发布尝试标记复用research_attempts JSON，以`analysis-acceptance`独立kind及哈希操作命名空间保存，不保存库正文或第二份回执。并发同身份异参拒绝、同参提示核查；已提交时先查原request和确切revision，后续修订或原项目产物移走不触发重新发布。prepared／已尝试但无回执均只查询，不换身份、不自动重放。graph／material查询严格筛选kind，恢复副本保留来源且拒绝原请求或旧图的新接纳。
+
+项目采用文件固定为`research/analysis-adoptions/<requestId>.md`，只存库成果／确定修订指针、用途和原调用依据。宿主沿当前context与原项目串行保存／创建回执，用稳定research操作owner核原请求；正文由冻结选择生成，等价字段顺序不改创建输入。不覆盖占用文件、不凭同文认领、不另选路径。返回独立`library`与`adoption`结果；库已提交而文件失败／未知时保留库成果，只补原文件操作。该文件不作为库读取的依赖，也没有库到项目反向表。
+
+本片补齐proposal完成判据2中“明确接纳和独立库读取”及判据3的research编排保护；跨项目发现／共同资源重开、UI、完整双宿主路径仍未完成，不能据本片声称整个proposal已验收。
+
+### 实际文件与验证
+
+| 文件范围 | 本片责任 |
+| --- | --- |
+| protocol research-contracts／business-types | 同源公共操作与生成类型映射；直接复用library原参数／回执schema，不复制DTO |
+| research analysis-acceptance／schema／runtime／graph-runtime | 冻结选择、核验原图、回执优先及独立采用结果；旧查询kind收窄，恢复复用原records保护，无新表 |
+| kernel application／architecture | 真实材料归属、当前授权、既有受信发布及稳定项目创建接线；补必要harness／research消费声明 |
+| harness runtime／tests/kernel/analysis-acceptance.spec.ts／docs/development.md | 一个普通Agent工具、真实Graph／worker／Python／库／人工RPC及异常回归，实际入口说明 |
+
+证据根为`/home/joshua/.cache/scholoom/analysis-acceptance-3.1/`，输入／profile／TMPDIR／输出均在其持久cache下。Linux、Node24.12.0、TypeScript7.0.2、Playwright1.63.0；指定既有`/home/joshua/.cache/scholoom/literature-analysis-graph/venv/bin/python`实际导入Jinja2 3.1.6、jsonschema4.26.0，运行时明确设置`SCHOOLOOM_LITERATURE_PYTHON`，没有解释器缺省skip。
+
+| 实际命令／入口 | 结果与证据 |
+| --- | --- |
+| 直接Node/tsc按依赖重建protocol、platform、broker、client、projects、models、programs、editor、harness、library、research、kernel；运行editor两项资源构建、research build-resources，复制programs inspect-lock、library及kernel migrations与architecture | 通过；results/build-*.log。最初editor缺少锁定xmldom链接而失败，后使用cache editor.tsconfig.json选择本树已安装0.9.12；不安装或修复node_modules、不据旧dist声称通过 |
+| `node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/analysis-acceptance.spec.ts --workers 1 --reporter=list,json --output <证据根>/results/accepted`，设置上述Python、TMPDIR、cache resolver及SCHOOLOOM_TEST_WORKER_ENTRY | **2/2通过**，results/accepted.json／accepted。full经真实认证JSON-RPC、score_only经普通Agent工具；两者都由生产TS GraphFactory／worker、共同harness语义consumer及真实Python桥生成角色，再经broker／SQLite／真实库文件发布并逐角色读同文。保存期间模型请求数不增。另核稳定异参／并发、原revision1在revision2之后查回、缺角色／错edit／缺库绑定／缺模型、当前Agent撤权、占用文件保全、库成功但文件失败／提交后回执丢失、重启／恢复副本。prepared仅在读取回执边界替换返回，不宣称本片模拟了库崩溃窗口 |
+| 同直接Playwright入口运行research-graphs.spec.ts、execution-history.spec.ts、library-analysis.spec.ts、library-analysis-rpc.spec.ts，`--workers 1 --reporter=list,json --output <证据根>/results/regression` | **42/42通过**，results/regression.json／regression；含既有原run／库身份、保存／关联、取消撤权、稳定库请求与旧历史保护。库模块的synthetic provenance仍只作为其原模块测试，不计作真实Graph接纳证据 |
+| 直接tsc --noEmit检查protocol、harness、research、kernel及cache tools.tsconfig.json；定向Biome、architecture、OpenSpec严格检查和git diff --check | 通过；results/accepted-type-*.log、check-*.log。tools配置把已安装xmldom的index.d.ts显式映射；初始根工具类型检查的缺链接错误保留。Biome为26条warning、无error；架构14 modules／320 files／0 findings／0 exceptions |
+
+cache resolver仅把缺链接的xmldom解析到锁定已安装副本；cache worker先加载该resolver，再导入本树重建的原`apps/kernel/dist/execution-worker.js`，未替换图／harness／工具业务。外部模型HTTP使用已有合成文献响应；真实模型、科研语义质量、PDF路径、UI和其他平台分发不在本轮验证范围。没有外部Agent代写角色、构造provenance冒充完整接线、开发服务器或依赖安装。
+
+### 首败、审查与剩余接缝
+
+初始测试导入根目录未声明的better-sqlite3导致未收集用例；改为原测试惯例createRequire(kernel package)后运行。integration-first为1/2，full通过，score_only在已撤权会话再次请求时受控响应把旧工具记录当成已完成；改用独立当前会话后score-second仍0/1，真实失败诊断为harness缺少`library.attachment`消费声明，补相应architecture后integration-final为2/2。随后补真实JSON-RPC和并发异参保护，最终accepted仍2/2。前述JSON、trace和隔离输入均保留，未覆盖或把首轮写为全绿。
+
+原生独立gpt-6.1-sol/high只读接口审查发现Agent读取使用research身份会被现有资源授权拒绝，以及用途字段顺序可改变采用正文；已改为现有harness消费身份、从冻结selection生成输入，并加实际Agent／等价顺序回归。有限复核未见剩余P1/P2或实质契约缺口；审查者没有代跑测试，最终接受来自上述本树实跑。收尾自查另将进行中的选择保存在active Map，同身份异参立即拒绝，相同请求仍提示未知；定向并发回归通过。
+
+下一步由主线接收本提交并独立接入验收，再安排tasks3.2共同只读ResourceRef、3.3产品发现／人工动作及第4组双宿主整合。这里没有提前接renderer、RIS或整个入库维护；prepared真实崩溃窗口沿库既有交付，本片只验证research消费不会重放。缺原库证明／跨run拼接的历史依然不能接纳，保留原项目成果且不自动重跑。本树至此停止，不归档。
+
 ## 主线第2组接入验收（2026-11-05）
 
 主线在7bf581f上接入da36c8e及三个公共补充提交，无合并冲突。完成库成果第2组的主线验证，整体仍为5/10，3／4组未交付、不归档。用户持续授权接入、修复、提交及下一阶段分派，原有artifacts进度文件保持不动。
