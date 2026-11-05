@@ -6,6 +6,8 @@
 
 公共补充`6ca2769`已提交。后续定向复核指出owner身份也必须从固定root下取得，补充`ownedPrivateDirectory`在固定root的cwd内核原root身份、按单名称创建或捕获普通child；不能通过两次可变原生路径lstat认领外部owner。`private-file-publication.spec.ts`扩为3/3通过，证据为同根`results/pinned-root`；库候选、备份及恢复将在领域提交统一接入。
 
+固定root补充为`72baeff`。联合矩阵首轮39/42，3项在execFile竞态夹具包装下未到达预期文件动作：根捕获使用promisify依赖原execFile的custom属性，包装后结果形状改变。改为与已有精确unlink一致的显式回调读取stdout；原竞态及平台／描述相关定向8/8通过，证据`results/launch-receipt-fixed`。首轮失败保留在`results/kernel-final`及同名JSON，不以修改测试期望掩盖。
+
 `node node_modules/typescript/bin/tsc -p packages/platform/tsconfig.json`及`TMPDIR=/home/joshua/.cache/scholoom/library-analysis-g2/tmp node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/private-file-publication.spec.ts --output /home/joshua/.cache/scholoom/library-analysis-g2/results/pinned-write`通过，2/2。真实磁盘夹具核原字节、坏文件名／错误目录身份拒绝，并在子进程open前替换父目录，外部目录保持空，正文只落入原固定目录。仅Linux实跑；不宣称Windows/macOS验证。此补充不含库业务或科研图接线，第2组仍在实现中，任务不提前勾选。
 
 ## 主线首片接入（2026-11-05）

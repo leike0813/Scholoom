@@ -128,8 +128,8 @@ export async function ownedPrivateDirectory(
   `;
   let result: string;
   try {
-    result = (
-      await promisify(execFile)(
+    result = await new Promise<string>((resolve, reject) => {
+      execFile(
         process.execPath,
         [
           '--input-type=commonjs',
@@ -147,8 +147,9 @@ export async function ownedPrivateDirectory(
           timeout: 5000,
           maxBuffer: 1024,
         },
-      )
-    ).stdout;
+        (error, stdout) => (error ? reject(error) : resolve(stdout)),
+      );
+    });
   } catch {
     throw new OperationError('unavailable', '正文目录核验未确认。');
   }
