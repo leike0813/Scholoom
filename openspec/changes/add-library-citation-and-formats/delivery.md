@@ -104,3 +104,32 @@ XML 接入后的最终增量证据（隔离根 `/home/joshua/.cache/scholoom-cit
 本轮达到“已定位三根因有真实修复、原型／生产差距与具体批准范围可审查”的停止条件。原发布text writer直接拒收的历史结论不撤回，修复版仅为下一实施候选；date/name归属／许可正文、项目六包与patch锁定、固定受管入口注册、权限／容量／取消／unknown、真实库／双宿主和分发仍是生产前置。未重跑旧绿色矩阵，不归档、不push，不自动继续产品接入。
 
 收尾检查：`openspec validate add-library-citation-and-formats --strict`、`git diff --check`通过；16个本地文档链接存在，秘密模式扫描无匹配。工件逐字匹配已测cache patch和原包MIT许可；再核251个原文件哈希不变。根／editor manifest、workspace配置、pnpm锁及tasks与`59bff43`一致，当前写集仅三文档＋patch／许可，不包含生产文件或缓存运行工件。
+
+## 独立公共补充：宿主固定 argv（2026-11-05）
+
+活动基线保持 `49ad779f3b11981d61dc86f9e986c818bcc839b7`，本轮未同步／切分支，未操作 dev 或其它树。按用户明确授权实施 design 末节的独立公共补充，写集仅 `apps/kernel/src/commands.ts`、原 `tests/kernel/managed-commands.spec.ts`／`platform-command-contracts.spec.ts` 和本 change 的 design／tasks／delivery。没有改 protocol、manual、library、schema／migrations、manifest、lock、patchedDependencies 或 RIS entry，没有安装／下载包。
+
+实际行为：宿主 executable 登记支持原 string 或 `{ executable, fixedArgs }`。string 保留普通 caller argv；固定项要求 caller args 为空，宿主 args 包含固定 entry 和全部参数，连原样重传也拒绝。prepare／execute／start 共用解析和按值复核；受理时复制请求，等待后及实际派发前重新核对程序路径、固定类别／参数、workspace 和原调用／授权执行身份。等值描述／身份重建可用，原对象参数修改、程序切换、固定项降为 string、workspace／有效实例／caller 身份变化均拒绝。execute 和 start 共用 beforeLaunch 后再次确认，沿原 ProcessAdmission、runCommand、ManagedNode，未新增进程管理或任意 Node 入口。原 beforeLaunch 的真实资源检查责任不改变，不承诺对外部文件替换作完整 OS 级拦截。
+
+证据根 `/home/joshua/.cache/scholoom-fixed-argv-20261105/`；本机 Linux、Node v24.12.0。所有命令在本树执行，使用已安装入口，无 pnpm exec／依赖恢复。受影响生产构建为 `node node_modules/typescript/bin/tsc -p apps/kernel/tsconfig.json`（0），测试实际导入重建后的 `apps/kernel/dist/commands.js`。
+
+实际验证与可复放入口（下列 `<cache>` 指上述证据根；测试均设 `TMPDIR=<cache>`）：
+
+- `node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/managed-commands.spec.ts tests/kernel/platform-command-contracts.spec.ts --output <cache>/targeted-final`：**44/44**，日志 `targeted-final.log`。覆盖空参数合法固定执行、替换／追加／caller 脚本拒绝、两个真实 broker 通用入口、队列绑定／撤权／取消、等值重建／请求修改、异步 beforeLaunch／launchInput 后复核；原普通合法命令、application 绑定、真实执行失效与启动期间拒绝继续通过。固定 command／program 的实际进程树取消确认、故意仅杀本轮自有 controller 后 outcomeUnknown／占用保留通过，不从根 PID 消失推断停止。
+- `node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/command-observation.spec.ts tests/kernel/process-admission.spec.ts tests/kernel/program-runtime.spec.ts --output <cache>/related`：**23/23**，日志 `related.log`。普通 string 的流式 Unicode 输出、programCancel／停止、容量准入和未知归属回归通过。program-runtime 使用其既有领域端口替身，只证明相应独立模块行为；真实命令停止证据来自上项及 command-observation。
+- `node node_modules/@playwright/test/cli.js test --config playwright.kernel.config.ts tests/kernel/program-runs.spec.ts --grep 'manual program runs|a silent program|moving a queued entry|Agent parent cancellation and handoff' --output <cache>/program-integration`：**7/7**，日志 `program-integration.log`。真实宿主程序／CSV、静默程序取消后代、排队入口替换拒绝、Agent 父取消与 handoff 四种既有场景保持；未选会准备 Python 环境的用例。
+- `node node_modules/typescript/bin/tsc --noEmit -p apps/kernel/tsconfig.json`、`node node_modules/typescript/bin/tsc --noEmit -p tsconfig.tools.json`：均0，日志 `kernel-types.log`／`tools-types.log`。
+- `node scripts/check-architecture.ts`：0，**14 modules／313 files／0 findings／0 exceptions**，日志 `architecture.log`；无新增原生适配或系统访问豁免。
+- `node node_modules/@biomejs/biome/bin/biome check apps/kernel/src/commands.ts tests/kernel/managed-commands.spec.ts tests/kernel/platform-command-contracts.spec.ts`：0，3文件无警告，日志 `biome.log`。`openspec validate add-library-citation-and-formats --strict`、`git diff --check` 通过。
+
+首次结果与审查：首轮41项全部通过（`playwright-first/.last-run.json`），独立审查建议后加异步 bootstrap 变更、program 实际取消／unknown，最终44项通过。首次 Biome check 因测试排版失败，并报告一个新增非空断言及四个既有未使用导入；已用 apply_patch 修排版、改显式断言并移除该文件无用导入，最终无警告。格式化补丁转换首次因 hunk 标记不兼容被 apply_patch 拒绝、未落盘；规范标记后接入成功。无业务测试失败被隐去或用 mock 放行。
+
+独立只读审查使用 `gpt-6.1-sol / high`：未发现必须修复的绕过或回归；其54条内存断言只作补充，不当作真实进程证据。补充回归再次只读审查无实质问题，实际执行结果以上述正式测试为准。源码自查覆盖共享入口、所有直接调用者及原授权／停止路径。
+
+真实／替身：固定程序是宿主提供的当前 `process.execPath`＋仓库既有合成 `tests/fixtures/domain-execution-worker/command.mjs`；执行、broker、队列、原生监督及停止是真实生产路径，fixture workspace 授权是受控替身。已有 KernelApplication 的 Agent 测试仅外部模型使用 `createModelServer` 本机隔离动态端口与 synthetic key；没有真实模型调用或开发服务器，测试自行关闭所拥有服务与进程，未知故障仅核查／收尾本轮拥有的 ManagedNode。
+
+后续授权：用户本轮明确补充“允许按该范围离线接入”，已读取 `/home/joshua/.cache/scholoom-ris-writer-verification-20261105/project-integration-approval.md`，精确六包／唯一 plugin-ris 补丁、离线与禁脚本／其它包限制已写入 design 授权补记。该许可持续有效，不再次索取；本轮依然不执行项目依赖准备。date/name 官方许可／归属补证本轮未做，不把既有缺项或依赖授权当作分发已通过。
+
+停止于本公共补充：tasks 第4节完成后整体 **9/10**，仅1.4未完成；RIS 产品导出仍 unavailable，未运行真实 RIS entry、未重建 UI／分发包、未重跑 Browser／Electron 或三平台矩阵。本轮无 UI 改动，这些不替代后续产品接线／分发验收。后续由主线接收本独立提交并同步后再下发完整接入，保持原库键／权限权威及并行写集边界；不归档、不 push、不继续安装或产品接线。
+
+提交前核对：写集恰为上述6文件，`git diff --check`及秘密模式扫描通过；根／editor manifest、pnpm-lock、workspace配置与49ad779逐字一致。`receipt.json`保存范围及实际结果摘要，`apply-final.json`为9/10且仅1.4未完成；提交仅显式暂存该6文件，缓存日志／构建产物不进入Git。

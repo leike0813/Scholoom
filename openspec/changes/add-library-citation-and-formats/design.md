@@ -62,7 +62,7 @@ sequenceDiagram
 
 主线接入时，Agent批次授权回调由ingest与resume共用，每项写入前复查原执行、项目信任及库read/send。全局书目操作在editor临时workspace绑定宿主可信workDomain；受管命令只接受同application会话及完整执行身份的绑定，普通工具／程序workspace无此声明仍拒绝全局执行，targetRead继续拒绝。固定Pandoc参数和原容量／取消／未知结果保证保持。
 
-RIS writer 的两个复用候选、精确依赖范围及实际缓存验证见 [investigation 的任务1.4](investigation.md)。六包仅获准在缓存准备，32例原始探针明确了键截断／碰撞、CRLF标签注入、70单元折行与非BMP损坏；未修改的 Citation.js 0.9.0 文本 writer 不直接接入产品。主线后续须核定上游修复或明确可诊断限制，单独拒绝长键与输入换行不足以闭合自动折行风险；不得篡改正式键或自造整套 writer。项目依赖及受管入口未接入，RIS 导出仍不可用，任务1.4保持未完成。样式在线获取与资源发布更新、Office 插件不在本片补造。样式从用户所选文件取得，不维护另一个库表。
+RIS writer 的两个复用候选、精确依赖范围及实际缓存验证见 [investigation 的任务1.4](investigation.md)。首次核定时六包仅获准在缓存准备，32例原始探针明确了键截断／碰撞、CRLF标签注入、70单元折行与非BMP损坏；未修改的 Citation.js 0.9.0 文本 writer 不直接接入产品。后续修复原型及项目离线授权见下节；单独拒绝长键与输入换行不足以闭合自动折行风险，不得篡改正式键或自造整套 writer。项目依赖及受管入口未接入，RIS 导出仍不可用，任务1.4保持未完成。样式在线获取与资源发布更新、Office 插件不在本片补造。样式从用户所选文件取得，不维护另一个库表。
 
 ## RIS 修复原型后的生产接入方案（依赖离线范围已授权，未实施）
 
@@ -113,4 +113,14 @@ flowchart LR
 
 用户已批准上述六包的**项目内离线声明／锁定＋唯一补丁登记**，不下载或升级其它依赖；持续开发授权覆盖固定受管内部契约、装配／共享执行限制、共同库RIS输出与原UI、相应规格和验证。当前先交付固定argv公共补充，再经主线接收／同步推进RIS接线；活动工作树不更换基线。许可来源仍需用真实上游声明补证，不能编造版权或把原型通过当分发通过。当前未执行项目依赖接入，1.4保持未完成。
 
+授权补记（2026-11-05）：用户已回复“允许按该范围离线接入”，精确范围保存于 `/home/joshua/.cache/scholoom-ris-writer-verification-20261105/project-integration-approval.md`。允许 editor 两个直接依赖 `@citation-js/core@0.9.0`／`@citation-js/plugin-ris@0.9.0`，四个传递包仅 `@citation-js/date@0.5.1`、`@citation-js/name@0.4.2`、`sync-fetch-undici@0.7.1`、`whatwg-mimetype@5.0.0`；仅复用已核验缓存归档，禁下载／升级／恢复其它包、安装脚本、audit／fund。允许根 workspace 唯一 plugin-ris 补丁登记和实际工具核对必要 importer／六包 snapshot／patch 绑定，不猜 hash。许可来源补证及生产分发验收仍须独立完成，不编造 date/name 缺失版权或许可。本次先独立交付共享固定 argv；六包授权持续有效，不再询问，但本轮不执行项目安装或RIS产品接线，待主线接收并同步后再下发工作。
+
 后续实施先把独立于RIS业务的固定argv描述／共享执行检查和定向合同测试做成可独立验证的公共补充提交，再接依赖补丁、领域提供者和UI路径，避免将通用Node权限作为临时绕行。文件清单以本轮`59bff43`为调查基线，主线接入时核对当时同源契约与调用方，不覆盖并行期间已接收的身份或授权修复。
+
+## 独立公共补充：宿主固定 argv（本次授权）
+
+`CommandWorkspace.executables` 的值扩展为原 string 或只读 `{ executable: string; fixedArgs: readonly string[] }`。string 保留调用方 argv；固定项仅接受空调用方 args，由宿主固定 args 包含 entry 及全部参数。该描述只在宿主内部，公共协议不开放 executable／entry／fixedArgs 字段。输入在受理时复制，避免等待期间修改请求改换 workspace 或参数。
+
+共享 prepare 按值保存程序路径、固定项类别、参数及工作空间／调用者／授权执行身份（含 module、principal、role、project、session、run、instance、workDomain），在排队后及原 runCommand 派发检查处重新解析并比较；等值重建允许，原对象原地修改不能逃逸。保留原授权回调、targetRead 拒绝和宿主 beforeLaunch 资源复核，两种执行路径均在该异步检查后再次确认。真实程序路径来自当前宿主登记，不由 executableId 字符串推断；文件身份等领域资源检查继续由宿主 beforeLaunch 负责，不新增文件哈希或进程管理器。
+
+写集为 `apps/kernel/src/commands.ts`、原 `managed-commands.spec.ts`／`platform-command-contracts.spec.ts` 和本 change 的 design／tasks／delivery。用已有 process.execPath 与固定合成 command.mjs 验证真实受管启动，不安装 Citation.js 或增加 RIS entry。既有 broker 两条通用入口必须同样拒绝固定项参数替换／追加；队列绑定、权限／实例、取消、容量和未知效果沿实际内核／进程路径验证。仅重建受影响内核产物并跑定向测试、类型、架构和格式；不重复 UI／真实模型验收，不改变1.4状态。
