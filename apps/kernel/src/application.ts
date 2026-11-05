@@ -12,6 +12,7 @@ import {
 } from '@scholoom/harness/node';
 import { ModelAccess } from '@scholoom/models/execution';
 import { CredentialStore, ModelConfigStore } from '@scholoom/models/node';
+import { failure } from '@scholoom/platform/node';
 import { ProgramRecords } from '@scholoom/programs/node';
 import type {
   BusinessInputs,
@@ -153,6 +154,118 @@ export class KernelApplication extends ManualApplication {
           ).call('session.check', input),
         execute: async (input, context) => {
           await this.modulePort(context, 'research').call('harness.execute', input);
+        },
+        analyses: {
+          authorize: (input, context) => {
+            if (
+              !(
+                (context.role === 'product' && context.principal.kind === 'human') ||
+                (context.role === 'execution' && context.principal.kind === 'agent')
+              ) ||
+              (context.projectId && context.projectId !== input.projectId) ||
+              (context.sessionId && context.sessionId !== input.sessionId) ||
+              input.projectId === 'application'
+            )
+              throw new OperationError('permissionDenied', '分析接纳需要当前项目的可信操作者。');
+            const store = this.projects.get(input.projectId);
+            return () => {
+              context.signal?.throwIfAborted();
+              if (
+                this.projects.get(input.projectId) !== store ||
+                this.library.status().id !== input.libraryId
+              )
+                throw new OperationError('instanceMismatch', '接纳所属项目或库已变化。');
+              const session = this.harness.getSession(input.projectId, input.sessionId);
+              if (session.archived)
+                throw new OperationError('permissionDenied', '当前接纳会话已归档。');
+              this.library.check('read');
+              this.library.check('write');
+              if (context.principal.kind === 'agent') {
+                this.harness.checkExecutionContext(context);
+                if (store.project.trust !== 'trusted')
+                  throw new OperationError('permissionDenied', '当前项目外发未授权。');
+                this.library.check('send');
+              }
+            };
+          },
+          receipt: (input, context) =>
+            this.modulePort(context, context.role === 'execution' ? 'harness' : 'research').call(
+              'library.analysisReceipt',
+              input,
+            ),
+          analysis: (input, context) =>
+            this.modulePort(context, context.role === 'execution' ? 'harness' : 'research').call(
+              'library.analysis',
+              input,
+            ),
+          source: async (original, context) => {
+            if (original.ref.source !== 'library')
+              throw new OperationError('invalidRequest', '分析需要库原文。');
+            const attachment = await this.modulePort(
+              context,
+              context.role === 'execution' ? 'harness' : 'research',
+            ).call('library.attachment', { attachmentId: original.ref.attachmentId });
+            if (
+              attachment.materialVersionId !== original.ref.materialVersionId ||
+              original.basis !== attachment.materialVersionId ||
+              attachment.state !== 'available'
+            )
+              throw new OperationError('contentChanged', '分析原文身份或版本已变化。');
+            return attachment.sourceId;
+          },
+          publish: (input, context, check) => this.acceptVerifiedAnalysis(input, context, check),
+          adopt: async (input, revision, context, check) => {
+            const path = `research/analysis-adoptions/${input.requestId}.md`;
+            const operationId = graphArtifactOperation(input.requestId, 'analysis-adoption');
+            const owner = `research-analysis:${input.requestId}`;
+            const content = `# 分析成果采用\n\n库成果：${JSON.stringify({ libraryId: input.libraryId, analysisId: input.analysisId, revision })}\n\n采用用途：${JSON.stringify(input.purpose)}\n\n采用依据：${JSON.stringify({ originSessionId: input.originSessionId, invocationId: input.invocationId, runId: input.runId })}\n\n用途表示本项目的采用目的，不表示原分析已围绕该问题执行。\n`;
+            return this.projects.withAccess(
+              context,
+              async () => {
+                check();
+                const store = this.projects.get(input.projectId);
+                let prior = store.creations.find(operationId, owner);
+                if (!prior) {
+                  for (const directory of ['research', 'research/analysis-adoptions']) {
+                    try {
+                      await store.path(directory);
+                    } catch (error) {
+                      if (failure(error).code !== 'notFound') throw error;
+                      await store.files.mutate(
+                        'mkdir',
+                        graphArtifactOperation(input.requestId, directory),
+                        { path: directory },
+                      );
+                    }
+                    check();
+                  }
+                  await store.save(path, content, undefined, undefined, undefined, {
+                    operationId,
+                    owner,
+                    origin: await this.fileOrigin(input.projectId, context),
+                    sessionId: input.sessionId,
+                    ...(context.runId ? { runId: context.runId } : {}),
+                  });
+                  prior = store.creations.find(operationId, owner);
+                }
+                if (!prior || prior.details.params !== JSON.stringify({ path, content }))
+                  throw new OperationError('invalidRequest', '原采用文件操作与冻结选择不同。');
+                const receipt = await store.creations.query(operationId, owner);
+                check();
+                this.changed(input.projectId, input.sessionId);
+                return {
+                  operationId,
+                  path,
+                  state:
+                    receipt.value.state === 'complete'
+                      ? ('confirmed' as const)
+                      : ('unknown' as const),
+                  ...(receipt.value.fileId ? { fileId: receipt.value.fileId } : {}),
+                };
+              },
+              check,
+            );
+          },
         },
         graphs: {
           start: (input, context) =>
@@ -713,6 +826,7 @@ export class KernelApplication extends ManualApplication {
   researchTools(context: CallContext): ResearchToolsPort {
     const port = this.modulePort(context, 'harness');
     return {
+      'research.acceptAnalysis': (input) => port.call('research.acceptAnalysis', input),
       'research.graphs': (input) => port.call('research.graphs', input),
       'research.graph': (input) => port.call('research.graph', input),
       'research.graphCalls': (input) => port.call('research.graphCalls', input),
@@ -764,6 +878,7 @@ export class KernelApplication extends ManualApplication {
 
   readonly handlers: Pick<Handlers<BusinessInputs, BusinessOutputs>, RuntimeMethod> = {
     'research.requestGraph': (input, context) => this.research.graphCalls.request(input, context),
+    'research.acceptAnalysis': (input, context) => this.research.analyses.accept(input, context),
     'research.graphs': (input) => this.research.graphs.discover(input),
     'research.graph': (input) => this.research.graphs.describe(input),
     'research.graphCalls': (input, context) => this.research.graphCalls.list(input, context),

@@ -169,6 +169,9 @@ export type Inputs = {
   >;
   'provider.saveProfile': FromSchema<(typeof businessSchemas)['provider.saveProfile']['params']>;
   'provider.setDefaults': FromSchema<(typeof businessSchemas)['provider.setDefaults']['params']>;
+  'research.acceptAnalysis': FromSchema<
+    (typeof businessSchemas)['research.acceptAnalysis']['params']
+  >;
   'research.attempts': FromSchema<(typeof businessSchemas)['research.attempts']['params']>;
   'research.graph': FromSchema<(typeof businessSchemas)['research.graph']['params']>;
   'research.graphCalls': FromSchema<(typeof businessSchemas)['research.graphCalls']['params']>;
@@ -386,6 +389,9 @@ export type Outputs = {
   >;
   'provider.saveProfile': FromSchema<(typeof businessSchemas)['provider.saveProfile']['result']>;
   'provider.setDefaults': FromSchema<(typeof businessSchemas)['provider.setDefaults']['result']>;
+  'research.acceptAnalysis': FromSchema<
+    (typeof businessSchemas)['research.acceptAnalysis']['result']
+  >;
   'research.attempts': FromSchema<(typeof businessSchemas)['research.attempts']['result']>;
   'research.graph': FromSchema<(typeof businessSchemas)['research.graph']['result']>;
   'research.graphCalls': FromSchema<(typeof businessSchemas)['research.graphCalls']['result']>;

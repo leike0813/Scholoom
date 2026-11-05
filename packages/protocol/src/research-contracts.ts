@@ -1,6 +1,7 @@
 import { errorInfoSchema } from './core.js';
 import { graphDefinitionSchema } from './graph-contracts.js';
 import { runSchema } from './harness-record-contracts.js';
+import { libraryAnalysisModuleOperations, libraryAnalysisOperations } from './library-analysis.js';
 import { fileReferenceSchema as researchFile } from './project-file-contracts.js';
 import { resourceEvidenceSchema } from './resources.js';
 import { array, content, count, id, object, page, session, text } from './schema.js';
@@ -188,6 +189,64 @@ export const researchGraphDeliverySchema = object(
 );
 
 export const researchOperations = {
+  'research.acceptAnalysis': {
+    semantics: { effect: 'write', returns: 'result', waitMs: 35000 },
+    params: object(
+      {
+        ...session,
+        originSessionId: id,
+        invocationId: id,
+        runId: id,
+        libraryId:
+          libraryAnalysisModuleOperations['library.acceptAnalysis'].params.properties.libraryId,
+        requestId:
+          libraryAnalysisModuleOperations['library.acceptAnalysis'].params.properties.requestId,
+        analysisId:
+          libraryAnalysisModuleOperations['library.acceptAnalysis'].params.properties.analysisId,
+        expectedRevision:
+          libraryAnalysisModuleOperations['library.acceptAnalysis'].params.properties
+            .expectedRevision,
+        purpose:
+          libraryAnalysisModuleOperations['library.acceptAnalysis'].params.properties.purpose,
+      },
+      [
+        'projectId',
+        'sessionId',
+        'originSessionId',
+        'invocationId',
+        'runId',
+        'libraryId',
+        'requestId',
+        'analysisId',
+        'expectedRevision',
+        'purpose',
+      ],
+    ),
+    result: object(
+      {
+        library: {
+          anyOf: [
+            libraryAnalysisOperations['library.analysisReceipt'].result,
+            object(
+              { libraryId: id, requestId: id, state: { const: 'unknown' }, error: errorInfoSchema },
+              ['libraryId', 'requestId', 'state', 'error'],
+            ),
+          ],
+        },
+        adoption: object(
+          {
+            operationId: id,
+            path: id,
+            state: { enum: ['notAttempted', 'confirmed', 'failed', 'unknown'] },
+            fileId: id,
+            error: errorInfoSchema,
+          },
+          ['operationId', 'path', 'state'],
+        ),
+      },
+      ['library', 'adoption'],
+    ),
+  },
   'research.requestGraph': {
     semantics: { effect: 'write', returns: 'reference', waitMs: 5000 },
     params: researchGraphStartSchema,
