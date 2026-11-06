@@ -12,6 +12,8 @@ import type {
   OriginalRecord,
   ReadingRecord,
   RecordReceipt,
+  SavedSearch,
+  SearchReceipt,
   TrashReceipt,
   TrashRecord,
 } from '@scholoom/protocol/library';
@@ -73,10 +75,20 @@ export const recordOperations = sqliteTable('record_operations', {
   requestId: text().primaryKey(),
   request: text().notNull(),
   requestHash: text(),
-  kind: text({ enum: ['authority', 'organization', 'organization-history'] })
+  kind: text({
+    enum: ['authority', 'organization', 'organization-history', 'search-save', 'search-delete'],
+  })
     .notNull()
     .default('authority'),
-  value: text({ mode: 'json' }).$type<RecordReceipt | OrganizationReceipt>().notNull(),
+  value: text({ mode: 'json' })
+    .$type<RecordReceipt | OrganizationReceipt | SearchReceipt>()
+    .notNull(),
+});
+export const savedSearches = sqliteTable('saved_searches', {
+  id: text().primaryKey(),
+  revision: integer().notNull(),
+  active: integer({ mode: 'boolean' }).notNull(),
+  value: text({ mode: 'json' }).$type<SavedSearch>(),
 });
 export const organizationEdits = sqliteTable('organization_edits', {
   requestId: text()

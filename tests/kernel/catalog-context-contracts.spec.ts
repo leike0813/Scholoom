@@ -8,6 +8,7 @@ import {
   type VerifiedCatalogSelection,
 } from '../../packages/protocol/src/catalog-selection.js';
 import { compileContract } from '../../packages/protocol/src/core.js';
+import { checkCatalogQuery } from '../../packages/protocol/src/library-search-contracts.js';
 import {
   type ContextItem,
   isContextItems,
@@ -229,4 +230,67 @@ test('the complete snapshot retains its 64KiB byte budget with both contribution
   expect(bytes()).toBe(65539);
   expect(isContextItems(value.selections)).toBe(true);
   expect(isWorkbenchContextSnapshot(value)).toBe(false);
+});
+
+test('structured ranges retain the applied definition and enforce bounded conditions', () => {
+  const condition = { field: 'title', operator: 'contains', value: '机构' } as const;
+  const definition = {
+    version: 1 as const,
+    where: condition,
+    sort: { field: 'issuedYear' as const, direction: 'desc' as const },
+  };
+  const range = {
+    kind: 'structured' as const,
+    definition,
+    libraryRevision: 42,
+    offset: 0,
+    limit: 100,
+    savedSearch: { id: 'saved', revision: 2 },
+  };
+  const catalog = { ...selection(100), range };
+  expect(isCatalogSelection(catalog)).toBe(true);
+  expect(isWorkbenchContextSnapshot(snapshot(catalog))).toBe(true);
+  for (const invalid of [
+    { ...definition, where: { ...condition, field: 'body' } },
+    { ...definition, where: { field: 'issuedYear', operator: 'contains', value: '2024' } },
+    { ...definition, where: { field: 'author', operator: 'exists', value: 'yes' } },
+    { ...definition, where: { kind: 'all', conditions: [] } },
+    { ...definition, where: { ...condition, kind: 'all', conditions: [condition] } },
+    { ...definition, where: { ...condition, value: '  ' } },
+  ]) {
+    expect(() => checkCatalogQuery(invalid)).toThrow(
+      expect.objectContaining({ code: 'invalidRequest' }),
+    );
+    expect(isCatalogSelection({ ...catalog, range: { ...range, definition: invalid } })).toBe(
+      false,
+    );
+  }
+  let nested: unknown = condition;
+  for (let depth = 0; depth < 4; depth++) nested = { kind: 'all', conditions: [nested] };
+  expect(() => checkCatalogQuery({ version: 1, where: nested })).not.toThrow();
+  expect(() =>
+    checkCatalogQuery({ version: 1, where: { kind: 'all', conditions: [nested] } }),
+  ).toThrow();
+  expect(() =>
+    checkCatalogQuery({
+      version: 1,
+      where: { kind: 'all', conditions: Array.from({ length: 63 }, () => condition) },
+    }),
+  ).not.toThrow();
+  expect(() =>
+    checkCatalogQuery({
+      version: 1,
+      where: { kind: 'all', conditions: Array.from({ length: 64 }, () => condition) },
+    }),
+  ).toThrow(expect.objectContaining({ code: 'resourceLimit' }));
+  expect(() =>
+    checkCatalogQuery({
+      version: 1,
+      where: {
+        kind: 'all',
+        conditions: Array.from({ length: 20 }, () => ({ ...condition, value: '中'.repeat(512) })),
+      },
+    }),
+  ).toThrow(expect.objectContaining({ code: 'resourceLimit' }));
+  expect(isCatalogSelection({ ...catalog, range: { ...range, libraryRevision: -1 } })).toBe(false);
 });

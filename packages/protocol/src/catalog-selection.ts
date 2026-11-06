@@ -1,5 +1,6 @@
 import type { FromSchema } from 'json-schema-to-ts';
 import { compileContract } from './core.js';
+import { catalogQuerySchema, checkCatalogQuery } from './library-search-contracts.js';
 import { count, id, object, ok, page } from './schema.js';
 
 const safeCount = { ...count, maximum: Number.MAX_SAFE_INTEGER } as const;
@@ -16,16 +17,31 @@ export const catalogSelectionInputSchema = object({ libraryId: id, items: select
 export const catalogSelectionSchema = object(
   {
     ...catalogSelectionInputSchema.properties,
-    range: object(
-      {
-        query: { type: 'string', maxLength: 200 },
-        collectionId: { anyOf: [id, { type: 'null' }] },
-        tag: { type: 'string', maxLength: 100 },
-        offset: safeCount,
-        limit: page,
-      },
-      ['query', 'collectionId', 'tag', 'offset', 'limit'],
-    ),
+    range: {
+      anyOf: [
+        object(
+          {
+            query: { type: 'string', maxLength: 200 },
+            collectionId: { anyOf: [id, { type: 'null' }] },
+            tag: { type: 'string', maxLength: 100 },
+            offset: safeCount,
+            limit: page,
+          },
+          ['query', 'collectionId', 'tag', 'offset', 'limit'],
+        ),
+        object(
+          {
+            kind: { const: 'structured' },
+            definition: catalogQuerySchema,
+            libraryRevision: safeCount,
+            offset: safeCount,
+            limit: page,
+            savedSearch: object({ id, revision: safeCount }, ['id', 'revision']),
+          },
+          ['kind', 'definition', 'libraryRevision', 'offset', 'limit'],
+        ),
+      ],
+    },
     primarySourceId: { anyOf: [id, { type: 'null' }] },
   },
   ['libraryId', 'range', 'primarySourceId', 'items'],
@@ -83,6 +99,13 @@ export function isCatalogSelectionInput(value: unknown): value is CatalogSelecti
 export function isCatalogSelection(value: unknown): value is CatalogSelection {
   if (!selectionValidator.params(value)) return false;
   const selection = value as CatalogSelection;
+  if ('kind' in selection.range) {
+    try {
+      checkCatalogQuery(selection.range.definition);
+    } catch {
+      return false;
+    }
+  }
   return (
     uniqueSources(selection.items) &&
     selection.items.length <= selection.range.limit &&

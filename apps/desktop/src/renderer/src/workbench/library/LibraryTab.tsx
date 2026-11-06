@@ -1,12 +1,19 @@
 import type { KernelClient } from '@scholoom/client';
 import type {
+  CatalogQuery,
+  CatalogSelection as CatalogSelectionSnapshot,
   CslMetadata,
   LibraryAttachment,
   LibraryBatch,
   LibraryNote,
+  LibraryOutputs,
+  LibrarySearchInputs,
   LibraryStatus,
   ResourceRef,
+  SavedSearch,
+  SearchReceipt,
 } from '@scholoom/protocol';
+import { checkCatalogQuery, validateLibrarySearch } from '@scholoom/protocol/library';
 import {
   useCallback,
   useEffect,
@@ -20,17 +27,25 @@ import { AttachmentImport } from '../AttachmentsPanel';
 import { useContextContribution } from '../context-contributions';
 import { workbenchInstanceId } from '../context-drafts';
 import { draftKey, readDraft, subscribeDraft, writeDraft } from '../drafts';
+import { ConfirmAction } from '../shell/menu';
 import { CatalogItemForm } from './CatalogItemForm';
 import { CatalogItemList } from './CatalogItemList';
 import { CatalogItemPane } from './CatalogItemPane';
 import { CatalogOriginalActions } from './CatalogOriginalActions';
+import { CatalogSearchEditor } from './CatalogSearchEditor';
 import { CatalogSelection } from './CatalogSelection';
 import { CollectionNavigation } from './CollectionNavigation';
 import { LibraryCitationActions } from './LibraryCitationActions';
 import { LibraryToolbar } from './LibraryToolbar';
 import { type LibraryDetailsContribution, PublishLibraryDetails } from './library-details';
-import { librarySaves, readLibraryNavigation, readLibrarySelection } from './library-state';
+import {
+  librarySaves,
+  readCatalogQuery,
+  readLibraryNavigation,
+  readLibrarySelection,
+} from './library-state';
 import { ReadingSection } from './ReadingSection';
+import { SavedSearchNavigation } from './SavedSearchNavigation';
 import { TrashSection } from './TrashSection';
 import { useLibraryRead as useRead } from './useLibraryRead';
 
@@ -160,6 +175,63 @@ function LibraryContents({
   const collectionOffset = collectionOffsets.at(-1) ?? 0;
   const [offsets, setOffsets] = useState<number[]>(navigation.offsets);
   const offset = offsets.at(-1) ?? 0;
+  const [applied, setApplied] = useState<CatalogQuery | undefined>(() =>
+    readCatalogQuery(draftKey(scope, 'applied-search')),
+  );
+  const [searchDraft, setSearchDraft] = useState<CatalogQuery>(
+    () => readCatalogQuery(draftKey(scope, 'search-draft')) ?? applied ?? { version: 1 },
+  );
+  const [advancedOpen, setAdvancedOpen] = useState(!!applied);
+  const [searchError, setSearchError] = useState('');
+  const [searchNotice, setSearchNotice] = useState('');
+  const [savedOffset, setSavedOffset] = useState(0);
+  const [saved, setSaved] = useState<SavedSearch>();
+  const [searchName, setSearchName] = useState(() => readDraft(draftKey(scope, 'search-name')));
+  const searchEdit = useRef(0);
+  const searchCurrent = useRef({ name: searchName, definition: searchDraft });
+  searchCurrent.current = { name: searchName, definition: searchDraft };
+  const savedOpen = useRef(0);
+  type PendingSearch =
+    | { kind: 'save'; input: LibrarySearchInputs['library.saveSearch'] }
+    | { kind: 'delete'; input: LibrarySearchInputs['library.deleteSavedSearch'] };
+  const pendingKey = draftKey(scope, 'search-pending');
+  const [pendingSearch, setPendingSearch] = useState<PendingSearch>();
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [confirmDeleteSearch, setConfirmDeleteSearch] = useState(false);
+  const queryRevision = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    try {
+      const raw = readDraft(pendingKey);
+      if (raw) {
+        const value = JSON.parse(raw) as PendingSearch;
+        if (
+          (value.kind === 'save' || value.kind === 'delete') &&
+          validateLibrarySearch(
+            value.kind === 'save' ? 'library.saveSearch' : 'library.deleteSavedSearch',
+            'params',
+            value.input,
+          ) &&
+          value.input.libraryId === status.value.id
+        )
+          setPendingSearch(value);
+      }
+    } catch {
+      /* Preserve damaged local request for diagnosis. */
+    }
+  }, [pendingKey, status.value.id]);
+  useEffect(() => {
+    writeDraft(draftKey(scope, 'applied-search'), applied ? JSON.stringify(applied) : '');
+  }, [scope, applied]);
+  useEffect(() => {
+    writeDraft(draftKey(scope, 'search-draft'), JSON.stringify(searchDraft));
+  }, [scope, searchDraft]);
+  useEffect(() => {
+    writeDraft(draftKey(scope, 'search-name'), searchName);
+  }, [scope, searchName]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Library changes invalidate applied-query pagination.
+  useEffect(() => {
+    if (applied) setOffsets([0]);
+  }, [revision, applied]);
 
   const rangeKey = draftKey(
     scope,
@@ -168,6 +240,7 @@ function LibraryContents({
     collectionFilter,
     tagFilter,
     String(offset),
+    applied ? JSON.stringify(applied) : '',
   );
   const selection = useMemo(() => new CatalogSelection(readLibrarySelection(rangeKey)), [rangeKey]);
   const selected = useSyncExternalStore(selection.subscribe, selection.getSnapshot);
@@ -302,45 +375,223 @@ function LibraryContents({
     revision,
   );
   const collections = collectionsRead.value?.collections ?? [];
-
-  const listRead = useRead(
-    `list:${readable}:${offset}:${activeQuery}:${collectionFilter}:${tagFilter}`,
+  const savedRead = useRead(
+    `saved-searches:${readable}:${savedOffset}`,
     readable
       ? () =>
-          client.call('library.list', {
-            offset,
-            limit: PAGE,
-            ...(activeQuery ? { query: activeQuery } : {}),
-            ...(collectionFilter ? { collectionId: collectionFilter } : {}),
-            ...(tagFilter.trim() ? { tag: tagFilter.trim() } : {}),
+          client.call('library.savedSearches', {
+            libraryId: status.value.id,
+            offset: savedOffset,
+            limit: 25,
           })
       : undefined,
     revision,
   );
-  const sources = readable && activeQuery === query.trim() ? (listRead.value?.sources ?? []) : [];
-  const catalogSelection = useMemo(
+
+  const applyDefinition = (value: CatalogQuery) => {
+    try {
+      checkCatalogQuery(value);
+      searchEdit.current++;
+      setApplied(structuredClone(value));
+      setSearchDraft(value);
+      setOffsets([0]);
+      queryRevision.current = undefined;
+      setSearchError('');
+    } catch (e) {
+      setSearchError(messageOf(e));
+    }
+  };
+  const openSaved = async (id: string) => {
+    searchEdit.current++;
+    const ticket = ++savedOpen.current;
+    const edit = searchEdit.current;
+    try {
+      const value = await client.call('library.savedSearch', {
+        libraryId: status.value.id,
+        searchId: id,
+      });
+      if (ticket !== savedOpen.current || edit !== searchEdit.current) return;
+      setSaved(value);
+      setSearchName(value.name);
+      setSearchDraft(value.definition);
+      setAdvancedOpen(true);
+      applyDefinition(value.definition);
+      setSearchNotice('');
+    } catch (e) {
+      if (ticket === savedOpen.current) setSearchError(messageOf(e));
+    }
+  };
+  const finishSearch = async (receipt: SearchReceipt, request: PendingSearch, edit: number) => {
+    writeDraft(pendingKey, '');
+    setPendingSearch(undefined);
+    refresh();
+    if (receipt.state === 'rejected') {
+      setSearchError(receipt.error?.message ?? '搜索未保存。');
+    } else {
+      setSearchNotice(request.kind === 'delete' ? '已移除保存搜索。' : '搜索已保存。');
+      if (request.kind === 'delete') {
+        setSaved((current) => (current?.id === receipt.searchId ? undefined : current));
+        setConfirmDeleteSearch(false);
+      } else if (request.kind === 'save') {
+        setSaved((current) =>
+          current?.id === receipt.searchId && receipt.revision !== undefined
+            ? {
+                ...current,
+                revision: receipt.revision,
+                name: request.input.name,
+                definition: request.input.definition,
+              }
+            : current,
+        );
+        if (
+          edit !== searchEdit.current ||
+          request.input.name !== searchCurrent.current.name.trim() ||
+          JSON.stringify(request.input.definition) !==
+            JSON.stringify(searchCurrent.current.definition)
+        )
+          return;
+        const value = await client.call('library.savedSearch', {
+          libraryId: status.value.id,
+          searchId: receipt.searchId,
+        });
+        if (edit === searchEdit.current && value.revision === receipt.revision) setSaved(value);
+      }
+    }
+  };
+  const submitSearch = async (remove = false, asNew = false) => {
+    if (searchBusy || pendingSearch) return;
+    const edit = searchEdit.current;
+    try {
+      if (!remove) checkCatalogQuery(searchDraft);
+      const request: PendingSearch =
+        remove && saved
+          ? {
+              kind: 'delete',
+              input: {
+                libraryId: status.value.id,
+                requestId: crypto.randomUUID(),
+                searchId: saved.id,
+                expectedRevision: saved.revision,
+              },
+            }
+          : {
+              kind: 'save',
+              input: {
+                libraryId: status.value.id,
+                requestId: crypto.randomUUID(),
+                searchId: !asNew && saved ? saved.id : crypto.randomUUID(),
+                expectedRevision: !asNew && saved ? saved.revision : 0,
+                name: searchName.trim(),
+                definition: structuredClone(searchDraft),
+              },
+            };
+      if (request.kind === 'save' && !request.input.name) throw Error('请填写搜索名称。');
+      setSearchBusy(true);
+      setSearchError('');
+      writeDraft(pendingKey, JSON.stringify(request));
+      setPendingSearch(request);
+      const receipt =
+        request.kind === 'save'
+          ? await client.call('library.saveSearch', request.input)
+          : await client.call('library.deleteSavedSearch', request.input);
+      await finishSearch(receipt, request, edit);
+    } catch (e) {
+      setSearchError(messageOf(e));
+    } finally {
+      setSearchBusy(false);
+    }
+  };
+  const checkSearch = async () => {
+    if (!pendingSearch || searchBusy) return;
+    setSearchBusy(true);
+    try {
+      const result = await client.call('library.searchResult', {
+        libraryId: status.value.id,
+        requestId: pendingSearch.input.requestId,
+      });
+      if (result.outcome.state === 'notFound')
+        setSearchError('尚未查到原请求结果；保留输入，请稍后核查。');
+      else await finishSearch(result.outcome, pendingSearch, searchEdit.current);
+    } catch (e) {
+      setSearchError(messageOf(e));
+    } finally {
+      setSearchBusy(false);
+    }
+  };
+
+  const listRead = useRead<LibraryOutputs['library.list'] & { libraryRevision?: number }>(
+    `list:${readable}:${offset}:${activeQuery}:${collectionFilter}:${tagFilter}:${applied ? `${revision}:${JSON.stringify(applied)}` : ''}`,
+    readable
+      ? () =>
+          applied
+            ? client.call('library.search', {
+                libraryId: status.value.id,
+                definition: applied,
+                offset,
+                limit: PAGE,
+                ...(offset > 0 && queryRevision.current !== undefined
+                  ? { observedLibraryRevision: queryRevision.current }
+                  : {}),
+              })
+            : client.call('library.list', {
+                offset,
+                limit: PAGE,
+                ...(activeQuery ? { query: activeQuery } : {}),
+                ...(collectionFilter ? { collectionId: collectionFilter } : {}),
+                ...(tagFilter.trim() ? { tag: tagFilter.trim() } : {}),
+              })
+      : undefined,
+    revision,
+  );
+  if (listRead.value?.libraryRevision !== undefined)
+    queryRevision.current = listRead.value.libraryRevision;
+  const sources =
+    readable && (applied || activeQuery === query.trim()) ? (listRead.value?.sources ?? []) : [];
+  const catalogSelection = useMemo<CatalogSelectionSnapshot>(
     () => ({
       libraryId: status.value.id,
-      range: {
-        query: activeQuery,
-        collectionId: collectionFilter || null,
-        tag: tagFilter.trim(),
-        offset,
-        limit: PAGE,
-      },
+      range: applied
+        ? {
+            kind: 'structured',
+            definition: applied,
+            libraryRevision: queryRevision.current ?? status.value.revision,
+            offset,
+            limit: PAGE,
+            ...(saved && JSON.stringify(saved.definition) === JSON.stringify(applied)
+              ? { savedSearch: { id: saved.id, revision: saved.revision } }
+              : {}),
+          }
+        : {
+            query: activeQuery,
+            collectionId: collectionFilter || null,
+            tag: tagFilter.trim(),
+            offset,
+            limit: PAGE,
+          },
       primarySourceId: selected.primaryId,
       items: selected.selectedIds.flatMap((sourceId) => {
         const source = sources.find((item) => item.id === sourceId);
         return source ? [{ sourceId, observedRevision: source.revision }] : [];
       }),
     }),
-    [status.value.id, activeQuery, collectionFilter, tagFilter, offset, selected, sources],
+    [
+      status.value.id,
+      status.value.revision,
+      applied,
+      saved,
+      activeQuery,
+      collectionFilter,
+      tagFilter,
+      offset,
+      selected,
+      sources,
+    ],
   );
   useEffect(() => {
     if (
       !readable ||
       !listRead.value ||
-      query.trim() !== activeQuery ||
+      (!applied && query.trim() !== activeQuery) ||
       catalogSelection.items.length !== selected.selectedIds.length
     )
       contributeSelection('library');
@@ -351,14 +602,15 @@ function LibraryContents({
     listRead.value,
     query,
     activeQuery,
+    applied,
     selected.selectedIds.length,
     contributeSelection,
   ]);
   useEffect(() => () => contributeSelection('library'), [contributeSelection]);
   useEffect(() => {
-    if (!readable || (listRead.value && activeQuery === query.trim()))
+    if (!readable || (listRead.value && (applied || activeQuery === query.trim())))
       selection.reconcile(sources.map((source) => source.id));
-  }, [readable, listRead.value, activeQuery, query, selection, sources]);
+  }, [readable, listRead.value, applied, activeQuery, query, selection, sources]);
   const visibleSelectedId = sources.some((source) => source.id === selectedId) ? selectedId : '';
 
   const detailRead = useRead(
@@ -654,6 +906,7 @@ function LibraryContents({
         ))}
 
       <LibraryToolbar
+        structured={!!applied}
         query={query}
         onQueryChange={(value) => {
           setQuery(value);
@@ -733,6 +986,141 @@ function LibraryContents({
           {batch.error ? ` · 中断原因 ${batch.error.message}` : ''}
         </p>
       ) : null}
+      <section aria-label="题录搜索" className="catalog-section catalog-search">
+        <div className="ui-actions">
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-expanded={advancedOpen}
+            onClick={() => {
+              if (
+                !advancedOpen &&
+                !applied &&
+                !searchDraft.where &&
+                !searchDraft.quickText &&
+                !searchDraft.sort
+              ) {
+                const conditions: NonNullable<CatalogQuery['where']>[] = [];
+                if (collectionFilter)
+                  conditions.push({
+                    field: 'collectionId',
+                    operator: 'has',
+                    value: collectionFilter,
+                  });
+                if (tagFilter.trim())
+                  conditions.push({ field: 'tag', operator: 'has', value: tagFilter.trim() });
+                setSearchDraft({
+                  version: 1,
+                  ...(activeQuery ? { quickText: activeQuery } : {}),
+                  ...(conditions.length ? { where: { kind: 'all', conditions } } : {}),
+                });
+              }
+              setAdvancedOpen((value) => !value);
+            }}
+          >
+            高级搜索
+          </button>
+          {applied ? (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                searchEdit.current++;
+                setApplied(undefined);
+                setSaved(undefined);
+                setOffsets([0]);
+                setQuery('');
+                setCollectionFilter('');
+                setTagFilter('');
+              }}
+            >
+              清除高级条件
+            </button>
+          ) : null}
+        </div>
+        <div hidden={!advancedOpen}>
+          <p className="empty-hint">仅查询题录字段及登记状态，不检索正文。</p>
+          <CatalogSearchEditor
+            value={searchDraft}
+            onChange={(value) => {
+              searchEdit.current++;
+              setSearchDraft(value);
+            }}
+            onApply={applyDefinition}
+            collections={collections}
+            disabled={!readable}
+            error={searchError}
+          />
+          <div className="ui-form">
+            <label>
+              搜索名称
+              <input
+                aria-label="搜索名称"
+                value={searchName}
+                maxLength={200}
+                onChange={(event) => {
+                  searchEdit.current++;
+                  setSearchName(event.target.value);
+                }}
+              />
+            </label>
+          </div>
+          <div className="ui-actions">
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={!status.value.write || searchBusy || !!pendingSearch}
+              onClick={() => void submitSearch(false, true)}
+            >
+              保存为新搜索
+            </button>
+            {saved ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={!status.value.write || searchBusy || !!pendingSearch}
+                  onClick={() => void submitSearch()}
+                >
+                  保存搜索更正
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={!status.value.write || searchBusy || !!pendingSearch}
+                  onClick={() => setConfirmDeleteSearch(true)}
+                >
+                  删除保存搜索
+                </button>
+              </>
+            ) : null}
+            {pendingSearch ? (
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={searchBusy}
+                onClick={() => void checkSearch()}
+              >
+                核查搜索保存结果
+              </button>
+            ) : null}
+          </div>
+          {!status.value.write ? (
+            <p className="empty-hint">可查询题录；保存搜索需授权库写入。</p>
+          ) : null}
+          {pendingSearch ? <p role="status">搜索操作等待核查，保留原请求及输入。</p> : null}
+          {searchNotice ? <p role="status">{searchNotice}</p> : null}
+          {confirmDeleteSearch ? (
+            <ConfirmAction
+              description="只移除这个保存搜索，不删除任何文献或材料。"
+              confirmLabel="确认删除保存搜索"
+              busy={searchBusy}
+              onConfirm={() => submitSearch(true)}
+              onCancel={() => setConfirmDeleteSearch(false)}
+            />
+          ) : null}
+        </div>
+      </section>
       {restored ? (
         <p role="status" aria-label="恢复结果">
           {restored}
@@ -1173,17 +1561,37 @@ function LibraryContents({
         </fieldset>
       </div>
       <div className="library-content">
-        <CollectionNavigation
-          client={client}
-          scope={scope}
-          enabled={readable}
-          revision={revision}
-          selectedId={collectionFilter}
-          onSelect={(id) => {
-            setCollectionFilter(id);
-            setOffsets([0]);
-          }}
-        />
+        <div className="library-search-navigation">
+          <CollectionNavigation
+            client={client}
+            scope={scope}
+            enabled={readable}
+            revision={revision}
+            selectedId={collectionFilter}
+            onSelect={(id) => {
+              searchEdit.current++;
+              setApplied(undefined);
+              setSaved(undefined);
+              setCollectionFilter(id);
+              setOffsets([0]);
+            }}
+          />
+          <SavedSearchNavigation
+            searches={savedRead.value?.searches ?? []}
+            {...(saved ? { selectedId: saved.id } : {})}
+            loading={!savedRead.value && !savedRead.error}
+            error={savedRead.error}
+            onOpen={(id) => void openSaved(id)}
+            {...(savedRead.value?.nextOffset !== undefined
+              ? { onMore: () => setSavedOffset(savedRead.value?.nextOffset ?? 0) }
+              : {})}
+          />
+          {savedOffset > 0 ? (
+            <button type="button" className="btn btn-sm" onClick={() => setSavedOffset(0)}>
+              返回首批保存搜索
+            </button>
+          ) : null}
+        </div>
         <div className="library-list-pane">
           <CatalogItemList
             entries={sources}

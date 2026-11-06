@@ -243,6 +243,18 @@ test('full and score-only revisions retain exact strings while stable requests a
   const first = await library.accept(full);
   expect(first).toMatchObject({ state: 'committed', revision: 1 });
   expect(catalog.get(sourceId).analysisState).toBe('generated');
+  const byAnalysis = (state: 'generated' | 'scoreOnly' | 'notGenerated') =>
+    catalog
+      .search({
+        libraryId,
+        definition: {
+          version: 1,
+          where: { field: 'analysisState', operator: 'equals', value: state },
+        },
+      })
+      .sources.map((source) => source.id);
+  expect(byAnalysis('generated')).toEqual([sourceId]);
+  expect(byAnalysis('notGenerated')).toEqual([]);
   const score = library.input({
     analysisId: full.analysisId,
     expectedRevision: 1,
@@ -254,6 +266,8 @@ test('full and score-only revisions retain exact strings while stable requests a
   }));
   expect(await library.accept(score)).toMatchObject({ state: 'committed', revision: 2 });
   expect(catalog.get(sourceId).analysisState).toBe('scoreOnly');
+  expect(byAnalysis('scoreOnly')).toEqual([sourceId]);
+  expect(byAnalysis('generated')).toEqual([]);
   await expectVersion(catalog, full, 1);
   await expectVersion(catalog, score, 2);
   await expect(
@@ -412,6 +426,17 @@ test('analysis body availability and missing or deleted original attachments rem
 }) => {
   const input = library.input();
   expect(await library.accept(input)).toMatchObject({ state: 'committed', revision: 1 });
+  const byAttachment = (state: 'recorded' | 'unavailable') =>
+    library.catalog
+      .search({
+        libraryId: library.libraryId,
+        definition: {
+          version: 1,
+          where: { field: 'attachmentState', operator: 'equals', value: state },
+        },
+      })
+      .sources.map((source) => source.id);
+  expect(byAttachment('recorded')).toEqual([library.sourceId]);
   const scope = { libraryId: library.libraryId, analysisId: input.analysisId, revision: 1 };
   const described = await library.catalog.analysis(scope);
   const digest = described.analysis.contents.find((content) => content.role === 'digest');
@@ -431,6 +456,7 @@ test('analysis body availability and missing or deleted original attachments rem
   await rename(held, path);
   await rename(library.path, `${library.path}.held`);
   expect((await library.catalog.analysis(scope)).sourceStatus.state).toBe('missing');
+  expect(byAttachment('recorded')).toEqual([library.sourceId]);
   await expectVersion(library.catalog, input, 1);
   await rename(`${library.path}.held`, library.path);
   const target = { kind: 'attachment', id: library.attachment.id } as const;
@@ -439,6 +465,7 @@ test('analysis body availability and missing or deleted original attachments rem
   expect((await library.catalog.analysis(scope)).sourceStatus.state).toBe('deleted');
   await expectVersion(library.catalog, input, 1);
   expect(library.catalog.get(library.sourceId).analysisState).toBe('generated');
+  expect(byAttachment('unavailable')).toEqual([library.sourceId]);
   expect(await readFile(library.path, 'utf8')).toBe(analysisSourceText);
 });
 

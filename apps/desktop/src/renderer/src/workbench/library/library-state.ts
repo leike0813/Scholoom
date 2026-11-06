@@ -1,8 +1,18 @@
+import { type CatalogQuery, checkCatalogQuery } from '@scholoom/protocol/library';
 import { readDraft } from '../drafts';
 import type { CatalogSelectionState } from './CatalogSelection';
 
 const saving = new Set<string>();
 const saveListeners = new Set<() => void>();
+export function readCatalogQuery(key: string): CatalogQuery | undefined {
+  try {
+    const value: unknown = JSON.parse(readDraft(key));
+    checkCatalogQuery(value);
+    return value;
+  } catch {
+    return undefined;
+  }
+}
 export const librarySaves = {
   has: (key: string) => saving.has(key),
   subscribe: (listener: () => void) => {

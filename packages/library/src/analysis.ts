@@ -17,6 +17,7 @@ import {
   validateAnalysis,
 } from '@scholoom/protocol/library';
 import { and, asc, eq, sql } from 'drizzle-orm';
+import { analysisStateExpression } from './catalog-query.js';
 import { contentBytes, contentDigest, contentDirectory, discardContent } from './content-files.js';
 import { type LibraryStore, requestFingerprint } from './record-receipts.js';
 import * as tables from './schema.js';
@@ -454,33 +455,9 @@ export class LibraryAnalyses {
     return receipt;
   }
   state(sourceId: string): 'notGenerated' | 'generated' | 'scoreOnly' {
-    const full = this.db
-      .select({ id: tables.analyses.id })
-      .from(tables.analyses)
-      .where(
-        and(
-          eq(tables.analyses.sourceId, sourceId),
-          eq(tables.analyses.active, true),
-          sql`json_extract(${tables.analyses.value}, '$.mode') = 'full'`,
-        ),
-      )
-      .limit(1)
-      .get();
-    if (full) return 'generated';
-    return this.db
-      .select({ id: tables.analyses.id })
-      .from(tables.analyses)
-      .where(
-        and(
-          eq(tables.analyses.sourceId, sourceId),
-          eq(tables.analyses.active, true),
-          sql`${tables.analyses.value} IS NOT NULL`,
-        ),
-      )
-      .limit(1)
-      .get()
-      ? 'scoreOnly'
-      : 'notGenerated';
+    return this.db.get<{ state: 'notGenerated' | 'generated' | 'scoreOnly' }>(
+      sql`SELECT ${analysisStateExpression(sql`${sourceId}`)} AS state`,
+    ).state;
   }
   owners(sourceId: string, after: string): string[] {
     const rows = this.db.all<{ id: string }>(

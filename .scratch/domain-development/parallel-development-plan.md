@@ -4,7 +4,11 @@
 
 三条旧公共基础工作树与后续七条领域工作树均已回收。七线曾从 `e3d58fc` 创建，使用 Codex、`gpt-6.1-sol`、推理强度 `high`，实际范围与结果见所属 OpenSpec 的 tasks／delivery；安装、Git 操作及真实数据授权分别沿用户实际指令，不从规划或验收推定。以下保留各轮分工与接收历史，当前状态以本节收尾说明为准。
 
-## 当前：七树回收与主工作区收尾（2026-11-06）
+## 当前：主工作区题录搜索实施（2026-11-06）
+
+用户已认可下一轮按“题录高级搜索与保存搜索→库级全文检索→检索到既有综合”的顺序推进，并明确要求实施[add-library-search-workbench](../../openspec/changes/add-library-search-workbench/proposal.md)。查询契约、库内保存搜索、人工／Agent及双宿主已接通；进度与实际验收沿该change的tasks／delivery。后两项另立变更，不把整个F批列为已完成。继续主工作区推进，七树不恢复；范围明确的原生辅助仅作局部工作，跨模块设计和最终验收由主Agent承担。
+
+## 七树回收与主工作区收尾（2026-11-06）
 
 用户要求结束多工作树推进，本轮不再派发任务。agent-delegation、literature-workbench、project-execution、research-graph-runtime、research-interaction、research-task-workspace、zotero-ecosystem回收前均为0015f47、无未提交改动，成果已在dev。先保全测试及安装偏差证据，关闭19个终端并核无树内活动进程，再由Orca回收七树及已合并分支；Git／Orca均只剩主工作区，主线技能保持。准确清单及回执见[书目收尾](../../openspec/changes/archive/2026-11-05-add-library-citation-and-formats/delivery.md#本轮收尾及分发边界2026-11-06)。原用户未跟踪进度工件保留，不纳入提交。
 

@@ -318,6 +318,12 @@ useStatusBarItem('reading', {
 
 ## 本地文献库
 
+高级题录搜索和保存搜索使用`packages/protocol/src/library-search-contracts.ts`的同源字段契约。`library.search`传明确`libraryId`和完整`definition`（version 1、可选quickText／where／sort），只查询题录与登记状态；条件最多4层组／64节点／16KiB，默认25／最多100项，结果最多512KiB。后续页带首轮`libraryRevision`作为`observedLibraryRevision`；`contentChanged`需重查首轮，`notFound`检查集合引用，`resourceLimit`需缩小条件或结果。查询计算预算为250ms协作式检查，不能视为SQLite原生硬中断。
+
+工作台高级条件须明确“应用查询”；收起保留草稿，已应用范围随当前题录选择贡献。库导航“保存搜索”按页读摘要，明确打开才取完整定义并查询；保存为新搜索、保存更正及删除沿稳定requestId／searchId和expectedRevision，结果未知只用`library.searchResult`核原请求。`library.savedSearches`／`library.savedSearch`用于诊断当前名称、定义与修订，不自动执行图。五个保存操作与搜索共用人工／Agent接线；Agent另核原项目外发及库read/send，写入核write，操作者由宿主绑定。v8→v9迁移`0008_saved_searches`保留升级前副本；备份恢复保定义但更换库身份，不认领原请求。
+
+定向验证入口为`tests/kernel/library-search*.spec.ts`、`catalog-context-contracts.spec.ts`和`library-record-migration.spec.ts`；真实双宿主产品路径为`tests/ui/library-search.spec.ts`，静态生产构建使用`tests/fixtures/library-search/playwright.config.ts`，按原双宿主要求隔离配置／端口／输出。
+
 库分析成果的同源声明在`packages/protocol/src/library-analysis.ts`。`library.analyses`按库／可选题录分页，默认25、最多100，列表只含摘要；`library.analysis`按成果及可选内容修订读取元数据、角色依据、独立`sourceStatus`和与所示内容同次观察的`trashRevision`，旧版本的token不能回收当前新版本；`library.readAnalysis`按精确修订／角色分段取原始文本，UTF-16位置、单片最多256KiB；`library.analysisReceipt`只查询原请求，不触发提交。Agent只读工具与公共RPC使用这四个操作，仍核原项目外发、执行有效性及库read/send。
 
 内部`library.acceptAnalysis`只在`libraryModuleOperations`声明，由`ManualApplication.acceptVerifiedAnalysis`宿主接缝绑定research身份、原human/agent操作者与即时核验闭包，不在businessSchemas、公开RPC或Agent工具中。完整七角色及仅score/process模式、用途／方法、实际模型公开配置和原库材料读取证明沿同源schema，容量常量由共同leaf契约维护。库独立保存成果身份、不可变修订和Markdown／JSON原字符串，候选先sync再按授权和CAS发布，稳定回执与版本同事务；失败候选及未知准备结果可按原requestId核查，重复查询／补交不会自动重放。科研图原调用核验与显式接纳已沿research.acceptLibraryAnalysis接入，实际入口及边界见“科研Graph”一节；独立库测试的受控宿主输入仍不是真实科研出处证明。

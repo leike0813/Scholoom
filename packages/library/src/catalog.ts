@@ -21,6 +21,8 @@ import {
   type LibraryModuleInputs,
   type LibraryModuleOutputs,
   type LibraryOutputs,
+  type LibrarySearchInputs,
+  type LibrarySearchOutputs,
   type LibrarySource,
   type LibraryStatus,
   type OrganizationInputs,
@@ -37,6 +39,11 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { LibraryAnalyses } from './analysis.js';
+import {
+  analysisStateExpression,
+  attachmentStateExpression,
+  CatalogQuery,
+} from './catalog-query.js';
 import { contentDirectory } from './content-files.js';
 import type { DocumentMethod, DocumentRequest } from './document-parser.js';
 import { MaterialFiles, type StoredMaterial } from './material-files.js';
@@ -44,6 +51,7 @@ import { MaterialReading, type PdfRequest } from './material-reading.js';
 import { LibraryNotes } from './notes.js';
 import { OrganizationEditor } from './organization.js';
 import { RecordReceipts, requestFingerprint } from './record-receipts.js';
+import { SavedSearches } from './saved-searches.js';
 import * as tables from './schema.js';
 import { LibraryTrash } from './trash.js';
 
@@ -95,6 +103,21 @@ export class LiteratureCatalog {
   private readonly trashStore: LibraryTrash;
   private readonly noteStore: LibraryNotes;
   private readonly analysisStore: LibraryAnalyses;
+  private readonly queries = new CatalogQuery({
+    database: () => this.db,
+    access: (libraryId) => this.recordAccess(libraryId),
+    revision: () => this.status().revision,
+  });
+  private readonly searches = new SavedSearches({
+    database: () => this.db,
+    access: (libraryId, write) => this.recordAccess(libraryId, write),
+    query: () => this.queries,
+    advance: () => this.putMeta('revision', String(this.status().revision + 1)),
+    notify: () => {
+      this.dirty = true;
+      this.notify();
+    },
+  });
   private readonly organization = new OrganizationEditor({
     database: () => this.db,
     access: (libraryId, write) => this.recordAccess(libraryId, write),
@@ -226,13 +249,16 @@ export class LiteratureCatalog {
     if (stats && (!stats.isFile() || stats.isSymbolicLink()))
       throw new OperationError('permissionDenied', '文献数据库路径不安全。');
     const database = new Database(path);
+    database.function('scholoom_search_fold', (value: unknown) => this.queries.fold(value));
+    database.function('scholoom_search_text', (value: unknown) => this.queries.text(value));
+    database.function('scholoom_search_check', () => this.queries.checkBudget());
     try {
       database.pragma('journal_mode = WAL');
       database.pragma('busy_timeout = 1000');
       if (database.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('corrupt');
       const version = Number(database.pragma('user_version', { simple: true }));
-      if (version > 8) throw new Error('newer schema');
-      if (version < 8) {
+      if (version > 9) throw new Error('newer schema');
+      if (version < 9) {
         if (stats)
           await database.backup(
             join(
@@ -243,7 +269,7 @@ export class LiteratureCatalog {
         migrate(drizzle(database), {
           migrationsFolder: fileURLToPath(new URL('./migrations/', import.meta.url)),
         });
-        database.pragma('user_version = 8');
+        database.pragma('user_version = 9');
       }
       this.database = database;
       this.store = drizzle(database, { schema: tables });
@@ -645,55 +671,41 @@ export class LiteratureCatalog {
     return this.withAttachments(this.source(id));
   }
   private withAttachments(source: LibrarySource): LibrarySource {
-    const exists = this.db
-      .select({ id: tables.attachments.id })
-      .from(tables.attachments)
-      .where(and(eq(tables.attachments.sourceId, source.id), eq(tables.attachments.active, true)))
-      .limit(1)
-      .get();
+    const states = this.db.get<{
+      attachmentState: LibrarySource['attachmentState'];
+      analysisState: LibrarySource['analysisState'];
+    }>(
+      sql`SELECT ${attachmentStateExpression(sql`${source.id}`)} AS attachmentState, ${analysisStateExpression(sql`${source.id}`)} AS analysisState`,
+    );
     return {
       ...source,
-      attachmentState: exists ? 'recorded' : 'unavailable',
-      analysisState: this.analysisStore.state(source.id),
+      ...states,
     };
   }
   list(input: LibraryInputs['library.list']): LibraryOutputs['library.list'] {
     this.check('read');
-    const offset = input.offset ?? 0,
-      limit = input.limit ?? 25;
-    const rows = this.db
-      .select()
-      .from(tables.sources)
-      .where(
-        and(
-          eq(tables.sources.active, true),
-          input.query
-            ? sql`instr(lower(json_extract(${tables.sources.value}, '$.metadata.title') || ' ' || coalesce(${tables.sources.doi},'')),lower(${input.query})) > 0`
-            : undefined,
-          input.collectionId
-            ? sql`EXISTS (SELECT 1 FROM json_each(json_extract(${tables.sources.value}, '$.collectionIds')) WHERE value=${input.collectionId})`
-            : undefined,
-          input.tag
-            ? sql`EXISTS (SELECT 1 FROM json_each(json_extract(${tables.sources.value}, '$.tags')) WHERE value=${input.tag})`
-            : undefined,
-        ),
-      )
-      .orderBy(
-        desc(sql`json_extract(${tables.sources.value}, '$.updatedAt')`),
-        desc(tables.sources.id),
-      )
-      .limit(limit + 1)
-      .offset(offset)
-      .all();
-    const page = listPage(
-      rows.map((r) => this.withAttachments(r.value)),
-      offset,
-      limit,
-    );
-    return {
-      sources: page.rows,
-      ...(page.nextOffset !== undefined ? { nextOffset: page.nextOffset } : {}),
-    };
+    return this.queries.list(input);
+  }
+  search(input: LibrarySearchInputs['library.search']): LibrarySearchOutputs['library.search'] {
+    return this.queries.search(input);
+  }
+  savedSearches(input: LibrarySearchInputs['library.savedSearches']) {
+    return this.searches.list(input);
+  }
+  savedSearch(input: LibrarySearchInputs['library.savedSearch']) {
+    return this.searches.get(input);
+  }
+  saveSearch(input: LibrarySearchInputs['library.saveSearch'], actor: CallContext['principal']) {
+    return this.searches.save(input, actor);
+  }
+  deleteSavedSearch(
+    input: LibrarySearchInputs['library.deleteSavedSearch'],
+    actor: CallContext['principal'],
+  ) {
+    return this.searches.delete(input, actor);
+  }
+  searchResult(input: LibrarySearchInputs['library.searchResult']) {
+    return this.searches.result(input);
   }
   private validateMetadata(value: unknown): CslMetadata {
     if (

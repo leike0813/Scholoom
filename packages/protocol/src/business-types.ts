@@ -3,12 +3,6 @@ import type { FromSchema } from 'json-schema-to-ts';
 import type { businessSchemas } from './operations.js';
 
 export type Inputs = {
-  'library.analyses': FromSchema<(typeof businessSchemas)['library.analyses']['params']>;
-  'library.analysis': FromSchema<(typeof businessSchemas)['library.analysis']['params']>;
-  'library.readAnalysis': FromSchema<(typeof businessSchemas)['library.readAnalysis']['params']>;
-  'library.analysisReceipt': FromSchema<
-    (typeof businessSchemas)['library.analysisReceipt']['params']
-  >;
   'artifacts.reconcile': FromSchema<(typeof businessSchemas)['artifacts.reconcile']['params']>;
   'delegation.cancel': FromSchema<(typeof businessSchemas)['delegation.cancel']['params']>;
   'delegation.get': FromSchema<(typeof businessSchemas)['delegation.get']['params']>;
@@ -49,6 +43,11 @@ export type Inputs = {
   'files.undo': FromSchema<(typeof businessSchemas)['files.undo']['params']>;
   'files.unwatch': FromSchema<(typeof businessSchemas)['files.unwatch']['params']>;
   'files.watch': FromSchema<(typeof businessSchemas)['files.watch']['params']>;
+  'library.analyses': FromSchema<(typeof businessSchemas)['library.analyses']['params']>;
+  'library.analysis': FromSchema<(typeof businessSchemas)['library.analysis']['params']>;
+  'library.analysisReceipt': FromSchema<
+    (typeof businessSchemas)['library.analysisReceipt']['params']
+  >;
   'library.attachment': FromSchema<(typeof businessSchemas)['library.attachment']['params']>;
   'library.attachments': FromSchema<(typeof businessSchemas)['library.attachments']['params']>;
   'library.backup': FromSchema<(typeof businessSchemas)['library.backup']['params']>;
@@ -62,6 +61,9 @@ export type Inputs = {
   'library.createNote': FromSchema<(typeof businessSchemas)['library.createNote']['params']>;
   'library.createSourceInstance': FromSchema<
     (typeof businessSchemas)['library.createSourceInstance']['params']
+  >;
+  'library.deleteSavedSearch': FromSchema<
+    (typeof businessSchemas)['library.deleteSavedSearch']['params']
   >;
   'library.documentInfo': FromSchema<(typeof businessSchemas)['library.documentInfo']['params']>;
   'library.format': FromSchema<(typeof businessSchemas)['library.format']['params']>;
@@ -84,6 +86,7 @@ export type Inputs = {
   >;
   'library.organize': FromSchema<(typeof businessSchemas)['library.organize']['params']>;
   'library.pdfInfo': FromSchema<(typeof businessSchemas)['library.pdfInfo']['params']>;
+  'library.readAnalysis': FromSchema<(typeof businessSchemas)['library.readAnalysis']['params']>;
   'library.readAttachment': FromSchema<
     (typeof businessSchemas)['library.readAttachment']['params']
   >;
@@ -121,9 +124,14 @@ export type Inputs = {
   'library.saveReadingRecord': FromSchema<
     (typeof businessSchemas)['library.saveReadingRecord']['params']
   >;
+  'library.saveSearch': FromSchema<(typeof businessSchemas)['library.saveSearch']['params']>;
+  'library.savedSearch': FromSchema<(typeof businessSchemas)['library.savedSearch']['params']>;
+  'library.savedSearches': FromSchema<(typeof businessSchemas)['library.savedSearches']['params']>;
+  'library.search': FromSchema<(typeof businessSchemas)['library.search']['params']>;
   'library.searchDocument': FromSchema<
     (typeof businessSchemas)['library.searchDocument']['params']
   >;
+  'library.searchResult': FromSchema<(typeof businessSchemas)['library.searchResult']['params']>;
   'library.status': FromSchema<(typeof businessSchemas)['library.status']['params']>;
   'library.trash': FromSchema<(typeof businessSchemas)['library.trash']['params']>;
   'library.trashHistory': FromSchema<(typeof businessSchemas)['library.trashHistory']['params']>;
@@ -223,12 +231,6 @@ export type Inputs = {
   'zotero.result': FromSchema<(typeof businessSchemas)['zotero.result']['params']>;
 };
 export type Outputs = {
-  'library.analyses': FromSchema<(typeof businessSchemas)['library.analyses']['result']>;
-  'library.analysis': FromSchema<(typeof businessSchemas)['library.analysis']['result']>;
-  'library.readAnalysis': FromSchema<(typeof businessSchemas)['library.readAnalysis']['result']>;
-  'library.analysisReceipt': FromSchema<
-    (typeof businessSchemas)['library.analysisReceipt']['result']
-  >;
   'artifacts.reconcile': FromSchema<(typeof businessSchemas)['artifacts.reconcile']['result']>;
   'delegation.cancel': FromSchema<(typeof businessSchemas)['delegation.cancel']['result']>;
   'delegation.get': FromSchema<(typeof businessSchemas)['delegation.get']['result']>;
@@ -269,6 +271,11 @@ export type Outputs = {
   'files.undo': FromSchema<(typeof businessSchemas)['files.undo']['result']>;
   'files.unwatch': FromSchema<(typeof businessSchemas)['files.unwatch']['result']>;
   'files.watch': FromSchema<(typeof businessSchemas)['files.watch']['result']>;
+  'library.analyses': FromSchema<(typeof businessSchemas)['library.analyses']['result']>;
+  'library.analysis': FromSchema<(typeof businessSchemas)['library.analysis']['result']>;
+  'library.analysisReceipt': FromSchema<
+    (typeof businessSchemas)['library.analysisReceipt']['result']
+  >;
   'library.attachment': FromSchema<(typeof businessSchemas)['library.attachment']['result']>;
   'library.attachments': FromSchema<(typeof businessSchemas)['library.attachments']['result']>;
   'library.backup': FromSchema<(typeof businessSchemas)['library.backup']['result']>;
@@ -282,6 +289,9 @@ export type Outputs = {
   'library.createNote': FromSchema<(typeof businessSchemas)['library.createNote']['result']>;
   'library.createSourceInstance': FromSchema<
     (typeof businessSchemas)['library.createSourceInstance']['result']
+  >;
+  'library.deleteSavedSearch': FromSchema<
+    (typeof businessSchemas)['library.deleteSavedSearch']['result']
   >;
   'library.documentInfo': FromSchema<(typeof businessSchemas)['library.documentInfo']['result']>;
   'library.format': FromSchema<(typeof businessSchemas)['library.format']['result']>;
@@ -304,6 +314,7 @@ export type Outputs = {
   >;
   'library.organize': FromSchema<(typeof businessSchemas)['library.organize']['result']>;
   'library.pdfInfo': FromSchema<(typeof businessSchemas)['library.pdfInfo']['result']>;
+  'library.readAnalysis': FromSchema<(typeof businessSchemas)['library.readAnalysis']['result']>;
   'library.readAttachment': FromSchema<
     (typeof businessSchemas)['library.readAttachment']['result']
   >;
@@ -341,9 +352,14 @@ export type Outputs = {
   'library.saveReadingRecord': FromSchema<
     (typeof businessSchemas)['library.saveReadingRecord']['result']
   >;
+  'library.saveSearch': FromSchema<(typeof businessSchemas)['library.saveSearch']['result']>;
+  'library.savedSearch': FromSchema<(typeof businessSchemas)['library.savedSearch']['result']>;
+  'library.savedSearches': FromSchema<(typeof businessSchemas)['library.savedSearches']['result']>;
+  'library.search': FromSchema<(typeof businessSchemas)['library.search']['result']>;
   'library.searchDocument': FromSchema<
     (typeof businessSchemas)['library.searchDocument']['result']
   >;
+  'library.searchResult': FromSchema<(typeof businessSchemas)['library.searchResult']['result']>;
   'library.status': FromSchema<(typeof businessSchemas)['library.status']['result']>;
   'library.trash': FromSchema<(typeof businessSchemas)['library.trash']['result']>;
   'library.trashHistory': FromSchema<(typeof businessSchemas)['library.trashHistory']['result']>;

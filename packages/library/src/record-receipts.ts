@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { OperationError } from '@scholoom/protocol/core';
-import type { OrganizationReceipt, RecordReceipt } from '@scholoom/protocol/library';
+import type { OrganizationReceipt, RecordReceipt, SearchReceipt } from '@scholoom/protocol/library';
 import { eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import * as tables from './schema.js';
@@ -11,6 +11,8 @@ type Receipts = {
   authority: RecordReceipt;
   organization: OrganizationReceipt;
   'organization-history': OrganizationReceipt;
+  'search-save': SearchReceipt;
+  'search-delete': SearchReceipt;
 };
 export type RecordKind = keyof Receipts;
 
@@ -61,12 +63,27 @@ export class RecordReceipts {
       .where(eq(tables.recordOperations.requestId, requestId))
       .get();
     if (!row) return undefined;
-    if (row.kind === 'authority')
+    if (row.kind !== 'organization' && row.kind !== 'organization-history')
       throw new OperationError('invalidRequest', '请求身份不属于组织操作。');
     return row.value as OrganizationReceipt;
   }
+  search(requestId: string): SearchReceipt | undefined {
+    const row = this.db
+      .select()
+      .from(tables.recordOperations)
+      .where(eq(tables.recordOperations.requestId, requestId))
+      .get();
+    if (!row) return undefined;
+    if (row.kind !== 'search-save' && row.kind !== 'search-delete')
+      throw new OperationError('invalidRequest', '请求不属于保存搜索。');
+    return row.value as SearchReceipt;
+  }
 
-  save<K extends RecordKind>(kind: K, request: { requestId: string }, value: Receipts[K]): void {
+  save<K extends RecordKind, R extends { requestId: string }>(
+    kind: K,
+    request: R,
+    value: Receipts[K],
+  ): void {
     this.db
       .insert(tables.recordOperations)
       .values({

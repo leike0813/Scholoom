@@ -89,6 +89,20 @@
   gap: 1px;
   background: var(--border);
 }
+.library-search-navigation {
+  flex: 0 1 calc(var(--space-unit) * 48);
+  min-width: 0;
+  max-width: calc(var(--space-unit) * 64);
+  background: var(--bg);
+  overflow: auto;
+}
+
+.catalog-search {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 35%;
+  overflow: auto;
+}
 
 .library-list-pane {
   flex: 3;

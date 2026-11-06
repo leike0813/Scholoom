@@ -13,6 +13,8 @@ import { cslMetadataSchema } from './library-metadata.js';
 import { createLibraryNoteOperations } from './library-notes.js';
 import { libraryOrganizationOperations } from './library-organization.js';
 import { libraryRecordOperations } from './library-records.js';
+import { librarySearchOperations } from './library-search.js';
+import { librarySourceSchema, strings } from './library-source-contracts.js';
 import { libraryTrashOperations } from './library-trash.js';
 import { array, count, flag, id, object, page, text } from './schema.js';
 
@@ -36,42 +38,9 @@ export {
   validateOrganization,
 } from './library-organization.js';
 export * from './library-records.js';
+export * from './library-search.js';
+export { librarySourceSchema, strings } from './library-source-contracts.js';
 export * from './library-trash.js';
-
-export const strings = { type: 'array', items: id, maxItems: 100, uniqueItems: true } as const;
-
-export const librarySourceSchema = object(
-  {
-    id,
-    metadata: cslMetadataSchema,
-    version: id,
-    revision: count,
-    tags: strings,
-    collectionIds: strings,
-    relatedIds: strings,
-    origins: strings,
-    createdAt: text,
-    updatedAt: text,
-    metadataOrigin: { enum: ['provided', 'filename'] },
-    attachmentState: { enum: ['unavailable', 'recorded'] },
-    analysisState: { enum: ['notGenerated', 'generated', 'scoreOnly'] },
-  },
-  [
-    'id',
-    'metadata',
-    'version',
-    'revision',
-    'tags',
-    'collectionIds',
-    'relatedIds',
-    'origins',
-    'createdAt',
-    'updatedAt',
-    'attachmentState',
-    'metadataOrigin',
-    'analysisState',
-  ],
-);
 
 export const libraryCollectionSchema = object({ id, name: id, parentId: id }, ['id', 'name']);
 
@@ -559,6 +528,7 @@ export const librarySchemas = {
   ...createLibraryNoteOperations(readingRecordSchema),
   ...libraryRecordOperations,
   ...libraryOrganizationOperations,
+  ...librarySearchOperations,
   ...libraryTrashOperations,
   ...libraryAnalysisOperations,
   'library.attachment': {
@@ -801,6 +771,12 @@ export type LibraryModuleOutputs = {
   >;
 };
 export const libraryToolMethods = [
+  'library.search',
+  'library.savedSearches',
+  'library.savedSearch',
+  'library.saveSearch',
+  'library.deleteSavedSearch',
+  'library.searchResult',
   'library.analyses',
   'library.analysis',
   'library.readAnalysis',

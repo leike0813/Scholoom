@@ -26,10 +26,12 @@ export const validateBusiness = (
 ): boolean =>
   // Ajv caches by schema identity; compile only contracts actually used by this process.
   isBusinessMethod(method) && ajv.compile(businessSchemas[method][kind])(value) === true;
-export const isBusinessCall = (
-  args: readonly [string, unknown],
-): args is CallArguments<BusinessInputs> =>
-  isBusinessMethod(args[0]) && validateBusiness(args[0], 'params', args[1]);
+export const isBusinessCall = (args: unknown): args is CallArguments<BusinessInputs> =>
+  Array.isArray(args) &&
+  args.length === 2 &&
+  typeof args[0] === 'string' &&
+  isBusinessMethod(args[0]) &&
+  validateBusiness(args[0], 'params', args[1]);
 export const isWorkbenchChange = ajv.compile<WorkbenchChange>(changeSchema);
 export const businessLimits = {
   ...projectLimits,

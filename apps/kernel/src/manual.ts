@@ -2439,6 +2439,20 @@ export class ManualApplication {
     'library.list': async (input) => {
       return this.library.list(input);
     },
+    'library.search': async (input) => this.library.search(input),
+    'library.savedSearches': async (input) => this.library.savedSearches(input),
+    'library.savedSearch': async (input) => this.library.savedSearch(input),
+    'library.searchResult': async (input) => this.library.searchResult(input),
+    'library.saveSearch': async (input, context) => {
+      if (context.principal.kind === 'agent') this.checkExecutionContext(context);
+      context.signal?.throwIfAborted();
+      return this.library.saveSearch(input, context.principal);
+    },
+    'library.deleteSavedSearch': async (input, context) => {
+      if (context.principal.kind === 'agent') this.checkExecutionContext(context);
+      context.signal?.throwIfAborted();
+      return this.library.deleteSavedSearch(input, context.principal);
+    },
     'library.get': async (input) => {
       return this.library.get(input.sourceId);
     },

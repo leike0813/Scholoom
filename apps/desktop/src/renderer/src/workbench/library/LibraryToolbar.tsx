@@ -19,6 +19,7 @@ interface LibraryToolbarProps {
   managementOpen: boolean;
   onToggleManagement: () => void;
   readable: boolean;
+  structured?: boolean;
 }
 
 export function LibraryToolbar(props: LibraryToolbarProps) {
@@ -31,12 +32,14 @@ export function LibraryToolbar(props: LibraryToolbarProps) {
         aria-label="查找题录"
         maxLength={200}
         value={props.query}
+        disabled={props.structured}
         onChange={(event) => props.onQueryChange(event.target.value)}
       />
       <select
         className="ui-control"
         aria-label="按集合筛选"
         value={props.collectionId}
+        disabled={props.structured}
         onChange={(event) => props.onCollectionChange(event.target.value)}
       >
         <option value="">全部集合</option>
@@ -55,6 +58,7 @@ export function LibraryToolbar(props: LibraryToolbarProps) {
         placeholder="标签"
         maxLength={100}
         value={props.tag}
+        disabled={props.structured}
         onChange={(event) => props.onTagChange(event.target.value)}
       />
       <div className="library-pagination">
