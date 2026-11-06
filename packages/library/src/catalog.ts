@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { atomicPrivateFile, failure, privateDirectory } from '@scholoom/platform/node';
 import { type CallContext, OperationError } from '@scholoom/protocol/core';
 import type { EditorInputs, EditorOutputs } from '@scholoom/protocol/editor';
+import type { FulltextInputs } from '@scholoom/protocol/library';
 import {
   type CslMetadata,
   type DocumentInputs,
@@ -46,6 +47,7 @@ import {
 } from './catalog-query.js';
 import { contentDirectory } from './content-files.js';
 import type { DocumentMethod, DocumentRequest } from './document-parser.js';
+import { LibraryFulltext } from './fulltext.js';
 import { MaterialFiles, type StoredMaterial } from './material-files.js';
 import { MaterialReading, type PdfRequest } from './material-reading.js';
 import { LibraryNotes } from './notes.js';
@@ -103,6 +105,26 @@ export class LiteratureCatalog {
   private readonly trashStore: LibraryTrash;
   private readonly noteStore: LibraryNotes;
   private readonly analysisStore: LibraryAnalyses;
+  private readonly fulltext = new LibraryFulltext({
+    database: () => {
+      if (!this.database) throw new OperationError('unavailable', '文献库未打开。');
+      return this.database;
+    },
+    access: (id, write) => this.recordAccess(id, write),
+    revision: () => this.status().revision,
+    source: (id) => {
+      this.source(id);
+    },
+    note: (input) => this.note(input),
+    attachment: async (id, signal) => {
+      await this.materials.read(this.material(id), 0, 1, signal);
+      this.material(id);
+    },
+    pdfInfo: (input, signal) => this.pdfInfo(input, signal),
+    pdfPage: (input, signal) => this.readPdfPage(input, signal),
+    documentInfo: (input, signal) => this.document('library.documentInfo', input, signal),
+    documentSection: (input, signal) => this.document('library.readDocumentSection', input, signal),
+  });
   private readonly queries = new CatalogQuery({
     database: () => this.db,
     access: (libraryId) => this.recordAccess(libraryId),
@@ -150,6 +172,7 @@ export class LiteratureCatalog {
       materials: this.materials,
       notes: () => this.noteStore,
       analyses: () => this.analysisStore,
+      discardIndex: (kind, id) => this.fulltext.discard(kind, id),
     });
     this.noteStore = new LibraryNotes({
       directory: this.directory,
@@ -257,8 +280,8 @@ export class LiteratureCatalog {
       database.pragma('busy_timeout = 1000');
       if (database.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('corrupt');
       const version = Number(database.pragma('user_version', { simple: true }));
-      if (version > 9) throw new Error('newer schema');
-      if (version < 9) {
+      if (version > 10) throw new Error('newer schema');
+      if (version < 10) {
         if (stats)
           await database.backup(
             join(
@@ -269,10 +292,11 @@ export class LiteratureCatalog {
         migrate(drizzle(database), {
           migrationsFolder: fileURLToPath(new URL('./migrations/', import.meta.url)),
         });
-        database.pragma('user_version = 9');
+        database.pragma('user_version = 10');
       }
       this.database = database;
       this.store = drizzle(database, { schema: tables });
+      this.fulltext.initialize();
       if (!this.meta('identity')) this.putMeta('identity', randomUUID());
       if (!this.meta('grants'))
         this.putMeta(
@@ -688,6 +712,29 @@ export class LiteratureCatalog {
   }
   search(input: LibrarySearchInputs['library.search']): LibrarySearchOutputs['library.search'] {
     return this.queries.search(input);
+  }
+  searchFulltext(
+    input: FulltextInputs['library.searchFulltext'],
+    authorize?: () => void,
+    signal?: AbortSignal,
+  ) {
+    return this.fulltext.search(input, authorize, signal);
+  }
+  fulltextStatus(input: FulltextInputs['library.fulltextStatus']) {
+    return this.fulltext.status(input);
+  }
+  fulltextJob(input: FulltextInputs['library.fulltextJob']) {
+    return this.fulltext.job(input);
+  }
+  prepareFulltext(
+    input: FulltextInputs['library.prepareFulltext'],
+    actor: CallContext['principal'],
+    authorize?: () => void,
+  ) {
+    return this.fulltext.prepare(input, actor, authorize);
+  }
+  cancelFulltext(input: FulltextInputs['library.cancelFulltext']) {
+    return this.fulltext.cancel(input);
   }
   savedSearches(input: LibrarySearchInputs['library.savedSearches']) {
     return this.searches.list(input);
@@ -2091,6 +2138,12 @@ export class LiteratureCatalog {
       const temporary = join(root, `.${value.id}`);
       await privateDirectory(temporary);
       await this.database?.backup(join(temporary, 'library.sqlite'));
+      const indexSnapshot = new Database(join(temporary, 'library.sqlite'));
+      try {
+        LibraryFulltext.clearSnapshot(indexSnapshot);
+      } finally {
+        indexSnapshot.close();
+      }
       const snapshot = new Database(join(temporary, 'library.sqlite'), { readonly: true });
       const files = new MaterialFiles(temporary);
       try {
@@ -2228,6 +2281,7 @@ export class LiteratureCatalog {
     const copy = new LiteratureCatalog(target, () => {});
     try {
       await copy.initialize();
+      if (copy.database) LibraryFulltext.clearSnapshot(copy.database);
       copy.putMeta('identity', randomUUID());
       copy.grant({ read: true, write: false, send: false, autoBackup: true });
       copy.putMeta('restored-backup', JSON.stringify(backup));
@@ -2343,6 +2397,7 @@ export class LiteratureCatalog {
   }
   async close(): Promise<void> {
     this.stopping = true;
+    await this.fulltext.close();
     await this.trashStore.close();
     await this.noteStore.close();
     await this.analysisStore.close();

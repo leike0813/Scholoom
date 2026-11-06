@@ -318,6 +318,14 @@ useStatusBarItem('reading', {
 
 ## 本地文献库
 
+正文检索使用`library.searchFulltext`，与只查题录的`library.search`分开。传`libraryId`和`definition:{version:1,text,kinds:['note','attachment'],sourceIds?}`；text为1—200码点字面片段，NFC／小写比较，默认25、最多100组，每组最多3段。按题录归组，独立笔记单列；同版本页／章节／笔记basis和原始摘录保留，返回前实际核材料，不用旧索引代替失效正文。后续页携带原`nextCursor`，库或索引revision变化需重查。英文长词沿FTS5 trigram候选，中文短词有界扫描，SQL阶段250ms协作预算，超限`resourceLimit`需缩小范围；不承诺原生硬中断。
+
+`library.prepareFulltext`以稳定requestId、mode=`refresh/rebuild`及kinds／可选sourceIds明确准备，read/write均需授权；每库一个活动任务。`fulltextJob`只读核查原请求及逐项分页，`cancelFulltext`受理取消，实际解析退出确认后才终止。`fulltextStatus`有界读取覆盖和失败；ready表示记录时版本已完整提取，pending/stale/partial/noText/unsupported/failed分别表达，非命中原文件不会每次全库核验。Agent复查原项目、原库read/send及运行有效性，模型最终准入和重启保原库身份。
+
+索引为v10库内可重建数据，正式笔记Markdown与PDF文字层／EPUB／HTML附件是当前来源；无OCR、分析／主题层或语义召回。v9升级前保`before-migration-v9.sqlite`，启动不自动准备。正文按对象分批暂存，当前版本／权限核对后短事务发布并确认逐项回执；中断任务只读保留，明确新请求接当前范围。索引异常限制全文能力，原题录与材料仍按自身健康使用，可明确rebuild。备份快照删除派生正文／任务及FTS并VACUUM，独立恢复保原有正文、新库身份和重新授权，索引需重建；不通过缓存暗中复制已排除的外链正文。
+
+产品从文献库“正文查找”进入，输入后明确查询，“准备正文搜索”更新当前范围；草稿、已应用范围和未确认任务按窗口／库隔离，未知结果只核原任务。打开命中沿原阅读器或笔记编辑器，浏览不切换会话，不自动综合。验证入口为`tests/kernel/library-fulltext*.spec.ts`及双宿主`tests/ui/library-fulltext.spec.ts`，静态产物配置在`tests/fixtures/library-fulltext/playwright.config.ts`。
+
 高级题录搜索和保存搜索使用`packages/protocol/src/library-search-contracts.ts`的同源字段契约。`library.search`传明确`libraryId`和完整`definition`（version 1、可选quickText／where／sort），只查询题录与登记状态；条件最多4层组／64节点／16KiB，默认25／最多100项，结果最多512KiB。后续页带首轮`libraryRevision`作为`observedLibraryRevision`；`contentChanged`需重查首轮，`notFound`检查集合引用，`resourceLimit`需缩小条件或结果。查询计算预算为250ms协作式检查，不能视为SQLite原生硬中断。
 
 工作台高级条件须明确“应用查询”；收起保留草稿，已应用范围随当前题录选择贡献。库导航“保存搜索”按页读摘要，明确打开才取完整定义并查询；保存为新搜索、保存更正及删除沿稳定requestId／searchId和expectedRevision，结果未知只用`library.searchResult`核原请求。`library.savedSearches`／`library.savedSearch`用于诊断当前名称、定义与修订，不自动执行图。五个保存操作与搜索共用人工／Agent接线；Agent另核原项目外发及库read/send，写入核write，操作者由宿主绑定。v8→v9迁移`0008_saved_searches`保留升级前副本；备份恢复保定义但更换库身份，不认领原请求。

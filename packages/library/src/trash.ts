@@ -25,6 +25,7 @@ type Store = {
   materials: MaterialFiles;
   notes(): LibraryNotes;
   analyses(): LibraryAnalyses;
+  discardIndex(kind: 'source' | 'attachment' | 'note' | 'analysis', id: string): void;
 };
 
 /** Object lifecycle and deletion evidence share the library transaction and authority. */
@@ -567,6 +568,7 @@ export class LibraryTrash {
                   state: 'purged',
                 });
               this.db.delete(tables.notes).where(eq(tables.notes.id, row.id)).run();
+              this.store.discardIndex('note', row.id);
             });
             afterNote = row.id;
           }
@@ -608,6 +610,7 @@ export class LibraryTrash {
                 state: 'purged',
               });
             this.clearAttachment(row.id);
+            this.store.discardIndex('attachment', row.id);
           });
           after = row.id;
         }

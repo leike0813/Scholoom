@@ -54,6 +54,9 @@ export type Inputs = {
   'library.backups': FromSchema<(typeof businessSchemas)['library.backups']['params']>;
   'library.batch': FromSchema<(typeof businessSchemas)['library.batch']['params']>;
   'library.batches': FromSchema<(typeof businessSchemas)['library.batches']['params']>;
+  'library.cancelFulltext': FromSchema<
+    (typeof businessSchemas)['library.cancelFulltext']['params']
+  >;
   'library.changeTrash': FromSchema<(typeof businessSchemas)['library.changeTrash']['params']>;
   'library.collections': FromSchema<(typeof businessSchemas)['library.collections']['params']>;
   'library.commitRecords': FromSchema<(typeof businessSchemas)['library.commitRecords']['params']>;
@@ -67,6 +70,10 @@ export type Inputs = {
   >;
   'library.documentInfo': FromSchema<(typeof businessSchemas)['library.documentInfo']['params']>;
   'library.format': FromSchema<(typeof businessSchemas)['library.format']['params']>;
+  'library.fulltextJob': FromSchema<(typeof businessSchemas)['library.fulltextJob']['params']>;
+  'library.fulltextStatus': FromSchema<
+    (typeof businessSchemas)['library.fulltextStatus']['params']
+  >;
   'library.get': FromSchema<(typeof businessSchemas)['library.get']['params']>;
   'library.grant': FromSchema<(typeof businessSchemas)['library.grant']['params']>;
   'library.history': FromSchema<(typeof businessSchemas)['library.history']['params']>;
@@ -86,6 +93,9 @@ export type Inputs = {
   >;
   'library.organize': FromSchema<(typeof businessSchemas)['library.organize']['params']>;
   'library.pdfInfo': FromSchema<(typeof businessSchemas)['library.pdfInfo']['params']>;
+  'library.prepareFulltext': FromSchema<
+    (typeof businessSchemas)['library.prepareFulltext']['params']
+  >;
   'library.readAnalysis': FromSchema<(typeof businessSchemas)['library.readAnalysis']['params']>;
   'library.readAttachment': FromSchema<
     (typeof businessSchemas)['library.readAttachment']['params']
@@ -130,6 +140,9 @@ export type Inputs = {
   'library.search': FromSchema<(typeof businessSchemas)['library.search']['params']>;
   'library.searchDocument': FromSchema<
     (typeof businessSchemas)['library.searchDocument']['params']
+  >;
+  'library.searchFulltext': FromSchema<
+    (typeof businessSchemas)['library.searchFulltext']['params']
   >;
   'library.searchResult': FromSchema<(typeof businessSchemas)['library.searchResult']['params']>;
   'library.status': FromSchema<(typeof businessSchemas)['library.status']['params']>;
@@ -282,6 +295,9 @@ export type Outputs = {
   'library.backups': FromSchema<(typeof businessSchemas)['library.backups']['result']>;
   'library.batch': FromSchema<(typeof businessSchemas)['library.batch']['result']>;
   'library.batches': FromSchema<(typeof businessSchemas)['library.batches']['result']>;
+  'library.cancelFulltext': FromSchema<
+    (typeof businessSchemas)['library.cancelFulltext']['result']
+  >;
   'library.changeTrash': FromSchema<(typeof businessSchemas)['library.changeTrash']['result']>;
   'library.collections': FromSchema<(typeof businessSchemas)['library.collections']['result']>;
   'library.commitRecords': FromSchema<(typeof businessSchemas)['library.commitRecords']['result']>;
@@ -295,6 +311,10 @@ export type Outputs = {
   >;
   'library.documentInfo': FromSchema<(typeof businessSchemas)['library.documentInfo']['result']>;
   'library.format': FromSchema<(typeof businessSchemas)['library.format']['result']>;
+  'library.fulltextJob': FromSchema<(typeof businessSchemas)['library.fulltextJob']['result']>;
+  'library.fulltextStatus': FromSchema<
+    (typeof businessSchemas)['library.fulltextStatus']['result']
+  >;
   'library.get': FromSchema<(typeof businessSchemas)['library.get']['result']>;
   'library.grant': FromSchema<(typeof businessSchemas)['library.grant']['result']>;
   'library.history': FromSchema<(typeof businessSchemas)['library.history']['result']>;
@@ -314,6 +334,9 @@ export type Outputs = {
   >;
   'library.organize': FromSchema<(typeof businessSchemas)['library.organize']['result']>;
   'library.pdfInfo': FromSchema<(typeof businessSchemas)['library.pdfInfo']['result']>;
+  'library.prepareFulltext': FromSchema<
+    (typeof businessSchemas)['library.prepareFulltext']['result']
+  >;
   'library.readAnalysis': FromSchema<(typeof businessSchemas)['library.readAnalysis']['result']>;
   'library.readAttachment': FromSchema<
     (typeof businessSchemas)['library.readAttachment']['result']
@@ -358,6 +381,9 @@ export type Outputs = {
   'library.search': FromSchema<(typeof businessSchemas)['library.search']['result']>;
   'library.searchDocument': FromSchema<
     (typeof businessSchemas)['library.searchDocument']['result']
+  >;
+  'library.searchFulltext': FromSchema<
+    (typeof businessSchemas)['library.searchFulltext']['result']
   >;
   'library.searchResult': FromSchema<(typeof businessSchemas)['library.searchResult']['result']>;
   'library.status': FromSchema<(typeof businessSchemas)['library.status']['result']>;

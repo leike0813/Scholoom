@@ -9,6 +9,7 @@ import {
   citationStyleSchema,
 } from './editor.js';
 import { libraryAnalysisModuleOperations, libraryAnalysisOperations } from './library-analysis.js';
+import { libraryFulltextOperations } from './library-fulltext.js';
 import { cslMetadataSchema } from './library-metadata.js';
 import { createLibraryNoteOperations } from './library-notes.js';
 import { libraryOrganizationOperations } from './library-organization.js';
@@ -20,6 +21,7 @@ import { array, count, flag, id, object, page, text } from './schema.js';
 
 export * from './catalog-selection.js';
 export * from './library-analysis.js';
+export * from './library-fulltext.js';
 export {
   catalogEditorDates,
   catalogEditorFields,
@@ -529,6 +531,7 @@ export const librarySchemas = {
   ...libraryRecordOperations,
   ...libraryOrganizationOperations,
   ...librarySearchOperations,
+  ...libraryFulltextOperations,
   ...libraryTrashOperations,
   ...libraryAnalysisOperations,
   'library.attachment': {
@@ -771,6 +774,11 @@ export type LibraryModuleOutputs = {
   >;
 };
 export const libraryToolMethods = [
+  'library.searchFulltext',
+  'library.fulltextStatus',
+  'library.prepareFulltext',
+  'library.fulltextJob',
+  'library.cancelFulltext',
   'library.search',
   'library.savedSearches',
   'library.savedSearch',

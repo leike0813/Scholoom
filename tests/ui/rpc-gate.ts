@@ -12,7 +12,7 @@ export async function installRpcGate(page: Page): Promise<void> {
       held: undefined as
         | { socket: WebSocket; payload: string; id: number | string; callbacks?: Array<() => void> }
         | undefined,
-      release(fail = false) {
+      release(fail = false, errorCode = 'permissionDenied') {
         const held = gate.held;
         gate.held = undefined;
         gate.waiting = undefined;
@@ -30,7 +30,7 @@ export async function installRpcGate(page: Page): Promise<void> {
                 error: {
                   code: -32602,
                   message: 'Synthetic rejection',
-                  data: { code: 'permissionDenied', message: 'Synthetic rejection' },
+                  data: { code: errorCode, message: 'Synthetic rejection' },
                 },
               }),
             }),
@@ -100,11 +100,18 @@ export async function armRpcGate(
   );
 }
 
-export async function releaseRpcGate(page: Page, fail = false): Promise<void> {
+export async function releaseRpcGate(
+  page: Page,
+  fail = false,
+  errorCode = 'permissionDenied',
+): Promise<void> {
   await expect
     .poll(() => page.evaluate(() => !!Reflect.get(globalThis, '__scholoomRpcGate')?.held))
     .toBe(true);
-  await page.evaluate((fail) => {
-    Reflect.get(globalThis, '__scholoomRpcGate').release(fail);
-  }, fail);
+  await page.evaluate(
+    ({ fail, errorCode }) => {
+      Reflect.get(globalThis, '__scholoomRpcGate').release(fail, errorCode);
+    },
+    { fail, errorCode },
+  );
 }

@@ -35,6 +35,7 @@ import { CatalogOriginalActions } from './CatalogOriginalActions';
 import { CatalogSearchEditor } from './CatalogSearchEditor';
 import { CatalogSelection } from './CatalogSelection';
 import { CollectionNavigation } from './CollectionNavigation';
+import { FulltextSearch } from './FulltextSearch';
 import { LibraryCitationActions } from './LibraryCitationActions';
 import { LibraryToolbar } from './LibraryToolbar';
 import { type LibraryDetailsContribution, PublishLibraryDetails } from './library-details';
@@ -156,6 +157,9 @@ function LibraryContents({
   const { contributeSelection } = useContextContribution();
   const directory = client.getSnapshot().status?.dataDirectory ?? '';
   const [error, setError] = useState('');
+  const [fulltextMode, setFulltextMode] = useState(
+    () => readDraft(draftKey(scope, 'search-mode')) === 'fulltext',
+  );
 
   const [grants, setGrants] = useState({ read: true, write: false, send: false, autoBackup: true });
   const grantsEdited = useRef(false);
@@ -590,6 +594,7 @@ function LibraryContents({
   useEffect(() => {
     if (
       !readable ||
+      fulltextMode ||
       !listRead.value ||
       (!applied && query.trim() !== activeQuery) ||
       catalogSelection.items.length !== selected.selectedIds.length
@@ -605,6 +610,7 @@ function LibraryContents({
     applied,
     selected.selectedIds.length,
     contributeSelection,
+    fulltextMode,
   ]);
   useEffect(() => () => contributeSelection('library'), [contributeSelection]);
   useEffect(() => {
@@ -905,915 +911,957 @@ function LibraryContents({
           </p>
         ))}
 
-      <LibraryToolbar
-        structured={!!applied}
-        query={query}
-        onQueryChange={(value) => {
-          setQuery(value);
-          setOffsets([0]);
-        }}
-        collectionId={collectionFilter}
-        collections={collections}
-        onCollectionChange={(value) => {
-          setCollectionFilter(value);
-          setOffsets([0]);
-        }}
-        tag={tagFilter}
-        onTagChange={(value) => {
-          setTagFilter(value);
-          setOffsets([0]);
-        }}
-        currentPage={offsets.length}
-        hasNext={listRead.value?.nextOffset !== undefined}
-        onPrevious={() => setOffsets((current) => current.slice(0, -1))}
-        onNext={() => {
-          const next = listRead.value?.nextOffset;
-          if (next !== undefined) setOffsets((current) => [...current, next]);
-        }}
-        onNewEntry={() => {
-          setManagementOpen(true);
-          if (management.current) management.current.hidden = false;
-          if (manualForm.current) manualForm.current.open = true;
-          titleInput.current?.focus();
-        }}
-        citationActions={
-          <LibraryCitationActions
-            client={client}
-            scope={scope}
-            libraryId={status.value.id}
-            selection={catalogSelection.items.map((item) => ({
-              sourceId: item.sourceId,
-              revision: item.observedRevision,
-            }))}
-            sources={sources}
-            enabled={enabled}
-            readable={readable}
-            writable={writable}
-            onChanged={refresh}
-          />
-        }
-        managementId={managementId}
-        managementOpen={managementOpen}
-        onToggleManagement={() => setManagementOpen((open) => !open)}
-        readable={readable}
-      />
-
-      <TrashSection
-        client={client}
-        libraryId={status.value.id}
-        readable={readable}
-        writable={writable}
-        tick={revision}
-      />
-
-      <details className="library-management">
-        <summary>独立笔记</summary>
-        <ReadingSection
+      <div className="ui-actions">
+        <button
+          className={!fulltextMode ? 'btn btn-sm btn-primary' : 'btn btn-sm'}
+          type="button"
+          aria-pressed={!fulltextMode}
+          onClick={() => {
+            setFulltextMode(false);
+            writeDraft(draftKey(scope, 'search-mode'), 'catalog');
+          }}
+        >
+          题录查找
+        </button>
+        <button
+          className={fulltextMode ? 'btn btn-sm btn-primary' : 'btn btn-sm'}
+          type="button"
+          aria-pressed={fulltextMode}
+          onClick={() => {
+            setFulltextMode(true);
+            writeDraft(draftKey(scope, 'search-mode'), 'fulltext');
+          }}
+        >
+          正文查找
+        </button>
+      </div>
+      {fulltextMode ? (
+        <FulltextSearch
           client={client}
           libraryId={status.value.id}
-          sourceId={null}
-          enabled={enabled}
+          scope={scope}
+          revision={revision}
+          readable={readable}
+          writable={writable}
+          sourceIds={selected.selectedIds}
+          onOpenResource={onOpenResource}
+          onOpenNote={onOpenNote}
+        />
+      ) : null}
+      <div className="library-catalog-view" hidden={fulltextMode}>
+        <LibraryToolbar
+          structured={!!applied}
+          query={query}
+          onQueryChange={(value) => {
+            setQuery(value);
+            setOffsets([0]);
+          }}
+          collectionId={collectionFilter}
+          collections={collections}
+          onCollectionChange={(value) => {
+            setCollectionFilter(value);
+            setOffsets([0]);
+          }}
+          tag={tagFilter}
+          onTagChange={(value) => {
+            setTagFilter(value);
+            setOffsets([0]);
+          }}
+          currentPage={offsets.length}
+          hasNext={listRead.value?.nextOffset !== undefined}
+          onPrevious={() => setOffsets((current) => current.slice(0, -1))}
+          onNext={() => {
+            const next = listRead.value?.nextOffset;
+            if (next !== undefined) setOffsets((current) => [...current, next]);
+          }}
+          onNewEntry={() => {
+            setManagementOpen(true);
+            if (management.current) management.current.hidden = false;
+            if (manualForm.current) manualForm.current.open = true;
+            titleInput.current?.focus();
+          }}
+          citationActions={
+            <LibraryCitationActions
+              client={client}
+              scope={scope}
+              libraryId={status.value.id}
+              selection={catalogSelection.items.map((item) => ({
+                sourceId: item.sourceId,
+                revision: item.observedRevision,
+              }))}
+              sources={sources}
+              enabled={enabled}
+              readable={readable}
+              writable={writable}
+              onChanged={refresh}
+            />
+          }
+          managementId={managementId}
+          managementOpen={managementOpen}
+          onToggleManagement={() => setManagementOpen((open) => !open)}
+          readable={readable}
+        />
+
+        <TrashSection
+          client={client}
+          libraryId={status.value.id}
           readable={readable}
           writable={writable}
           tick={revision}
-          onOpenNote={onOpenNote}
         />
-      </details>
 
-      {batch ? (
-        <p role="status" aria-label="批次进度">
-          {BATCH_STATE[batch.state]} · 已处理 {batch.processed}/{batch.total} · 失败 {batch.failed}
-          {batch.error ? ` · 中断原因 ${batch.error.message}` : ''}
-        </p>
-      ) : null}
-      <section aria-label="题录搜索" className="catalog-section catalog-search">
-        <div className="ui-actions">
-          <button
-            type="button"
-            className="btn btn-sm"
-            aria-expanded={advancedOpen}
-            onClick={() => {
-              if (
-                !advancedOpen &&
-                !applied &&
-                !searchDraft.where &&
-                !searchDraft.quickText &&
-                !searchDraft.sort
-              ) {
-                const conditions: NonNullable<CatalogQuery['where']>[] = [];
-                if (collectionFilter)
-                  conditions.push({
-                    field: 'collectionId',
-                    operator: 'has',
-                    value: collectionFilter,
-                  });
-                if (tagFilter.trim())
-                  conditions.push({ field: 'tag', operator: 'has', value: tagFilter.trim() });
-                setSearchDraft({
-                  version: 1,
-                  ...(activeQuery ? { quickText: activeQuery } : {}),
-                  ...(conditions.length ? { where: { kind: 'all', conditions } } : {}),
-                });
-              }
-              setAdvancedOpen((value) => !value);
-            }}
-          >
-            高级搜索
-          </button>
-          {applied ? (
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                searchEdit.current++;
-                setApplied(undefined);
-                setSaved(undefined);
-                setOffsets([0]);
-                setQuery('');
-                setCollectionFilter('');
-                setTagFilter('');
-              }}
-            >
-              清除高级条件
-            </button>
-          ) : null}
-        </div>
-        <div hidden={!advancedOpen}>
-          <p className="empty-hint">仅查询题录字段及登记状态，不检索正文。</p>
-          <CatalogSearchEditor
-            value={searchDraft}
-            onChange={(value) => {
-              searchEdit.current++;
-              setSearchDraft(value);
-            }}
-            onApply={applyDefinition}
-            collections={collections}
-            disabled={!readable}
-            error={searchError}
+        <details className="library-management">
+          <summary>独立笔记</summary>
+          <ReadingSection
+            client={client}
+            libraryId={status.value.id}
+            sourceId={null}
+            enabled={enabled}
+            readable={readable}
+            writable={writable}
+            tick={revision}
+            onOpenNote={onOpenNote}
           />
-          <div className="ui-form">
-            <label>
-              搜索名称
-              <input
-                aria-label="搜索名称"
-                value={searchName}
-                maxLength={200}
-                onChange={(event) => {
-                  searchEdit.current++;
-                  setSearchName(event.target.value);
-                }}
-              />
-            </label>
-          </div>
+        </details>
+
+        {batch ? (
+          <p role="status" aria-label="批次进度">
+            {BATCH_STATE[batch.state]} · 已处理 {batch.processed}/{batch.total} · 失败{' '}
+            {batch.failed}
+            {batch.error ? ` · 中断原因 ${batch.error.message}` : ''}
+          </p>
+        ) : null}
+        <section aria-label="题录搜索" className="catalog-section catalog-search">
           <div className="ui-actions">
             <button
               type="button"
               className="btn btn-sm"
-              disabled={!status.value.write || searchBusy || !!pendingSearch}
-              onClick={() => void submitSearch(false, true)}
+              aria-expanded={advancedOpen}
+              onClick={() => {
+                if (
+                  !advancedOpen &&
+                  !applied &&
+                  !searchDraft.where &&
+                  !searchDraft.quickText &&
+                  !searchDraft.sort
+                ) {
+                  const conditions: NonNullable<CatalogQuery['where']>[] = [];
+                  if (collectionFilter)
+                    conditions.push({
+                      field: 'collectionId',
+                      operator: 'has',
+                      value: collectionFilter,
+                    });
+                  if (tagFilter.trim())
+                    conditions.push({ field: 'tag', operator: 'has', value: tagFilter.trim() });
+                  setSearchDraft({
+                    version: 1,
+                    ...(activeQuery ? { quickText: activeQuery } : {}),
+                    ...(conditions.length ? { where: { kind: 'all', conditions } } : {}),
+                  });
+                }
+                setAdvancedOpen((value) => !value);
+              }}
             >
-              保存为新搜索
+              高级搜索
             </button>
-            {saved ? (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={!status.value.write || searchBusy || !!pendingSearch}
-                  onClick={() => void submitSearch()}
-                >
-                  保存搜索更正
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={!status.value.write || searchBusy || !!pendingSearch}
-                  onClick={() => setConfirmDeleteSearch(true)}
-                >
-                  删除保存搜索
-                </button>
-              </>
-            ) : null}
-            {pendingSearch ? (
+            {applied ? (
               <button
                 type="button"
                 className="btn btn-sm"
-                disabled={searchBusy}
-                onClick={() => void checkSearch()}
+                onClick={() => {
+                  searchEdit.current++;
+                  setApplied(undefined);
+                  setSaved(undefined);
+                  setOffsets([0]);
+                  setQuery('');
+                  setCollectionFilter('');
+                  setTagFilter('');
+                }}
               >
-                核查搜索保存结果
+                清除高级条件
               </button>
             ) : null}
           </div>
-          {!status.value.write ? (
-            <p className="empty-hint">可查询题录；保存搜索需授权库写入。</p>
-          ) : null}
-          {pendingSearch ? <p role="status">搜索操作等待核查，保留原请求及输入。</p> : null}
-          {searchNotice ? <p role="status">{searchNotice}</p> : null}
-          {confirmDeleteSearch ? (
-            <ConfirmAction
-              description="只移除这个保存搜索，不删除任何文献或材料。"
-              confirmLabel="确认删除保存搜索"
-              busy={searchBusy}
-              onConfirm={() => submitSearch(true)}
-              onCancel={() => setConfirmDeleteSearch(false)}
-            />
-          ) : null}
-        </div>
-      </section>
-      {restored ? (
-        <p role="status" aria-label="恢复结果">
-          {restored}
-        </p>
-      ) : null}
-      {listRead.error ? (
-        <p className="business-error" role="alert">
-          {listRead.error}
-        </p>
-      ) : null}
-      {!listRead.value ? (
-        <p className="empty-hint">{readable ? '正在读取题录…' : '需先授权库读取。'}</p>
-      ) : null}
-      {listRead.value && !sources.length ? <p className="empty-hint">没有匹配的题录</p> : null}
-      <div
-        className="library-management"
-        id={managementId}
-        ref={management}
-        hidden={!managementOpen}
-      >
-        <fieldset className="project-controls" disabled={!enabled}>
-          <legend>摄取批次</legend>
-          <details>
-            <summary>本地材料摄取</summary>
-            <AttachmentImport
-              client={client}
-              enabled={enabled}
-              writable={writable}
-              onBatch={applyBatch}
-              onError={setError}
-            />
-          </details>
-          <ul>
-            {(batchesRead.value?.batches ?? []).map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className="btn"
-                  aria-label={`查看批次 ${item.createdAt}`}
-                  aria-pressed={item.id === batchId}
-                  onClick={() => {
-                    setBatchId(item.id);
-                    setEntryOffsets([0]);
-                  }}
-                >
-                  {item.createdAt} · {BATCH_STATE[item.state]} · {item.processed}/{item.total}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <div className="file-view-controls">
-            <button
-              type="button"
-              className="btn"
-              disabled={!readable || batchOffsets.length < 2}
-              onClick={() => setBatchOffsets((current) => current.slice(0, -1))}
-            >
-              上一页批次
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!readable || batchesRead.value?.nextOffset === undefined}
-              onClick={() => {
-                const next = batchesRead.value?.nextOffset;
-                if (next !== undefined) setBatchOffsets((current) => [...current, next]);
+          <div hidden={!advancedOpen}>
+            <p className="empty-hint">仅查询题录字段及登记状态，不检索正文。</p>
+            <CatalogSearchEditor
+              value={searchDraft}
+              onChange={(value) => {
+                searchEdit.current++;
+                setSearchDraft(value);
               }}
-            >
-              下一页批次
-            </button>
-          </div>
-          {batch ? (
-            <>
-              <p>
-                {batch.kind === 'files' ? '文件摄取' : '题录摄取'} · {batch.createdAt} · 版本{' '}
-                {batch.version}
-              </p>
-              {batch.warnings?.length ? (
-                <section aria-label="批次警告">
-                  <p>转换报告了以下格式损失：</p>
-                  <ul>
-                    {batch.warnings.map((warning) => (
-                      <li key={warning}>{warning}</li>
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
-              <ul>
-                {(batchRead.value?.entries ?? []).map((entry) => (
-                  <li key={entry.index}>
-                    第 {entry.index + 1} 条 · {ENTRY_STATE[entry.state] ?? '状态未读取'}
-                    {entry.conflicts.length ? ` · ${entry.conflicts.length} 个字段冲突` : ''}
-                    {entry.error ? ` · ${entry.error.message}` : ''}
-                    {candidateLabel(batch.kind, entry.candidate)}
-                  </li>
-                ))}
-              </ul>
-              <div className="file-view-controls">
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={!readable || entryOffsets.length < 2}
-                  onClick={() => setEntryOffsets((current) => current.slice(0, -1))}
-                >
-                  上一页批次结果
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={!readable || batchRead.value?.nextOffset === undefined}
-                  onClick={() => {
-                    const next = batchRead.value?.nextOffset;
-                    if (next !== undefined) setEntryOffsets((current) => [...current, next]);
+              onApply={applyDefinition}
+              collections={collections}
+              disabled={!readable}
+              error={searchError}
+            />
+            <div className="ui-form">
+              <label>
+                搜索名称
+                <input
+                  aria-label="搜索名称"
+                  value={searchName}
+                  maxLength={200}
+                  onChange={(event) => {
+                    searchEdit.current++;
+                    setSearchName(event.target.value);
                   }}
+                />
+              </label>
+            </div>
+            <div className="ui-actions">
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={!status.value.write || searchBusy || !!pendingSearch}
+                onClick={() => void submitSearch(false, true)}
+              >
+                保存为新搜索
+              </button>
+              {saved ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={!status.value.write || searchBusy || !!pendingSearch}
+                    onClick={() => void submitSearch()}
+                  >
+                    保存搜索更正
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={!status.value.write || searchBusy || !!pendingSearch}
+                    onClick={() => setConfirmDeleteSearch(true)}
+                  >
+                    删除保存搜索
+                  </button>
+                </>
+              ) : null}
+              {pendingSearch ? (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={searchBusy}
+                  onClick={() => void checkSearch()}
                 >
-                  下一页批次结果
+                  核查搜索保存结果
                 </button>
-                {batch.state === 'interrupted' ? (
+              ) : null}
+            </div>
+            {!status.value.write ? (
+              <p className="empty-hint">可查询题录；保存搜索需授权库写入。</p>
+            ) : null}
+            {pendingSearch ? <p role="status">搜索操作等待核查，保留原请求及输入。</p> : null}
+            {searchNotice ? <p role="status">{searchNotice}</p> : null}
+            {confirmDeleteSearch ? (
+              <ConfirmAction
+                description="只移除这个保存搜索，不删除任何文献或材料。"
+                confirmLabel="确认删除保存搜索"
+                busy={searchBusy}
+                onConfirm={() => submitSearch(true)}
+                onCancel={() => setConfirmDeleteSearch(false)}
+              />
+            ) : null}
+          </div>
+        </section>
+        {restored ? (
+          <p role="status" aria-label="恢复结果">
+            {restored}
+          </p>
+        ) : null}
+        {listRead.error ? (
+          <p className="business-error" role="alert">
+            {listRead.error}
+          </p>
+        ) : null}
+        {!listRead.value ? (
+          <p className="empty-hint">{readable ? '正在读取题录…' : '需先授权库读取。'}</p>
+        ) : null}
+        {listRead.value && !sources.length ? <p className="empty-hint">没有匹配的题录</p> : null}
+        <div
+          className="library-management"
+          id={managementId}
+          ref={management}
+          hidden={!managementOpen}
+        >
+          <fieldset className="project-controls" disabled={!enabled}>
+            <legend>摄取批次</legend>
+            <details>
+              <summary>本地材料摄取</summary>
+              <AttachmentImport
+                client={client}
+                enabled={enabled}
+                writable={writable}
+                onBatch={applyBatch}
+                onError={setError}
+              />
+            </details>
+            <ul>
+              {(batchesRead.value?.batches ?? []).map((item) => (
+                <li key={item.id}>
                   <button
                     type="button"
                     className="btn"
-                    disabled={!writable}
-                    onClick={() => void resumeBatch()}
+                    aria-label={`查看批次 ${item.createdAt}`}
+                    aria-pressed={item.id === batchId}
+                    onClick={() => {
+                      setBatchId(item.id);
+                      setEntryOffsets([0]);
+                    }}
                   >
-                    接续未执行项
+                    {item.createdAt} · {BATCH_STATE[item.state]} · {item.processed}/{item.total}
                   </button>
-                ) : null}
-              </div>
-            </>
-          ) : null}
-        </fieldset>
-
-        <fieldset className="project-controls" disabled={!enabled}>
-          <details ref={manualForm}>
-            <summary>手动建项</summary>
-            <CatalogItemForm
-              value={newMetadataText}
-              onChange={setNewMetadataText}
-              prefix=""
-              titleRef={titleInput}
-            />
-            <label>
-              版本标签
-              <input
-                aria-label="版本标签"
-                value={version}
-                onChange={(event) => setVersion(event.target.value)}
-              />
-            </label>
-            <p>未知发表版本填 unspecified，不参与自动去重。</p>
-            <button
-              type="button"
-              className="btn"
-              disabled={!writable || !newMetadata.title.trim()}
-              onClick={() => void createRecord()}
-            >
-              创建题录
-            </button>
-          </details>
-
-          <details>
-            <summary>{importFormat === 'csljson' ? 'CSL JSON 导入' : '书目格式导入'}</summary>
-            {!importText && readDraft(draftKey(directory, 'library', 'import')) && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  if (readDraft(importDraft)) return;
-                  const legacy = readDraft(draftKey(directory, 'library', 'import'));
-                  writeDraft(importDraft, legacy);
-                  setImportText(legacy);
-                }}
-              >
-                恢复旧导入草稿
-              </button>
-            )}
-            <label>
-              输入格式
-              <select
-                aria-label="书目输入格式"
-                value={importFormat}
-                onChange={(event) => {
-                  const next = importFormatOf(event.target.value);
-                  setImportFormat(next);
-                  writeDraft(importFormatDraft, next);
-                }}
-              >
-                {Object.entries(IMPORT_FORMATS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {IMPORT_FORMATS[importFormat]} 文本
-              <textarea
-                className="composer-input"
-                aria-label={`${IMPORT_FORMATS[importFormat]} 文本`}
-                rows={8}
-                spellCheck={false}
-                value={importText}
-                onChange={(event) => {
-                  setImportText(event.target.value);
-                  writeDraft(importDraft, event.target.value);
-                }}
-              />
-            </label>
-            <label>
-              选择本机文件
-              <input
-                type="file"
-                accept="application/json,.json,.bib,.bibtex,.ris,application/x-bibtex,text/plain"
-                aria-label={`选择 ${IMPORT_FORMATS[importFormat]} 文件`}
-                onChange={(event) => selectFile(event.currentTarget)}
-              />
-            </label>
-            <label>
-              导入版本标签
-              <input
-                aria-label="导入版本标签"
-                value={importVersion}
-                onChange={(event) => setImportVersion(event.target.value)}
-              />
-            </label>
-            <p>上限 256KiB／1000 条；选择文件只读取你选中的书目文本。</p>
-            <button
-              type="button"
-              className="btn"
-              disabled={!writable || !importText.trim()}
-              onClick={() => void importRecords()}
-            >
-              导入批次
-            </button>
-          </details>
-
-          <details>
-            <summary>集合</summary>
-            <label>
-              集合名称
-              <input
-                aria-label="集合名称"
-                value={collectionName}
-                onChange={(event) => setCollectionName(event.target.value)}
-              />
-            </label>
-            <label>
-              父集合
-              <select
-                aria-label="父集合"
-                value={parentId}
-                onChange={(event) => setParentId(event.target.value)}
-              >
-                <option value="">无父集合</option>
-                {parentId && !collections.some((item) => item.id === parentId) ? (
-                  <option value={parentId}>所选父集合（名称未读取）</option>
-                ) : null}
-                {collections.map((collection) => (
-                  <option key={collection.id} value={collection.id}>
-                    {collection.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className="btn"
-              disabled={!writable || !collectionName.trim()}
-              onClick={() => void createCollection()}
-            >
-              创建集合
-            </button>
-            <ul>
-              {collections.map((collection) => (
-                <li key={collection.id}>
-                  {collection.name}
-                  {collection.parentId
-                    ? `（父集合 ${collections.find((item) => item.id === collection.parentId)?.name ?? '名称未读取'}）`
-                    : ''}
                 </li>
               ))}
             </ul>
-            <button
-              type="button"
-              className="btn"
-              disabled={collectionOffsets.length < 2}
-              onClick={() => setCollectionOffsets((current) => current.slice(0, -1))}
-            >
-              上一页集合
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={collectionsRead.value?.nextOffset === undefined}
-              onClick={() => {
-                const next = collectionsRead.value?.nextOffset;
-                if (next !== undefined) setCollectionOffsets((current) => [...current, next]);
-              }}
-            >
-              下一页集合
-            </button>
-          </details>
-
-          <details>
-            <summary>文献库授权与备份</summary>
-            <p role="status" aria-label="库状态">
-              {readable
-                ? writable
-                  ? '文献库可读取，可写入'
-                  : '文献库可读取，当前只读'
-                : '文献库尚未授权读取'}
-            </p>
-            <label>
-              <input
-                type="checkbox"
-                checked={grants.read}
-                onChange={(event) => editGrant('read', event.target.checked)}
-              />
-              读取库
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={grants.write}
-                onChange={(event) => editGrant('write', event.target.checked)}
-              />
-              写入库
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={grants.send}
-                onChange={(event) => editGrant('send', event.target.checked)}
-              />
-              发送文献材料到模型
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={grants.autoBackup}
-                onChange={(event) => editGrant('autoBackup', event.target.checked)}
-              />
-              自动备份
-            </label>
-            <button
-              type="button"
-              className="btn"
-              onClick={() =>
-                void run(async () => {
-                  const result = await client.call('library.grant', grants);
-                  grantsEdited.current = false;
-                  setGrants({
-                    read: result.read,
-                    write: result.write,
-                    send: result.send,
-                    autoBackup: result.autoBackup,
-                  });
-                  refresh();
-                })
-              }
-            >
-              保存库授权
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!readable}
-              onClick={() =>
-                void run(async () => {
-                  await client.call('library.backup', {});
-                  refresh();
-                })
-              }
-            >
-              立即备份
-            </button>
-            <label>
-              独立恢复目录
-              <input
-                aria-label="独立恢复目录"
-                value={destination}
-                onChange={(event) => setDestination(event.target.value)}
-              />
-            </label>
-            {(backupsRead.value ?? []).map((backup) => {
-              const exclusions = backup.exclusions ?? [];
-              return (
-                <div key={backup.id}>
-                  <span>
-                    {backup.createdAt} ·{' '}
-                    {backup.scope === 'catalog-and-managed-files'
-                      ? '题录及托管材料'
-                      : '仅题录数据库'}
-                  </span>{' '}
+            <div className="file-view-controls">
+              <button
+                type="button"
+                className="btn"
+                disabled={!readable || batchOffsets.length < 2}
+                onClick={() => setBatchOffsets((current) => current.slice(0, -1))}
+              >
+                上一页批次
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={!readable || batchesRead.value?.nextOffset === undefined}
+                onClick={() => {
+                  const next = batchesRead.value?.nextOffset;
+                  if (next !== undefined) setBatchOffsets((current) => [...current, next]);
+                }}
+              >
+                下一页批次
+              </button>
+            </div>
+            {batch ? (
+              <>
+                <p>
+                  {batch.kind === 'files' ? '文件摄取' : '题录摄取'} · {batch.createdAt} · 版本{' '}
+                  {batch.version}
+                </p>
+                {batch.warnings?.length ? (
+                  <section aria-label="批次警告">
+                    <p>转换报告了以下格式损失：</p>
+                    <ul>
+                      {batch.warnings.map((warning) => (
+                        <li key={warning}>{warning}</li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
+                <ul>
+                  {(batchRead.value?.entries ?? []).map((entry) => (
+                    <li key={entry.index}>
+                      第 {entry.index + 1} 条 · {ENTRY_STATE[entry.state] ?? '状态未读取'}
+                      {entry.conflicts.length ? ` · ${entry.conflicts.length} 个字段冲突` : ''}
+                      {entry.error ? ` · ${entry.error.message}` : ''}
+                      {candidateLabel(batch.kind, entry.candidate)}
+                    </li>
+                  ))}
+                </ul>
+                <div className="file-view-controls">
                   <button
                     type="button"
                     className="btn"
-                    aria-label={`恢复备份 ${backup.createdAt}`}
-                    disabled={!readable || !destination.trim()}
-                    onClick={() =>
-                      void run(async () => {
-                        const copy = await client.call('library.restore', {
-                          backupId: backup.id,
-                          destination: destination.trim(),
-                        });
-                        setRestored(`副本目录：${copy.directory}`);
-                      })
-                    }
+                    disabled={!readable || entryOffsets.length < 2}
+                    onClick={() => setEntryOffsets((current) => current.slice(0, -1))}
                   >
-                    恢复此副本
+                    上一页批次结果
                   </button>
-                  {exclusions.length ? (
-                    <ul>
-                      {exclusions.map((exclusion) => (
-                        <li
-                          key={
-                            'attachmentId' in exclusion
-                              ? `attachment:${exclusion.attachmentId}`
-                              : 'noteId' in exclusion
-                                ? `note:${exclusion.noteId}:${exclusion.file}`
-                                : `analysis:${exclusion.analysisId}:${exclusion.file}`
-                          }
-                        >
-                          {'attachmentId' in exclusion
-                            ? '附件资料未纳入：'
-                            : 'noteId' in exclusion
-                              ? '笔记正文未纳入：'
-                              : '分析正文未纳入：'}
-                          {EXCLUSION_REASON[exclusion.reason] ?? '原因未读取'}
-                        </li>
-                      ))}
-                    </ul>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!readable || batchRead.value?.nextOffset === undefined}
+                    onClick={() => {
+                      const next = batchRead.value?.nextOffset;
+                      if (next !== undefined) setEntryOffsets((current) => [...current, next]);
+                    }}
+                  >
+                    下一页批次结果
+                  </button>
+                  {batch.state === 'interrupted' ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={!writable}
+                      onClick={() => void resumeBatch()}
+                    >
+                      接续未执行项
+                    </button>
                   ) : null}
                 </div>
-              );
-            })}
-          </details>
-        </fieldset>
-      </div>
-      <div className="library-content">
-        <div className="library-search-navigation">
-          <CollectionNavigation
-            client={client}
-            scope={scope}
-            enabled={readable}
-            revision={revision}
-            selectedId={collectionFilter}
-            onSelect={(id) => {
-              searchEdit.current++;
-              setApplied(undefined);
-              setSaved(undefined);
-              setCollectionFilter(id);
-              setOffsets([0]);
-            }}
-          />
-          <SavedSearchNavigation
-            searches={savedRead.value?.searches ?? []}
-            {...(saved ? { selectedId: saved.id } : {})}
-            loading={!savedRead.value && !savedRead.error}
-            error={savedRead.error}
-            onOpen={(id) => void openSaved(id)}
-            {...(savedRead.value?.nextOffset !== undefined
-              ? { onMore: () => setSavedOffset(savedRead.value?.nextOffset ?? 0) }
-              : {})}
-          />
-          {savedOffset > 0 ? (
-            <button type="button" className="btn btn-sm" onClick={() => setSavedOffset(0)}>
-              返回首批保存搜索
-            </button>
-          ) : null}
-        </div>
-        <div className="library-list-pane">
-          <CatalogItemList
-            entries={sources}
-            selection={selection}
-            scope={scope}
-            rangeKey={rangeKey}
-          />
-        </div>
-        <PublishLibraryDetails contribution={details}>
-          <div className="library-detail-pane">
-            <p className="catalog-selection-summary" role="status" aria-label="文献选择概况">
-              已选 {catalogSelection.items.length} 项 · 主选：{detail?.metadata.title ?? '无'}
-            </p>
-            <CatalogItemPane
-              libraryId={status.value.id}
-              entry={detail ?? null}
-              client={client}
-              enabled={enabled}
-              readable={readable}
-              writable={writable}
-              tick={revision}
-              onBatch={applyBatch}
-              onOpenResource={onOpenResource}
-              onOpenNote={onOpenNote}
-              onOpenAnalysis={onOpenAnalysis}
-              metadata={
-                <div className="catalog-section" id="section-metadata">
-                  {detail ? (
-                    <p>
-                      版本 {detail.version} · 更新于 {detail.updatedAt}
-                    </p>
-                  ) : (
-                    <p className="empty-hint">正在读取题录…</p>
-                  )}
-                  {detail ? (
-                    <fieldset className="project-controls" disabled={!enabled}>
-                      {objectError && (
-                        <p className="business-error" role="alert">
-                          {objectError}
-                        </p>
-                      )}
-                      {!dirty &&
-                        readDraft(draftKey(directory, 'library', 'metadata', detail.id)) && (
-                          <button
-                            type="button"
-                            className="btn"
-                            onClick={() => {
-                              if (readDraft(metadataDraft(detail.id))) return;
-                              writeDraft(
-                                metadataDraft(detail.id),
-                                readDraft(draftKey(directory, 'library', 'metadata', detail.id)),
-                              );
-                              setEditRevision(0);
-                              refresh();
-                            }}
+              </>
+            ) : null}
+          </fieldset>
+
+          <fieldset className="project-controls" disabled={!enabled}>
+            <details ref={manualForm}>
+              <summary>手动建项</summary>
+              <CatalogItemForm
+                value={newMetadataText}
+                onChange={setNewMetadataText}
+                prefix=""
+                titleRef={titleInput}
+              />
+              <label>
+                版本标签
+                <input
+                  aria-label="版本标签"
+                  value={version}
+                  onChange={(event) => setVersion(event.target.value)}
+                />
+              </label>
+              <p>未知发表版本填 unspecified，不参与自动去重。</p>
+              <button
+                type="button"
+                className="btn"
+                disabled={!writable || !newMetadata.title.trim()}
+                onClick={() => void createRecord()}
+              >
+                创建题录
+              </button>
+            </details>
+
+            <details>
+              <summary>{importFormat === 'csljson' ? 'CSL JSON 导入' : '书目格式导入'}</summary>
+              {!importText && readDraft(draftKey(directory, 'library', 'import')) && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    if (readDraft(importDraft)) return;
+                    const legacy = readDraft(draftKey(directory, 'library', 'import'));
+                    writeDraft(importDraft, legacy);
+                    setImportText(legacy);
+                  }}
+                >
+                  恢复旧导入草稿
+                </button>
+              )}
+              <label>
+                输入格式
+                <select
+                  aria-label="书目输入格式"
+                  value={importFormat}
+                  onChange={(event) => {
+                    const next = importFormatOf(event.target.value);
+                    setImportFormat(next);
+                    writeDraft(importFormatDraft, next);
+                  }}
+                >
+                  {Object.entries(IMPORT_FORMATS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {IMPORT_FORMATS[importFormat]} 文本
+                <textarea
+                  className="composer-input"
+                  aria-label={`${IMPORT_FORMATS[importFormat]} 文本`}
+                  rows={8}
+                  spellCheck={false}
+                  value={importText}
+                  onChange={(event) => {
+                    setImportText(event.target.value);
+                    writeDraft(importDraft, event.target.value);
+                  }}
+                />
+              </label>
+              <label>
+                选择本机文件
+                <input
+                  type="file"
+                  accept="application/json,.json,.bib,.bibtex,.ris,application/x-bibtex,text/plain"
+                  aria-label={`选择 ${IMPORT_FORMATS[importFormat]} 文件`}
+                  onChange={(event) => selectFile(event.currentTarget)}
+                />
+              </label>
+              <label>
+                导入版本标签
+                <input
+                  aria-label="导入版本标签"
+                  value={importVersion}
+                  onChange={(event) => setImportVersion(event.target.value)}
+                />
+              </label>
+              <p>上限 256KiB／1000 条；选择文件只读取你选中的书目文本。</p>
+              <button
+                type="button"
+                className="btn"
+                disabled={!writable || !importText.trim()}
+                onClick={() => void importRecords()}
+              >
+                导入批次
+              </button>
+            </details>
+
+            <details>
+              <summary>集合</summary>
+              <label>
+                集合名称
+                <input
+                  aria-label="集合名称"
+                  value={collectionName}
+                  onChange={(event) => setCollectionName(event.target.value)}
+                />
+              </label>
+              <label>
+                父集合
+                <select
+                  aria-label="父集合"
+                  value={parentId}
+                  onChange={(event) => setParentId(event.target.value)}
+                >
+                  <option value="">无父集合</option>
+                  {parentId && !collections.some((item) => item.id === parentId) ? (
+                    <option value={parentId}>所选父集合（名称未读取）</option>
+                  ) : null}
+                  {collections.map((collection) => (
+                    <option key={collection.id} value={collection.id}>
+                      {collection.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="btn"
+                disabled={!writable || !collectionName.trim()}
+                onClick={() => void createCollection()}
+              >
+                创建集合
+              </button>
+              <ul>
+                {collections.map((collection) => (
+                  <li key={collection.id}>
+                    {collection.name}
+                    {collection.parentId
+                      ? `（父集合 ${collections.find((item) => item.id === collection.parentId)?.name ?? '名称未读取'}）`
+                      : ''}
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="btn"
+                disabled={collectionOffsets.length < 2}
+                onClick={() => setCollectionOffsets((current) => current.slice(0, -1))}
+              >
+                上一页集合
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={collectionsRead.value?.nextOffset === undefined}
+                onClick={() => {
+                  const next = collectionsRead.value?.nextOffset;
+                  if (next !== undefined) setCollectionOffsets((current) => [...current, next]);
+                }}
+              >
+                下一页集合
+              </button>
+            </details>
+
+            <details>
+              <summary>文献库授权与备份</summary>
+              <p role="status" aria-label="库状态">
+                {readable
+                  ? writable
+                    ? '文献库可读取，可写入'
+                    : '文献库可读取，当前只读'
+                  : '文献库尚未授权读取'}
+              </p>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={grants.read}
+                  onChange={(event) => editGrant('read', event.target.checked)}
+                />
+                读取库
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={grants.write}
+                  onChange={(event) => editGrant('write', event.target.checked)}
+                />
+                写入库
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={grants.send}
+                  onChange={(event) => editGrant('send', event.target.checked)}
+                />
+                发送文献材料到模型
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={grants.autoBackup}
+                  onChange={(event) => editGrant('autoBackup', event.target.checked)}
+                />
+                自动备份
+              </label>
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  void run(async () => {
+                    const result = await client.call('library.grant', grants);
+                    grantsEdited.current = false;
+                    setGrants({
+                      read: result.read,
+                      write: result.write,
+                      send: result.send,
+                      autoBackup: result.autoBackup,
+                    });
+                    refresh();
+                  })
+                }
+              >
+                保存库授权
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={!readable}
+                onClick={() =>
+                  void run(async () => {
+                    await client.call('library.backup', {});
+                    refresh();
+                  })
+                }
+              >
+                立即备份
+              </button>
+              <label>
+                独立恢复目录
+                <input
+                  aria-label="独立恢复目录"
+                  value={destination}
+                  onChange={(event) => setDestination(event.target.value)}
+                />
+              </label>
+              {(backupsRead.value ?? []).map((backup) => {
+                const exclusions = backup.exclusions ?? [];
+                return (
+                  <div key={backup.id}>
+                    <span>
+                      {backup.createdAt} ·{' '}
+                      {backup.scope === 'catalog-and-managed-files'
+                        ? '题录及托管材料'
+                        : '仅题录数据库'}
+                    </span>{' '}
+                    <button
+                      type="button"
+                      className="btn"
+                      aria-label={`恢复备份 ${backup.createdAt}`}
+                      disabled={!readable || !destination.trim()}
+                      onClick={() =>
+                        void run(async () => {
+                          const copy = await client.call('library.restore', {
+                            backupId: backup.id,
+                            destination: destination.trim(),
+                          });
+                          setRestored(`副本目录：${copy.directory}`);
+                        })
+                      }
+                    >
+                      恢复此副本
+                    </button>
+                    {exclusions.length ? (
+                      <ul>
+                        {exclusions.map((exclusion) => (
+                          <li
+                            key={
+                              'attachmentId' in exclusion
+                                ? `attachment:${exclusion.attachmentId}`
+                                : 'noteId' in exclusion
+                                  ? `note:${exclusion.noteId}:${exclusion.file}`
+                                  : `analysis:${exclusion.analysisId}:${exclusion.file}`
+                            }
                           >
-                            恢复旧题录草稿
-                          </button>
+                            {'attachmentId' in exclusion
+                              ? '附件资料未纳入：'
+                              : 'noteId' in exclusion
+                                ? '笔记正文未纳入：'
+                                : '分析正文未纳入：'}
+                            {EXCLUSION_REASON[exclusion.reason] ?? '原因未读取'}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </details>
+          </fieldset>
+        </div>
+        <div className="library-content">
+          <div className="library-search-navigation">
+            <CollectionNavigation
+              client={client}
+              scope={scope}
+              enabled={readable}
+              revision={revision}
+              selectedId={collectionFilter}
+              onSelect={(id) => {
+                searchEdit.current++;
+                setApplied(undefined);
+                setSaved(undefined);
+                setCollectionFilter(id);
+                setOffsets([0]);
+              }}
+            />
+            <SavedSearchNavigation
+              searches={savedRead.value?.searches ?? []}
+              {...(saved ? { selectedId: saved.id } : {})}
+              loading={!savedRead.value && !savedRead.error}
+              error={savedRead.error}
+              onOpen={(id) => void openSaved(id)}
+              {...(savedRead.value?.nextOffset !== undefined
+                ? { onMore: () => setSavedOffset(savedRead.value?.nextOffset ?? 0) }
+                : {})}
+            />
+            {savedOffset > 0 ? (
+              <button type="button" className="btn btn-sm" onClick={() => setSavedOffset(0)}>
+                返回首批保存搜索
+              </button>
+            ) : null}
+          </div>
+          <div className="library-list-pane">
+            <CatalogItemList
+              entries={sources}
+              selection={selection}
+              scope={scope}
+              rangeKey={rangeKey}
+            />
+          </div>
+          <PublishLibraryDetails contribution={details}>
+            <div className="library-detail-pane">
+              <p className="catalog-selection-summary" role="status" aria-label="文献选择概况">
+                已选 {catalogSelection.items.length} 项 · 主选：{detail?.metadata.title ?? '无'}
+              </p>
+              <CatalogItemPane
+                libraryId={status.value.id}
+                entry={detail ?? null}
+                client={client}
+                enabled={enabled}
+                readable={readable}
+                writable={writable}
+                tick={revision}
+                onBatch={applyBatch}
+                onOpenResource={onOpenResource}
+                onOpenNote={onOpenNote}
+                onOpenAnalysis={onOpenAnalysis}
+                metadata={
+                  <div className="catalog-section" id="section-metadata">
+                    {detail ? (
+                      <p>
+                        版本 {detail.version} · 更新于 {detail.updatedAt}
+                      </p>
+                    ) : (
+                      <p className="empty-hint">正在读取题录…</p>
+                    )}
+                    {detail ? (
+                      <fieldset className="project-controls" disabled={!enabled}>
+                        {objectError && (
+                          <p className="business-error" role="alert">
+                            {objectError}
+                          </p>
                         )}
-                      <CatalogItemForm
-                        key={`metadata:${detail.id}`}
-                        value={metadataText}
-                        onChange={(value) => {
-                          setMetadataText(value);
-                          setDirty(true);
-                        }}
-                      />
-                      <details>
-                        <summary>CSL JSON 导出（交换格式）</summary>
-                        <label>
-                          CSL JSON 导出
-                          <textarea
-                            className="composer-input"
-                            aria-label="题录 CSL JSON"
-                            rows={10}
-                            spellCheck={false}
-                            readOnly
-                            value={metadataText}
-                          />
-                        </label>
-                      </details>
-                      <label id="section-tags">
-                        标签
-                        <input
-                          aria-label="题录标签"
-                          value={tagsText}
-                          onChange={(event) => {
-                            setTagsText(event.target.value);
+                        {!dirty &&
+                          readDraft(draftKey(directory, 'library', 'metadata', detail.id)) && (
+                            <button
+                              type="button"
+                              className="btn"
+                              onClick={() => {
+                                if (readDraft(metadataDraft(detail.id))) return;
+                                writeDraft(
+                                  metadataDraft(detail.id),
+                                  readDraft(draftKey(directory, 'library', 'metadata', detail.id)),
+                                );
+                                setEditRevision(0);
+                                refresh();
+                              }}
+                            >
+                              恢复旧题录草稿
+                            </button>
+                          )}
+                        <CatalogItemForm
+                          key={`metadata:${detail.id}`}
+                          value={metadataText}
+                          onChange={(value) => {
+                            setMetadataText(value);
                             setDirty(true);
                           }}
                         />
-                      </label>
-                      <fieldset>
-                        <legend>集合</legend>
-                        {collections.map((collection) => (
-                          <label key={collection.id}>
-                            <input
-                              type="checkbox"
-                              checked={chosenCollections.includes(collection.id)}
-                              onChange={() => {
-                                setChosenCollections((current) => toggled(current, collection.id));
-                                setDirty(true);
-                              }}
+                        <details>
+                          <summary>CSL JSON 导出（交换格式）</summary>
+                          <label>
+                            CSL JSON 导出
+                            <textarea
+                              className="composer-input"
+                              aria-label="题录 CSL JSON"
+                              rows={10}
+                              spellCheck={false}
+                              readOnly
+                              value={metadataText}
                             />
-                            集合 {collection.name}
                           </label>
-                        ))}
-                      </fieldset>
-                      <fieldset id="section-related">
-                        <legend>关联版本</legend>
-                        {relatedCandidates.map((candidate) => (
-                          <label key={candidate.id}>
-                            <input
-                              type="checkbox"
-                              checked={chosenRelated.includes(candidate.id)}
-                              onChange={() => {
-                                setChosenRelated((current) => toggled(current, candidate.id));
-                                setDirty(true);
-                              }}
-                            />
-                            关联版本 {candidate.title}
-                          </label>
-                        ))}
-                      </fieldset>
-                      <div className="file-view-controls">
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={!writable || saving}
-                          onClick={() => void saveDetail()}
-                        >
-                          保存题录更正
-                        </button>
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={!readable || saving}
-                          onClick={() => (dirty ? setConfirmReload(true) : reloadDetail())}
-                        >
-                          重新读取题录
-                        </button>
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={!readable}
-                          onClick={() => setHistoryOpen((value) => !value)}
-                        >
-                          {historyOpen ? '收起历史' : '查看历史'}
-                        </button>
-                      </div>
-                      {confirmReload && (
-                        <div role="alertdialog" aria-label="确认丢弃题录草稿">
-                          <p>重新读取会丢弃当前更正。</p>
-                          <button type="button" className="btn" onClick={reloadDetail}>
-                            丢弃并重新读取
+                        </details>
+                        <label id="section-tags">
+                          标签
+                          <input
+                            aria-label="题录标签"
+                            value={tagsText}
+                            onChange={(event) => {
+                              setTagsText(event.target.value);
+                              setDirty(true);
+                            }}
+                          />
+                        </label>
+                        <fieldset>
+                          <legend>集合</legend>
+                          {collections.map((collection) => (
+                            <label key={collection.id}>
+                              <input
+                                type="checkbox"
+                                checked={chosenCollections.includes(collection.id)}
+                                onChange={() => {
+                                  setChosenCollections((current) =>
+                                    toggled(current, collection.id),
+                                  );
+                                  setDirty(true);
+                                }}
+                              />
+                              集合 {collection.name}
+                            </label>
+                          ))}
+                        </fieldset>
+                        <fieldset id="section-related">
+                          <legend>关联版本</legend>
+                          {relatedCandidates.map((candidate) => (
+                            <label key={candidate.id}>
+                              <input
+                                type="checkbox"
+                                checked={chosenRelated.includes(candidate.id)}
+                                onChange={() => {
+                                  setChosenRelated((current) => toggled(current, candidate.id));
+                                  setDirty(true);
+                                }}
+                              />
+                              关联版本 {candidate.title}
+                            </label>
+                          ))}
+                        </fieldset>
+                        <div className="file-view-controls">
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={!writable || saving}
+                            onClick={() => void saveDetail()}
+                          >
+                            保存题录更正
                           </button>
                           <button
                             type="button"
                             className="btn"
-                            onClick={() => setConfirmReload(false)}
+                            disabled={!readable || saving}
+                            onClick={() => (dirty ? setConfirmReload(true) : reloadDetail())}
                           >
-                            保留草稿
+                            重新读取题录
+                          </button>
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={!readable}
+                            onClick={() => setHistoryOpen((value) => !value)}
+                          >
+                            {historyOpen ? '收起历史' : '查看历史'}
                           </button>
                         </div>
-                      )}
-                      <CatalogOriginalActions
-                        key={detail.id}
-                        client={client}
-                        scope={scope}
-                        libraryId={status.value.id}
-                        sourceId={detail.id}
-                        revision={detail.revision}
-                        single={catalogSelection.items.length === 1}
-                        readable={readable}
-                        writable={writable}
-                        onCommitted={refresh}
-                      />
-                      {historyOpen ? (
-                        <>
-                          {historyRead.error ? (
-                            <p className="business-error" role="alert">
-                              {historyRead.error}
-                            </p>
-                          ) : null}
-                          <ul>
-                            {(historyRead.value?.sources ?? []).map((snapshot) => (
-                              <li key={snapshot.revision}>
-                                {snapshot.metadata.title} · {snapshot.updatedAt}
-                              </li>
-                            ))}
-                          </ul>
-                          <div className="file-view-controls">
-                            <button
-                              type="button"
-                              className="btn"
-                              disabled={!readable || historyOffsets.length < 2}
-                              onClick={() => setHistoryOffsets((current) => current.slice(0, -1))}
-                            >
-                              上一页历史
+                        {confirmReload && (
+                          <div role="alertdialog" aria-label="确认丢弃题录草稿">
+                            <p>重新读取会丢弃当前更正。</p>
+                            <button type="button" className="btn" onClick={reloadDetail}>
+                              丢弃并重新读取
                             </button>
                             <button
                               type="button"
                               className="btn"
-                              disabled={!readable || historyRead.value?.nextOffset === undefined}
-                              onClick={() => {
-                                const next = historyRead.value?.nextOffset;
-                                if (next !== undefined)
-                                  setHistoryOffsets((current) => [...current, next]);
-                              }}
+                              onClick={() => setConfirmReload(false)}
                             >
-                              下一页历史
+                              保留草稿
                             </button>
                           </div>
-                        </>
-                      ) : null}
-                    </fieldset>
-                  ) : null}
-                </div>
-              }
-            />
-          </div>
-        </PublishLibraryDetails>
+                        )}
+                        <CatalogOriginalActions
+                          key={detail.id}
+                          client={client}
+                          scope={scope}
+                          libraryId={status.value.id}
+                          sourceId={detail.id}
+                          revision={detail.revision}
+                          single={catalogSelection.items.length === 1}
+                          readable={readable}
+                          writable={writable}
+                          onCommitted={refresh}
+                        />
+                        {historyOpen ? (
+                          <>
+                            {historyRead.error ? (
+                              <p className="business-error" role="alert">
+                                {historyRead.error}
+                              </p>
+                            ) : null}
+                            <ul>
+                              {(historyRead.value?.sources ?? []).map((snapshot) => (
+                                <li key={snapshot.revision}>
+                                  {snapshot.metadata.title} · {snapshot.updatedAt}
+                                </li>
+                              ))}
+                            </ul>
+                            <div className="file-view-controls">
+                              <button
+                                type="button"
+                                className="btn"
+                                disabled={!readable || historyOffsets.length < 2}
+                                onClick={() => setHistoryOffsets((current) => current.slice(0, -1))}
+                              >
+                                上一页历史
+                              </button>
+                              <button
+                                type="button"
+                                className="btn"
+                                disabled={!readable || historyRead.value?.nextOffset === undefined}
+                                onClick={() => {
+                                  const next = historyRead.value?.nextOffset;
+                                  if (next !== undefined)
+                                    setHistoryOffsets((current) => [...current, next]);
+                                }}
+                              >
+                                下一页历史
+                              </button>
+                            </div>
+                          </>
+                        ) : null}
+                      </fieldset>
+                    ) : null}
+                  </div>
+                }
+              />
+            </div>
+          </PublishLibraryDetails>
+        </div>
       </div>
     </section>
   );

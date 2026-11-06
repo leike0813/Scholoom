@@ -778,7 +778,7 @@ test('a restored copy keeps the backup definition under a new identity and refus
   }
 });
 
-test('a real v8 library upgrades to v9 and keeps its pre-migration copy', async () => {
+test('a real v8 library upgrades to v10 and keeps its pre-migration copy', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-search-protection-v8-'));
   const profile = join(root, 'profile');
   const libraryId = 'synthetic-v8-library';
@@ -935,7 +935,7 @@ test('a real v8 library upgrades to v9 and keeps its pre-migration copy', async 
     await reopened.close();
 
     for (const [filename, version] of [
-      ['library.sqlite', 9],
+      ['library.sqlite', 10],
       ['before-migration-v8.sqlite', 8],
     ] as const) {
       const check = new Database(join(profile, 'library', filename), {

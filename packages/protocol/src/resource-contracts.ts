@@ -11,11 +11,11 @@ const projectRef = object({ source: { const: 'project' }, projectId: id, fileId:
   'projectId',
   'fileId',
 ]);
-const libraryRef = object(
+export const libraryRef = object(
   { source: { const: 'library' }, attachmentId: id, materialVersionId: id },
   ['source', 'attachmentId', 'materialVersionId'],
 );
-const noteRef = object({ source: { const: 'note' }, libraryId: id, noteId: id }, [
+export const noteRef = object({ source: { const: 'note' }, libraryId: id, noteId: id }, [
   'source',
   'libraryId',
   'noteId',

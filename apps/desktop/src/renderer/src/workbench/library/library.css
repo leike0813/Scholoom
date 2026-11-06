@@ -10,6 +10,17 @@
   min-height: 0;
 }
 
+.library-catalog-view {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.library-catalog-view[hidden] {
+  display: none;
+}
+
 .library-management {
   max-height: 40%;
   overflow: auto;

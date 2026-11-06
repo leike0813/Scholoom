@@ -2440,6 +2440,22 @@ export class ManualApplication {
       return this.library.list(input);
     },
     'library.search': async (input) => this.library.search(input),
+    'library.searchFulltext': async (input, context) =>
+      this.library.searchFulltext(
+        input,
+        () => this.checkBibliographyContext(context),
+        context.signal,
+      ),
+    'library.fulltextStatus': async (input) => this.library.fulltextStatus(input),
+    'library.fulltextJob': async (input) => this.library.fulltextJob(input),
+    'library.prepareFulltext': async (input, context) =>
+      this.library.prepareFulltext(input, context.principal, () =>
+        this.checkBibliographyContext(context),
+      ),
+    'library.cancelFulltext': async (input, context) => {
+      this.checkBibliographyContext(context);
+      return this.library.cancelFulltext(input);
+    },
     'library.savedSearches': async (input) => this.library.savedSearches(input),
     'library.savedSearch': async (input) => this.library.savedSearch(input),
     'library.searchResult': async (input) => this.library.searchResult(input),

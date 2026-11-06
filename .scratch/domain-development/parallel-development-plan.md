@@ -4,9 +4,9 @@
 
 三条旧公共基础工作树与后续七条领域工作树均已回收。七线曾从 `e3d58fc` 创建，使用 Codex、`gpt-6.1-sol`、推理强度 `high`，实际范围与结果见所属 OpenSpec 的 tasks／delivery；安装、Git 操作及真实数据授权分别沿用户实际指令，不从规划或验收推定。以下保留各轮分工与接收历史，当前状态以本节收尾说明为准。
 
-## 当前：主工作区题录搜索实施（2026-11-06）
+## 当前：主工作区全文检索交付（2026-11-06）
 
-用户已认可下一轮按“题录高级搜索与保存搜索→库级全文检索→检索到既有综合”的顺序推进，并明确要求实施[add-library-search-workbench](../../openspec/changes/add-library-search-workbench/proposal.md)。查询契约、库内保存搜索、人工／Agent及双宿主已接通；进度与实际验收沿该change的tasks／delivery。后两项另立变更，不把整个F批列为已完成。继续主工作区推进，七树不恢复；范围明确的原生辅助仅作局部工作，跨模块设计和最终验收由主Agent承担。
+用户已认可按“题录高级搜索与保存搜索→库级全文检索→检索到既有综合”的顺序推进。[题录搜索](../../openspec/changes/archive/2026-11-06-add-library-search-workbench/delivery.md)已归档并提交`e266ece`。用户随后明确“开始实施”，[add-library-fulltext-search](../../openspec/changes/archive/2026-11-06-add-library-fulltext-search/delivery.md)已在主工作区完成正式库笔记和现有可解析附件的词法正文首片，完成双宿主、负载与独立审查，已交付归档；任务及实际证据沿该change维护。检索到既有综合另立变更，不把整个F批列为完成。七树保持回收，原生辅助仅承担局部工作，跨模块设计和最终验收由主Agent负责。
 
 ## 七树回收与主工作区收尾（2026-11-06）
 

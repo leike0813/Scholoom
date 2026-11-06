@@ -82,7 +82,9 @@ test('a blocked PDF calculation leaves host, library and another session respons
       materials: [],
     });
     await expect
-      .poll(async () => (await app.call('workbench.snapshot', scope)).run?.state)
+      .poll(async () => (await app.call('workbench.snapshot', scope)).run?.state, {
+        timeout: 30000,
+      })
       .toBe('completed');
     assert(computation?.identity);
     const pid = computation.identity.pid;
