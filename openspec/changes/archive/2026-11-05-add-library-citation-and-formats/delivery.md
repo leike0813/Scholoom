@@ -1,5 +1,29 @@
 # 实际交付与交接
 
+## 包内完整产品路径及随包材料接收（2026-11-06）
+
+本轮用户继续授权检查、接收及推进。生态树9c64fb8已由主线快进保全接收，仅新增Apache2.0官方原文和name词表来源记录、更新本目录README；准确原文11,358字节与既有官方缓存逐字一致。项目、包体、唯一补丁、依赖与运行源码均未改，公开分发限制保持。
+
+生态树实际调用原`package-runtime.mjs`，只将packager资源目录与平台参数指向新cache最小appOutDir；原access／cp／SDK解析未替换。实际复制7份材料及32份SDK嵌套文件，39文件与来源逐字一致，原entry及process-scope保持。该结果只验证afterPack复制，不冒充完整重新打包；证据为`/home/joshua/.cache/scholoom-packaged-path-next-20261105/zotero-ecosystem/RESULT.md/json`及`byte-comparison.json`。主线接收后，仅向此前固定目录包同步README及两个新材料文件，7份材料再逐字核对，回执`/home/joshua/.cache/scholoom-delivery-reception-20261106/packaged-materials.json`；运行字节不变，不为文档补齐重复绿色矩阵。
+
+### 固定Linux目录包的真实业务闭环
+
+项目执行树没有代码提交，始终在7d112ca且Git干净，交付是持久cache证据。实际执行`node /home/joshua/.cache/scholoom-packaged-path-next-20261105/project-execution/product-path.mjs`，成功轮`run-2026-11-05T15-18-23.914Z/facts.json`。main业务根、renderer和Python流程源码均来自上节固定`package-clean/linux-unpacked`，不是源码业务fallback；原外部模型HTTP由合成fixture受控响应，Node24、已准备Python及Quarto/Pandoc仍是包外前置。
+
+真实Electron经研究指令发起full分析、普通Agent调用注册图、真实Python／worker／broker／SQLite完成项目成果；完成时库成果数仍为0，成果区一次明确保存后为1，采用记录另存。随后另一项目／会话从文献详情发现并重开同一Digest修订，原项目analysis目录移走后仍可读取库正文，未发送草稿保持。对同题录经UI保存正式pinned键，实际下载181字节RIS，与UI输出逐字节一致；独立Pandoc读回完整中文／非BMP长键及值内分隔形状，候选reader归一另有诊断。样本是txt摄取生成题录，不推及复杂题录日期／字段矩阵。
+
+原实例收到绑定身份的shutdown、child正常close及profile stopped后，从同包重新serveKernel；库成果仍为原ID／revision，重开正文成功。外部模型HTTP共11次，明确保存、重开、RIS及重启读回均未增加请求，不重新分析。两个自有内核、Electron均正常退出，持久执行实例为exited、controller退出诊断成功；99个本轮观察后代最终不存在，未用kill或只凭根PID消失推断归属已停止。
+
+成功轮的`provenance.json`／`kernel-loads.json`记录宿主真实包内模块及拒绝包外file模块的观察；worker沿包内application默认入口及注册图，不注入workerEntry／executionGraphs替身，宿主hook不声称覆盖worker每一次import。21,572份常规运行文件前后清单一致，科研md/txt另有十份依据；这些清单是验证记录，不增加生产hash门禁。持久截图、下载和profile均在指定cache；Playwright默认瞬态artifacts目录由启动器自行清理，Electron HOME/XDG/TMPDIR另行隔离。默认`--no-sandbox`意味着此处preload/contextIsolation设置不能当OS进程sandbox验收。
+
+独立原生Agent审查交叉核验cache脚本与原始facts、loads、请求、落盘样本：每轮1807个宿主包内模块、13项关键文件与provenance对应；七份库角色文件与移走的原成果逐字节一致，未见夹具代写成果。结论为可接收上述有界证据，无确证P1/P2产品缺陷。审查未重跑产品；它指出重启场景只有内核停启及原Electron页面重载，不证明桌面完全退出后的冷启动，UI正文重开只覆盖Digest。后续不得把此结果扩写为全角色界面或全进程导入覆盖。
+
+首轮在已完成full／保存／跨项目读取后，夹具未从digest tab切回文献库便查找“引用与导出”，locator超时且未发送RIS请求。只对cache脚本补该导航，第二轮全新profile通过；原失败facts／attempt-1.log及两轮正常收尾均保留，不改产品逻辑。主线本轮核对报告、下载诊断、源码加载依据及生命周期材料；此项不重计为137内核或双宿主矩阵重跑。
+
+### 下一项验收边界
+
+本次闭合固定Linux包的一条full产品路径；score_only、Browser、BBT、活动报告、完整冷安装、Windows／macOS、OS进程sandbox及签名发布未在本片验证，真实科研质量沿既有用户样本接受结果。许可来源未决项需具体上游资料，不自动联系或反复同一搜索。下一片补同一固定包的合成v7→v8升级及备份独立恢复，以及桌面完全退出后的无模型冷启动读回；复用已有契约和样本，保护原库后续成果、旧请求与副本身份，不新增功能change。
+
 ## 主线目录包补验与来源说明修正（2026-11-05）
 
 用户要求检查各树并继续推进。文献计划校准4f58c0c已由主线快进接收，纯文档验证通过；目录包树在9485a0a按约定停止于缺依赖／旧产物，未生成包，其`RESULT.md/json`在`/home/joshua/.cache/scholoom-product-next-20261105/project-execution/`。主线实际具备这些既有授权内容，因此直接在主线生成新缓存目录包，没有在工作树补装依赖，也没有复用有安装偏差的生态树安装目录或旧包。
