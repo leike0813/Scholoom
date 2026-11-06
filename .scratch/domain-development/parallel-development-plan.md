@@ -2,7 +2,15 @@
 
 规划日期：2026-10-25。依据[七域安排 #10](issues/10-parallel-design-and-delivery.md#answer)与[共同工程分工 #09](issues/09-shared-engineering-responsibility.md#answer)。本文组织下一轮工作树、交付边界、依赖和整合任务；领域行为以所属决议及正式规格为准，实施任务和实际结果进入各 OpenSpec 的 tasks／delivery。
 
-三条旧公共基础工作树已回收，以下七条工作树已从 `e3d58fc` 创建，统一使用 Codex、`gpt-6.1-sol`、推理强度 `high`。各线在后续获得独立实施授权，实际范围与结果见所属 OpenSpec 的 tasks／delivery；安装、Git 操作及真实数据授权分别沿用户实际指令，不从规划或验收推定。当前转入下述公共对接阶段。
+三条旧公共基础工作树与后续七条领域工作树均已回收。七线曾从 `e3d58fc` 创建，使用 Codex、`gpt-6.1-sol`、推理强度 `high`，实际范围与结果见所属 OpenSpec 的 tasks／delivery；安装、Git 操作及真实数据授权分别沿用户实际指令，不从规划或验收推定。以下保留各轮分工与接收历史，当前状态以本节收尾说明为准。
+
+## 当前：七树回收与主工作区收尾（2026-11-06）
+
+用户要求结束多工作树推进，本轮不再派发任务。agent-delegation、literature-workbench、project-execution、research-graph-runtime、research-interaction、research-task-workspace、zotero-ecosystem回收前均为0015f47、无未提交改动，成果已在dev。先保全测试及安装偏差证据，关闭19个终端并核无树内活动进程，再由Orca回收七树及已合并分支；Git／Orca均只剩主工作区，主线技能保持。准确清单及回执见[书目收尾](../../openspec/changes/archive/2026-11-05-add-library-citation-and-formats/delivery.md#本轮收尾及分发边界2026-11-06)。原用户未跟踪进度工件保留，不纳入提交。
+
+最后两项验收已由主线接收：固定Linux包真实迁移／独立恢复通过，主线再核5份SQLite；普通包入口两轮冷启动通过，桌面和原内核均完整退出后再开，同一Digest修订及正文保持，无新研究指令。旧辅助路径assert失败与普通入口成功证据分别保留，详情沿[库成果交付](../../openspec/changes/archive/2026-11-05-persist-library-analysis-results/delivery.md#主工作区收尾升级恢复与桌面冷启动2026-11-06)。没有生产代码、依赖或包体变更，不重跑已绿矩阵，不新开功能change。
+
+本轮Linux有界交付收尾；后续从主工作区的当前规格和所属交付继续。公开分发的许可缺项、安装元数据／干净安装可复现性、Windows／macOS及签名包仍保留明确边界；高级搜索、合并、在线获取等功能未在本轮追加。下文等待或派发描述均为当时安排，不再作为活动工作包。
 
 ## 起点与本轮取舍
 

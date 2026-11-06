@@ -531,7 +531,7 @@ Agent 使用 Orca browser skill，先列出当前项目的标签，核对 URL �
 
 `SCHOOLOOM_PACKAGED_DESKTOP=<实际包内可执行文件>`可让`tests/smoke/entrypoints.spec.ts`使用目录包检查真实Electron启动、preload及关窗／重连；测试工具及生命周期查询仍来自测试源码，此项不等同完整包内业务验收。独立Node24、Quarto/Pandoc和科研Python环境是包外前置，Python沿隔离配置`literature-runtime.json`指定。本机目录包补验的范围、初次路径错误及RIS许可未决事项见[书目交付](../openspec/changes/archive/2026-11-05-add-library-citation-and-formats/delivery.md#主线目录包补验与来源说明修正2026-11-05)，通过内部验证不代表可公开分发。
 
-固定Linux包的一条完整full分析／入库／跨项目重开／RIS下载／内核重启读回路径已有独立审查后的[包内证据](../openspec/changes/archive/2026-11-05-add-library-citation-and-formats/delivery.md#包内完整产品路径及随包材料接收2026-11-06)。复现脚本和原始facts位于该交付记录指向的持久cache；仅外部模型HTTP受控。其重启是内核停启及原页面重载，桌面冷启动、旧库升级／恢复和冷安装分别验证，不从这一条路径推及全部界面、平台或许可充分性。
+固定Linux包的一条完整full分析／入库／跨项目重开／RIS下载／内核重启读回路径已有独立审查后的[包内证据](../openspec/changes/archive/2026-11-05-add-library-citation-and-formats/delivery.md#包内完整产品路径及随包材料接收2026-11-06)，仅外部模型HTTP受控。后续补验已覆盖普通桌面入口两轮完整冷启动读回、合成v7→v8升级和备份独立恢复，命令及原始facts见[主工作区收尾](../openspec/changes/archive/2026-11-05-persist-library-analysis-results/delivery.md#主工作区收尾升级恢复与桌面冷启动2026-11-06)。冷启动复现应从stopped的新隔离profile经包内可执行文件自动引导内核，不先启动测试辅助内核；只停止本轮绑定的原实例。完整冷安装、其余角色UI、跨平台与许可充分性仍需各自验证。
 
 首次准备 UI 测试运行时执行 `pnpm setup:ui`，安装锁定 Playwright 版本的 Chromium headless shell；Linux 可用 `pnpm setup:ui --with-deps` 安装系统依赖。
 

@@ -1,5 +1,30 @@
 # 实际交付与交接
 
+## 主工作区收尾：升级恢复与桌面冷启动（2026-11-06）
+
+本轮按用户要求回收七棵工作树，余项在主工作区完成。没有新增功能、修改生产源码、安装依赖、重新打包或运行模型；沿用固定Linux目录包`/home/joshua/.cache/scholoom-product-closeout-20261105/package-clean/linux-unpacked`。下面补充两类此前未覆盖的验收，不重计已有137项内核及8项双宿主结果。
+
+### 包内升级与独立恢复
+
+接收原生辅助的`node /home/joshua/.cache/scholoom-package-recovery-20261106/literature-workbench/recovery.mjs`，Node24.12.0、exit0，成功目录`run-maVr8d/`。已核脚本、`RESULT.md/json`及实际数据库：Catalog、SQLite、Drizzle及迁移均从固定包加载，没有源码业务fallback。
+
+- 用包内历史迁移0000–0006构造合成v7库，再由当前Catalog升级至v8并重开；库身份、原授权、扩展CSL字段、题录历史及两版Markdown笔记保留。迁移前副本`before-migration-v7.sqlite`仍为v7，原行与历史可核、`quick_check=ok`。
+- 摄取真实托管附件，将独立／子笔记及分析成果各保存两版后备份；原库继续产生第三版分析，再恢复到新目录。副本取得新库身份，read=true、write=false、send=false，保留附件字节、第二版笔记正文和分析修订记录，拒绝写入且不认领原请求；原库第三版保持。已有恢复目标拒绝，sentinel逐字保留。分析输入为合成可信宿主夹具，没有执行Graph或模型。辅助报告中的“外发拒绝”实际仅核send=false，本片未单独调用外发路径；分析各角色正文未逐份读回。
+
+主线独立只读核查成功目录的5份SQLite，全部`quick_check=ok`，再核v7／v8、原库第三版与副本第二版及不同身份；回执`/home/joshua/.cache/scholoom-main-closeout-20261106/recovery-acceptance.json`。早期缺await、角色不全及同步抛错断言方式的夹具失败保留在原cache，不当产品失败，也未重跑整组已绿测试。
+
+### 普通打包入口两轮冷启动
+
+主线实际执行`node /home/joshua/.cache/scholoom-main-closeout-20261106/cold-start.mjs`，exit0；证据目录`cold-start/run-2026-11-06T00-57-11.160Z/`包含`facts.json`、两轮readback／renderer信息、截图、stdout／stderr及`cleanup-proof.json`。从前轮成功的合成库只复制SQLite、analyses和materials到新profile，未复制项目注册、凭据、运行锁或endpoint；HOME／XDG／TMPDIR／桌面user-data均隔离，子环境使用白名单。
+
+每轮都从profile stopped开始，经真实`@scholoomdesktop`普通入口自动引导包内CLI，未预先fork测试内核；核包内CLI路径、profile、独立实例及PID。UI添加新隔离项目／会话，从文献详情发现并打开已有Digest，确认为只读、原analysisId及revision1，正文609字节，两轮内容一致。打开正文时各自未发送草稿保持，两轮新项目instructions计数均为0→0；未发研究指令、未配置模型。此项不证明草稿跨进程恢复或其余六角色的UI重开。
+
+第一轮桌面完整退出0后，绑定原instance的client.shutdown停止自有内核；核profile stopped及原进程退出，再启动全新的Electron与内核实例完成第二轮。两轮Electron／内核身份均不同，最终桌面关闭、内核进程退出、profile stopped。Playwright仍默认传`--no-sandbox`，只核preload／contextIsolation配置，不扩写为OS进程sandbox验收。
+
+此前辅助的失败已用最小调用复现：旧`packaged-kernel.mjs`硬性要求profile位于上一轮cache，新的合法隔离路径在serveKernel前触发assert并exit1，产品未启动；原stderr见`cold-start-red.json`。主线新建普通入口夹具，并将正文读取改为contenteditable适用的textContent；原失败脚本、断言及工件保留，没有放宽生产保护。新夹具第一次实跑即完成两轮。脚本和合成profile保留为诊断证据，不进入生产依赖。
+
+上述有界数据保护与冷启动验收已接收，本变更继续保持完成／已归档。完整冷安装、Windows／macOS、签名分发和真实科研质量未在本轮复验；第三方许可未决项沿[书目交付](../2026-11-05-add-library-citation-and-formats/delivery.md#本轮收尾及分发边界2026-11-06)保留。
+
 ## 固定Linux目录包完整路径补验（2026-11-06）
 
 主线接收项目执行树的cache交付：固定目录包真实Electron完成full分析→明确保存到库→另一项目发现重开→原项目产物移走后仍读取→正常重启后同修订再读。内部图／Python流程源码／worker／broker／SQLite／库及renderer均来自固定包，外部模型HTTP为原受控响应；共11次请求，保存和重开未增加。未新增生产源码或改变@1合同。
