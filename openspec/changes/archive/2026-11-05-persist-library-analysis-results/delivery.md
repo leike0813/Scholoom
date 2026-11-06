@@ -9,9 +9,17 @@
 接收原生辅助的`node /home/joshua/.cache/scholoom-package-recovery-20261106/literature-workbench/recovery.mjs`，Node24.12.0、exit0，成功目录`run-maVr8d/`。已核脚本、`RESULT.md/json`及实际数据库：Catalog、SQLite、Drizzle及迁移均从固定包加载，没有源码业务fallback。
 
 - 用包内历史迁移0000–0006构造合成v7库，再由当前Catalog升级至v8并重开；库身份、原授权、扩展CSL字段、题录历史及两版Markdown笔记保留。迁移前副本`before-migration-v7.sqlite`仍为v7，原行与历史可核、`quick_check=ok`。
-- 摄取真实托管附件，将独立／子笔记及分析成果各保存两版后备份；原库继续产生第三版分析，再恢复到新目录。副本取得新库身份，read=true、write=false、send=false，保留附件字节、第二版笔记正文和分析修订记录，拒绝写入且不认领原请求；原库第三版保持。已有恢复目标拒绝，sentinel逐字保留。分析输入为合成可信宿主夹具，没有执行Graph或模型。辅助报告中的“外发拒绝”实际仅核send=false，本片未单独调用外发路径；分析各角色正文未逐份读回。
+- 摄取真实托管附件，将独立／子笔记及分析成果各保存两版后备份；原库继续产生第三版分析，再恢复到新目录。副本取得新库身份，read=true、write=false、send=false，保留附件字节、第二版笔记正文和分析修订记录，拒绝写入且不认领原请求；原库第三版保持。已有恢复目标拒绝，sentinel逐字保留。分析输入为合成可信宿主夹具，没有执行Graph或模型。初轮辅助报告中的“外发拒绝”实际仅核send=false，未逐份读回分析正文；这两处由下述补验收窄核实。
 
 主线独立只读核查成功目录的5份SQLite，全部`quick_check=ok`，再核v7／v8、原库第三版与副本第二版及不同身份；回执`/home/joshua/.cache/scholoom-main-closeout-20261106/recovery-acceptance.json`。早期缺await、角色不全及同步抛错断言方式的夹具失败保留在原cache，不当产品失败，也未重跑整组已绿测试。
+
+### 恢复正文与外发选择补验
+
+主线执行`node /home/joshua/.cache/scholoom-main-closeout-20261106/recovery-supplement/verify.mjs`，Node24.12.0、exit0，成功证据`recovery-supplement/run-jdLQeY/facts.json`。仅将上述合成原库与恢复库复制到新的cache目录，实际Catalog从同一固定Linux包加载。原库第1／3版各七角色及第2版两角色、恢复库历史第1版七角色及当前第2版两角色，共25份正文按每片16字节读取、56片拼接后与原夹具输入逐字节一致，包含JSON及Markdown的CRLF；两库同修订provenance保持。恢复库读取第3版及第2版不存在的Digest均返回notFound，不以其它修订代替。
+
+同一题录选择在原库通过，在send=false的恢复库经真实`Catalog.selection`入口返回permissionDenied；此项证明领域外发选择准入拒绝，没有调用模型或实际发送网络请求。原接纳请求在副本仍为notFound，原库当前第3版及副本第2版保持。正常关闭两个Catalog后，原证据和工作副本的meta、分析修订及回执行前后相同。没有修改生产源码、依赖或固定包，也不增加其余角色UI读回的结论。
+
+首次补验在25份正文和上述拒绝均通过后，因夹具向`analysisReceipt`多传analysisId，被契约以invalidRequest拒绝；按现有libraryId／requestId契约修正后，新副本整轮通过。失败目录`run-bu8ZqQ/`保留facts和当时脚本；未放宽产品校验。新脚本及两轮合成副本保留为诊断证据，不进入生产依赖。
 
 ### 普通打包入口两轮冷启动
 
