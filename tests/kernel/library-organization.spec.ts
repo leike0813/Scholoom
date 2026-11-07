@@ -106,6 +106,25 @@ test('organization is atomic, preserves complete records and treats pure reorder
       results: [{ status: 'unchanged', revision: before.revision }],
     });
     expect(catalog.get(a.id)).toEqual(before);
+    const beforeBeta = catalog.get(b.id);
+    expect(
+      catalog.organize({
+        libraryId,
+        requestId: randomUUID(),
+        changes: [
+          { sourceId: a.id, revision: before.revision, collectionIds: ['missing-collection'] },
+          { sourceId: b.id, revision: beforeBeta.revision, tags: ['must-not-apply'] },
+        ],
+      }),
+    ).toMatchObject({
+      state: 'rejected',
+      results: [
+        { sourceId: a.id, status: 'blocked' },
+        { sourceId: b.id, status: 'notApplied' },
+      ],
+    });
+    expect(catalog.get(a.id)).toEqual(before);
+    expect(catalog.get(b.id)).toEqual(beforeBeta);
   } finally {
     await catalog.close();
     await rm(root, { recursive: true });

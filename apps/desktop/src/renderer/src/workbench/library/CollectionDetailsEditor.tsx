@@ -8,13 +8,12 @@ import { useEffect, useRef, useState } from 'react';
 import { workbenchInstanceId } from '../context-drafts';
 import { draftKey, readDraft, subscribeDraft, writeDraft } from '../drafts';
 import { ConfirmAction } from '../shell/menu';
-import { useLibraryRead } from './useLibraryRead';
+import { CollectionBrowser, type CollectionPath } from './CollectionBrowser';
 
-const PAGE = 25;
 const NAME_LIMIT = 200;
 
 type Changes = { name?: string; parentId?: string | null };
-type TargetPath = { id: string; name: string };
+type TargetPath = CollectionPath;
 type Pending = {
   requestId: string;
   expectedRevision: number;
@@ -164,8 +163,6 @@ export function CollectionDetailsEditor({
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [confirmReload, setConfirmReload] = useState(false);
-  const [browsePath, setBrowsePath] = useState<TargetPath[]>([]);
-  const [browseOffset, setBrowseOffset] = useState(0);
   const [browseRefresh, setBrowseRefresh] = useState(0);
 
   const mounted = useRef(false);
@@ -173,7 +170,6 @@ export function CollectionDetailsEditor({
   const draftRef = useRef<Draft | undefined>(undefined);
   const nameRef = useRef<HTMLInputElement>(null);
   const focused = useRef(false);
-  const browseRevision = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     mounted.current = true;
@@ -286,33 +282,6 @@ export function CollectionDetailsEditor({
     });
   };
 
-  const browseParentId = browsePath.at(-1)?.id ?? null;
-  const browsePlace = browsePath.at(-1)?.name ?? '根集合';
-  const browseRead = useLibraryRead(
-    [
-      'collection-targets',
-      libraryId,
-      browseParentId ?? 'root',
-      String(browseOffset),
-      String(canRead),
-      String(browseRefresh),
-    ].join(':'),
-    canRead
-      ? () =>
-          client.call('library.collections', {
-            libraryId,
-            parentId: browseParentId,
-            offset: browseOffset,
-            limit: PAGE,
-            ...(browseOffset > 0 && browseRevision.current !== undefined
-              ? { observedLibraryRevision: browseRevision.current }
-              : {}),
-          })
-      : undefined,
-  );
-  if (browseRead.value?.libraryRevision !== undefined)
-    browseRevision.current = browseRead.value.libraryRevision;
-
   const dirty =
     !!draft && (draft.name.trim() !== draft.baseName || draft.targetId !== draft.baseParentId);
   const targetLabel = draft
@@ -383,7 +352,6 @@ export function CollectionDetailsEditor({
       });
     }
     if (mounted.current && keyRef.current === key) {
-      browseRevision.current = undefined;
       setBrowseRefresh((value) => value + 1);
     }
     onChanged(receipt.collectionId, receipt.after.name);
@@ -540,9 +508,6 @@ export function CollectionDetailsEditor({
     }
   };
 
-  const candidates = (browseRead.value?.collections ?? []).filter(
-    (collection) => collection.id !== collectionId,
-  );
   const selectedPath = draft?.targetPath.length
     ? ['根集合', ...draft.targetPath.map((entry) => entry.name)].join(' / ')
     : '';
@@ -572,131 +537,35 @@ export function CollectionDetailsEditor({
 
         <fieldset>
           <legend>选择目标父级</legend>
-          <p className="empty-hint">当前浏览：{browsePlace}</p>
-          <div className="file-view-controls">
-            <button
-              type="button"
-              className="btn btn-sm"
-              aria-current={browsePath.length ? undefined : 'location'}
-              onClick={() => {
-                setBrowsePath([]);
-                setBrowseOffset(0);
-              }}
-            >
-              根集合
-            </button>
-            {browsePath.map((entry, index) => (
-              <button
-                key={entry.id}
-                type="button"
-                className="btn btn-sm"
-                aria-current={index === browsePath.length - 1 ? 'location' : undefined}
-                onClick={() => {
-                  setBrowsePath(browsePath.slice(0, index + 1));
-                  setBrowseOffset(0);
-                }}
-              >
-                {entry.name}
-              </button>
-            ))}
-          </div>
+          <CollectionBrowser
+            client={client}
+            libraryId={libraryId}
+            enabled={enabled}
+            readable={readable}
+            disabled={!draft || loading}
+            excludedId={collectionId}
+            selectedId={draft?.targetId ?? null}
+            refresh={browseRefresh}
+            selectionLabel="选择目标父集合"
+            onChoose={(collection, path) =>
+              update({
+                targetId: collection.id,
+                targetTitle: collection.name,
+                targetPath: path,
+              })
+            }
+          />
           <div className="file-view-controls">
             <button
               type="button"
               className="btn"
               aria-pressed={draft?.targetId === null}
+              disabled={!draft || loading}
               onClick={() => update({ targetId: null, targetTitle: '根集合', targetPath: [] })}
             >
               选择根集合
             </button>
-            {browsePath.length ? (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setBrowsePath((path) => path.slice(0, -1));
-                  setBrowseOffset(0);
-                }}
-              >
-                返回上一级
-              </button>
-            ) : null}
           </div>
-          {!canRead ? (
-            <p className="empty-hint">需先授权库读取才能浏览目标父级。</p>
-          ) : browseRead.error ? (
-            <p className="business-error" role="alert">
-              {browseRead.error}
-            </p>
-          ) : !browseRead.value ? (
-            <p role="status">正在读取当前层集合…</p>
-          ) : !candidates.length ? (
-            <p className="empty-hint">当前层没有其他可选的集合。</p>
-          ) : (
-            <ul className="collection-navigation-list" aria-label="可选目标父集合">
-              {candidates.map((collection) => {
-                const targetPath = [...browsePath, { id: collection.id, name: collection.name }];
-                const selected =
-                  draft?.targetId === collection.id &&
-                  draft.targetPath.map((entry) => entry.id).join('\n') ===
-                    targetPath.map((entry) => entry.id).join('\n');
-                return (
-                  <li key={collection.id} className="collection-navigation-row">
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      aria-label={`选择目标父集合 ${collection.name}`}
-                      aria-pressed={selected}
-                      onClick={() =>
-                        update({
-                          targetId: collection.id,
-                          targetTitle: collection.name,
-                          targetPath,
-                        })
-                      }
-                    >
-                      {collection.name}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      aria-label={`浏览集合 ${collection.name} 的子集合`}
-                      onClick={() => {
-                        setBrowsePath(targetPath);
-                        setBrowseOffset(0);
-                      }}
-                    >
-                      子集合
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {browseRead.value ? (
-            <div className="file-view-controls">
-              {browseOffset > 0 ? (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  aria-label="上一页父级候选"
-                  onClick={() => setBrowseOffset(Math.max(0, browseOffset - PAGE))}
-                >
-                  上一页
-                </button>
-              ) : null}
-              {browseRead.value.nextOffset !== undefined ? (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  aria-label="下一页父级候选"
-                  onClick={() => setBrowseOffset(browseRead.value?.nextOffset ?? browseOffset)}
-                >
-                  下一页
-                </button>
-              ) : null}
-            </div>
-          ) : null}
         </fieldset>
 
         <p className="empty-hint">{summary}</p>

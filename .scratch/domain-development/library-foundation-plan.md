@@ -1,6 +1,6 @@
 # 类 Zotero 文献管理工具实施计划
 
-状态（2026-11-06）：共同资源 A、公共基础及库管理入口已交付；[B 批][B交付]已按 Linux 浏览器＋真实 Electron 范围签收。[C1][C1交付]已交付集合成员／标签的原子组织及撤销重做，[D 笔记][笔记交付]已交付独立／子笔记及批注转笔记，[E 回收][回收交付]已交付回收、恢复与永久清理，[G][格式交付]已交付书目引用及 CSL JSON／BibTeX／RIS 产品导入导出。[Linux 普通期刊 BBT][BBT交付]也已签收。各项均限于所属契约与实际验证范围，不表示完整 C／D／E／H 或完整基础库完成。
+状态（2026-11-07）：共同资源 A、公共基础及库管理入口已交付；[B 批][B交付]已按 Linux 浏览器＋真实 Electron 范围签收。[C1][C1交付]已交付集合成员／标签的原子组织及撤销重做，[D 笔记][笔记交付]已交付独立／子笔记及批注转笔记，[E 回收][回收交付]已交付回收、恢复与永久清理，[G][格式交付]已交付书目引用及 CSL JSON／BibTeX／RIS 产品导入导出。[Linux 普通期刊 BBT][BBT交付]也已签收。各项均限于所属契约与实际验证范围，不表示完整 C／D／E／H 或完整基础库完成。
 
 Linux最小收口已完成，七树回收。[题录高级搜索与保存搜索](../../openspec/changes/archive/2026-11-06-add-library-search-workbench/delivery.md)已交付归档，[库级全文检索](../../openspec/changes/archive/2026-11-06-add-library-fulltext-search/delivery.md)已完成正式库笔记及PDF文字层／EPUB／HTML的词法正文首片，含双宿主、来源保护及负载验收，已交付归档。具体范围与证据沿该change维护，不表示整个F批完成。[检索到既有综合](../../openspec/changes/archive/2026-11-07-connect-library-search-to-synthesis/proposal.md)已完成正文来源明确附加、共同对话交接、既有综合审核及新会话接续的Linux双宿主验收，已交付归档；范围及证据见[delivery](../../openspec/changes/archive/2026-11-07-connect-library-search-to-synthesis/delivery.md)。独立附件与关系余项、阅读专项、选主合并，以及茉莉花、在线获取、RSS、Connector和迁入继续保留缺口。Windows余项后置，macOS保留人工能力／受管不可用；许可、干净安装及分发证据沿原交付限制保留。
 
@@ -8,7 +8,9 @@ Linux最小收口已完成，七树回收。[题录高级搜索与保存搜索](
 
 上一轮[已有附件信息更正](../../openspec/changes/archive/2026-11-07-edit-library-attachment-details/delivery.md)已完成名称／用途及同库移父，保原材料、格式、历史和稳定回执，已归档提交`cc285ad`。
 
-本轮[集合名称与父关系更正](../../openspec/changes/edit-library-collection-details/delivery.md)已实现从原导航更名、移父及回根，独立修订、原请求核查、有界选父和成员保护已验。Browser与真实Electron的新6项及原集合导航2项分组通过，任务与交付边界沿同一[tasks](../../openspec/changes/edit-library-collection-details/tasks.md)／delivery；集合移除、独立附件及完整C批余项保持后续范围，尚未提交或归档。
+上一轮[集合名称与父关系更正](../../openspec/changes/archive/2026-11-07-edit-library-collection-details/delivery.md)已实现从原导航更名、移父及回根，独立修订、原请求核查、有界选父和成员保护已验。Browser与真实Electron的新6项及原集合导航2项分组通过，已由外部归档提交`eff1fdc`；依赖现场限制沿原delivery保留。
+
+当前[批量整理工作台](../../openspec/changes/archive/2026-11-07-add-library-batch-organization-workbench/proposal.md)已把当前页多选接入已有集合成员／标签原子组织，包含预览、结果核查及本次撤销重做。新增双宿主16项及原集合／选择／草稿回归10项通过；实际证据、审查及限制见同一[delivery](../../openspec/changes/archive/2026-11-07-add-library-batch-organization-workbench/delivery.md)，进度沿[tasks](../../openspec/changes/archive/2026-11-07-add-library-batch-organization-workbench/tasks.md)，已归档并提交。集合移除、独立附件、全搜索结果整理及完整C批余项保持后续范围。
 
 完整、可日常使用的个人桌面文献管理工具仍是本计划目标，功能和界面一同落地。知识分析与项目综合已按独立业务路径推进，其中[库分析成果][分析交付]已交付；这不替代下表的基础库余项验收。文献管理基线是项目已选 Zotero 版本的个人桌面行为，逐项核对而非仅做相似外观；官方功能依据见[基线调查](research/zotero-desktop-baseline.md)。
 
@@ -26,7 +28,7 @@ Linux最小收口已完成，七树回收。[题录高级搜索与保存搜索](
 | 主界面 | 有界列表／单一右栏详情、按父级分页的集合树、列显示／顺序／宽度及导航偏好已接线，见 [B 交付][B交付]与[题录规格][题录规格] | 复用已交付结构；完整集合管理及后续领域菜单随 C—H 补齐 | B（Linux 既定范围已交付） |
 | 手动录入与编辑 | 同一草稿支持 32 种 CSL 类型、44 个文本字段、22 组姓名角色及四日期键，保留未知字段、复杂值和修订保护，见 [B 交付][B交付] | Zotero 完整原类型／字段映射及复杂表达仍待生态扩展；未支持值继续通过完整 JSON 核查 | B 已交付范围＋H 余项 |
 | 文献选择与工具 | 稳定身份主选／多选、分页筛选后的范围核对及真实工作台选择贡献已交付，切库不切执行项目，见 [B 交付][B交付]与[选择实现](../../apps/desktop/src/renderer/src/workbench/library/CatalogSelection.ts) | 复用现有选择与授权；后续批量动作接同一能力 | B（既定范围已交付） |
-| 集合与标签 | B 已有集合树、创建及单条标签／成员更正；C1 已交付最多 100 项集合成员／标签原子整理、差异与稳定回执，见 [C1 交付][C1交付]；未新增批量 GUI | 集合更名／移动／移除、归属拖放、标签筛选界面完善及批量产品入口；复用 C1，不复制条目 | C1 已交付，完整 C 未完 |
+| 集合与标签 | B已有集合树和单条更正，C1已有最多100项原子组织；[集合更正](../../openspec/changes/archive/2026-11-07-edit-library-collection-details/delivery.md)已交付更名／移父，当前[批量GUI](../../openspec/changes/archive/2026-11-07-add-library-batch-organization-workbench/delivery.md)已交付当前页预览、组织及本次撤销重做 | 集合移除、归属拖放及完整标签筛选；全搜索结果整理另片承接，继续复用C1 | C分片已交付，完整C未完 |
 | 附件 | 托管／外链、用途登记、分段读取、版本核对、缺失重定位及共同打开已有；[信息更正](../../openspec/changes/archive/2026-11-07-edit-library-attachment-details/delivery.md)新增名称／用途及同库移父，保原格式、材料版本与历史；未选题录时仍生成文件名题录候选 | 真正无父题录的独立附件及相应资源引用迁移；沿 [C1 后续关系方向][C后续]细化 | C 局部完成，余项保留 |
 | 关系与批量操作 | 单条关联版本勾选及互反保存已有，见[库界面](../../apps/desktop/src/renderer/src/workbench/library/LibraryTab.tsx)与[catalog][题录实现]；C1 批量只覆盖集合成员／标签 | 完整关联浏览／更正、关系批量及逐项结果与失败核查；不将 C1 扩写为附件／关系批量已完成 | C 余项 |
 | 操作撤销 | C1 组织撤销／重做已交付，核对整条题录修订、记录代次与原库身份，见 [C1 交付][C1交付]与[题录规格][题录规格] | 元数据等其他库操作的撤销／重做及产品入口；不可逆与外部副作用另核，不用整库回滚冒充撤销 | C1 已交付，C／E 余项 |
@@ -88,7 +90,7 @@ Linux最小收口已完成，七树回收。[题录高级搜索与保存搜索](
 | --- | --- | --- |
 | **A：`unify-workbench-resource-opening`（已归档）** | 已有 protocol/resources、editor/resource-access、工作台打开控制器及项目／库提供者；复用 FileEditor、PdfReader、DocumentReader 与 tab/session 接线 | 项目与库内同格式资源走共同接口，草稿／版本／撤权及双宿主实际打开已验，见 [A 交付](../../openspec/changes/archive/2026-10-20-unify-workbench-resource-opening/delivery.md)；后续资源沿所属领域契约接入。 |
 | **B：`complete-library-catalog-workbench`（Linux 范围已归档）** | 已有 CatalogItemForm／List／Row、CatalogSelection、CollectionNavigation、CatalogColumns 及唯一右栏详情，后续直接复用 | [B 交付][B交付]已验类型化更正、稳定主选／多选、集合树／列、实际工具选择及草稿／授权／重启保护。完整 Zotero 映射、Windows 余项及实际分发不随 Linux 签收完成。 |
-| **C：C1 已归档，已有附件更正已实施** | `complete-library-organization` 已有 OrganizationEditor、共同回执／迁移；[附件更正](../../openspec/changes/archive/2026-11-07-edit-library-attachment-details/delivery.md)复用回执，新增两操作、原格式依据、信息修订与双宿主编辑 | [C1 交付][C1交付]及本轮附件更正各沿自身证据签收。集合结构、真正独立附件、关系批量及元数据撤销另分片，不以局部交付充作完整 C。 |
+| **C：C1、附件及集合更正已归档；批量整理已验收** | 当前页集合成员／标签增减GUI复用选择、组织四接口和分层集合浏览，结果沿[整理交付](../../openspec/changes/archive/2026-11-07-add-library-batch-organization-workbench/delivery.md) | 集合移除、真正独立附件、关系批量及元数据撤销另分片，不以局部交付充作完整C。 |
 | **D：笔记已归档，阅读专项未实施** | `add-library-notes-workbench` 已有 notes 仓储／迁移、正式 note 资源、共同编辑／草稿、ReadingSection 与批注转换；阅读专项复用 ReadingRecordsPanel 及共同视图 | [笔记交付][笔记交付]已验独立／子笔记编辑重开、Agent 共用操作、批注来源、备份恢复与回收。阅读专项仍需核基线批注种类、PDF Reading Mode、朗读与位置行为，按功能细分；不等待完整 C 才认领已交付笔记。 |
 | **E：回收已归档，合并未实施** | `add-library-trash-and-recovery` 已有 LibraryTrash、迁移、回收站及共同回执；合并后续复用已有对象、关系、删除及备份权威 | [回收交付][回收交付]已验回收—恢复—永久清理、删除事实、原请求接续及独立副本保护。候选去重—选主／字段／关系／附件合并—旧引用核查仍未实现，须核 C／D 实际关系并独立审查数据保护。 |
 | **F：题录搜索首片完成，全文首片已交付** | [题录搜索交付](../../openspec/changes/archive/2026-11-06-add-library-search-workbench/delivery.md)已落实字段／AND-OR／排序／保存搜索；[全文交付](../../openspec/changes/archive/2026-11-06-add-library-fulltext-search/delivery.md)以当前笔记及附件读取建设索引、来源命中与覆盖 | 首片返回题录，已核分析状态、动态命中、草稿、并发与独立恢复；全文进度只看该change。批注条件、跨层级条件、分析／主题及语义检索另行承接，不以局部交付关闭整个F批。 |

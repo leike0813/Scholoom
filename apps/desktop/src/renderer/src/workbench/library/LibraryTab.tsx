@@ -37,6 +37,7 @@ import { CatalogSelection } from './CatalogSelection';
 import { CollectionNavigation } from './CollectionNavigation';
 import { FulltextSearch } from './FulltextSearch';
 import { LibraryCitationActions } from './LibraryCitationActions';
+import { LibraryOrganizationActions } from './LibraryOrganizationActions';
 import { LibraryToolbar } from './LibraryToolbar';
 import { type LibraryDetailsContribution, PublishLibraryDetails } from './library-details';
 import {
@@ -981,20 +982,33 @@ function LibraryContents({
             titleInput.current?.focus();
           }}
           citationActions={
-            <LibraryCitationActions
-              client={client}
-              scope={scope}
-              libraryId={status.value.id}
-              selection={catalogSelection.items.map((item) => ({
-                sourceId: item.sourceId,
-                revision: item.observedRevision,
-              }))}
-              sources={sources}
-              enabled={enabled}
-              readable={readable}
-              writable={writable}
-              onChanged={refresh}
-            />
+            <>
+              <LibraryCitationActions
+                client={client}
+                scope={scope}
+                libraryId={status.value.id}
+                selection={catalogSelection.items.map((item) => ({
+                  sourceId: item.sourceId,
+                  revision: item.observedRevision,
+                }))}
+                sources={sources}
+                enabled={enabled}
+                readable={readable}
+                writable={writable}
+                onChanged={refresh}
+              />
+              <LibraryOrganizationActions
+                client={client}
+                scope={scope}
+                libraryId={status.value.id}
+                selection={catalogSelection.items}
+                sources={sources}
+                enabled={enabled}
+                readable={readable}
+                writable={writable}
+                onChanged={refresh}
+              />
+            </>
           }
           managementId={managementId}
           managementOpen={managementOpen}

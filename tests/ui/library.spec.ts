@@ -53,6 +53,20 @@ test('集合结构编辑保留当前成员，分层分页选父并移回根', as
     await nav.getByRole('button', { name: `编辑集合 ${name}`, exact: true }).click();
     const editor = nav.getByRole('region', { name: '集合编辑', exact: true });
     await editor.getByRole('textbox', { name: '集合名称', exact: true }).fill(renamed);
+    const findTarget = async () => {
+      const targetButton = editor.getByRole('button', {
+        name: `浏览集合 ${targetName} 的子集合`,
+        exact: true,
+      });
+      await expect(editor.getByRole('list', { name: '可选目标父集合', exact: true })).toBeVisible();
+      while (!(await targetButton.count())) {
+        await editor.getByRole('button', { name: '下一页父级候选', exact: true }).click();
+        await expect(
+          editor.getByRole('list', { name: '可选目标父集合', exact: true }),
+        ).toBeVisible();
+      }
+    };
+    await findTarget();
     await editor
       .getByRole('button', { name: `浏览集合 ${targetName} 的子集合`, exact: true })
       .click();
@@ -71,6 +85,7 @@ test('集合结构编辑保留当前成员，分层分页选父并移回根', as
     await editor.getByRole('button', { name: '下一页父级候选', exact: true }).click();
     await expect(editor.getByRole('alert')).toBeVisible();
     await editor.getByRole('button', { name: '根集合', exact: true }).click();
+    await findTarget();
     await editor
       .getByRole('button', { name: `浏览集合 ${targetName} 的子集合`, exact: true })
       .click();
@@ -1223,6 +1238,7 @@ test('library object drafts and selection survive organization across windows an
     expect(await uiPage.evaluate((key) => localStorage.getItem(key), legacyImport)).toContain(
       `旧导入-${suffix}`,
     );
+    await panel.getByRole('button', { name: '文献库管理', exact: true }).click();
     await panel.getByLabel('查找题录', { exact: true }).fill(prefix);
     await panel.getByRole('option', { name: `查看题录 ${prefix}-甲`, exact: true }).click();
     const abstract = detail.getByLabel('题录摘要', { exact: true });

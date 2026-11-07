@@ -4,9 +4,13 @@
 
 三条旧公共基础工作树与后续七条领域工作树均已回收。七线曾从 `e3d58fc` 创建，使用 Codex、`gpt-6.1-sol`、推理强度 `high`，实际范围与结果见所属 OpenSpec 的 tasks／delivery；安装、Git 操作及真实数据授权分别沿用户实际指令，不从规划或验收推定。以下保留各轮分工与接收历史，当前状态以本节收尾说明为准。
 
-## 当前：主工作区集合更正交付（2026-11-07）
+## 当前：主工作区批量整理交付（2026-11-07）
 
-用户明确“开始实现”后，[edit-library-collection-details](../../openspec/changes/edit-library-collection-details/proposal.md)已完成集合更名、移父及回根，集合修订、稳定回执、成员保护与双宿主导航编辑已接线；6项新产品场景及原集合树2项分组通过。实际结果、首次失败、依赖现场偏差及未验范围见同一[delivery](../../openspec/changes/edit-library-collection-details/delivery.md)，进度沿[tasks](../../openspec/changes/edit-library-collection-details/tasks.md)。七树保持回收，主工作区推进；未提交、归档或发布。
+用户明确“那就实现吧”后，[add-library-batch-organization-workbench](../../openspec/changes/archive/2026-11-07-add-library-batch-organization-workbench/proposal.md)已完成当前页多选的集合成员／标签增减、预览、原请求核查及本次撤销重做，复用既有组织权威。新增双宿主16项、原集合／选择／草稿回归10项通过，具体证据、独立审查及模拟边界见同一[delivery](../../openspec/changes/archive/2026-11-07-add-library-batch-organization-workbench/delivery.md)，进度沿[tasks](../../openspec/changes/archive/2026-11-07-add-library-batch-organization-workbench/tasks.md)。七树保持回收，已归档并提交；全搜索结果整理和新Agent工具不在本片。
+
+### 上一轮：集合名称与父关系更正
+
+[edit-library-collection-details](../../openspec/changes/archive/2026-11-07-edit-library-collection-details/proposal.md)已完成集合更名、移父及回根，集合修订、稳定回执、成员保护与双宿主导航编辑已接线；6项新产品场景及原集合树2项分组通过。实际结果、首次失败、依赖现场偏差及未验范围见同一[delivery](../../openspec/changes/archive/2026-11-07-edit-library-collection-details/delivery.md)。已由外部归档提交`eff1fdc`，不再是活动change。
 
 ### 上一轮：已有附件信息更正
 
