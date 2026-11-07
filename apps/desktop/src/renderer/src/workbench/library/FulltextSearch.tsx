@@ -1,4 +1,5 @@
 import { type KernelClient, KernelClientError } from '@scholoom/client';
+import type { ContextItem } from '@scholoom/protocol';
 import {
   checkFulltextDefinition,
   type FulltextDefinition,
@@ -14,6 +15,7 @@ import {
   validateFulltext,
 } from '@scholoom/protocol/library';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { useContextContribution } from '../context-contributions';
 import { draftKey, readDraft, writeDraft } from '../drafts';
 import './fulltext-search.css';
 
@@ -88,6 +90,14 @@ const positionText = (position: FulltextHit['position']) =>
     : position.kind === 'document'
       ? `文档章节 · 第 ${position.offset}–${position.end} 字符`
       : '笔记正文';
+
+const sameRef = (left: ContextItem['ref'], right: FulltextHit['ref']) =>
+  left.source === 'library' && right.source === 'library'
+    ? left.attachmentId === right.attachmentId && left.materialVersionId === right.materialVersionId
+    : left.source === 'note' &&
+      right.source === 'note' &&
+      left.libraryId === right.libraryId &&
+      left.noteId === right.noteId;
 
 const readForm = (key: string): Form | undefined => {
   try {
@@ -200,6 +210,8 @@ function FulltextSearchSession({
   const [opening, setOpening] = useState('');
   const [openError, setOpenError] = useState<{ key: string; text: string }>();
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [attachError, setAttachError] = useState<{ key: string; text: string }>();
+  const context = useContextContribution();
 
   const mounted = useRef(true);
   const readableRef = useRef(readable);
@@ -379,6 +391,7 @@ function FulltextSearchSession({
     busyRef.current = 'search';
     setBusy('search');
     setFeedback(undefined);
+    setAttachError(undefined);
     try {
       const value = await client.call('library.searchFulltext', params);
       if (
@@ -572,6 +585,25 @@ function FulltextSearchSession({
       : hit.ref.source === 'library'
         ? !!onOpenResource
         : false;
+  const attached = (hit: FulltextHit) =>
+    context.items.some((item) => item.basis === hit.basis && sameRef(item.ref, hit.ref));
+  const attach = (hit: FulltextHit) => {
+    if (!context.available) return;
+    const item: ContextItem = {
+      kind: 'resource',
+      itemId: crypto.randomUUID(),
+      ref: hit.ref,
+      basis: hit.basis,
+    };
+    if (context.appendContextItems([item])) {
+      setAttachError(undefined);
+      return;
+    }
+    setAttachError({
+      key: hit.key,
+      text: context.contextError?.trim() || '附加上下文保存失败，原指令与已有附加项保持不变。',
+    });
+  };
   const coverage: Coverage | undefined = status?.coverage ?? page?.coverage;
   const obstacles = page ? [...new Set(page.obstacles.map((item) => item.error.message))] : [];
   const pendingScope: Scope = pending
@@ -864,31 +896,51 @@ function FulltextSearchSession({
                     <article className="fulltext-search__group" key={group.key}>
                       <h4>{group.title}</h4>
                       <ol className="fulltext-search__hits">
-                        {group.hits.slice(0, 3).map((hit) => (
-                          <li key={hit.key} className="fulltext-search__hit">
-                            <p className="fulltext-search__hit-heading">
-                              <span>{KIND[hit.kind]}</span>
-                              <span>{hit.title}</span>
-                              <span>{positionText(hit.position)}</span>
-                            </p>
-                            <blockquote>{hit.quote}</blockquote>
-                            {openError?.key === hit.key ? (
-                              <p className="business-error" role="alert">
-                                {openError.text}
+                        {group.hits.slice(0, 3).map((hit) => {
+                          const already = attached(hit);
+                          return (
+                            <li key={hit.key} className="fulltext-search__hit">
+                              <p className="fulltext-search__hit-heading">
+                                <span>{KIND[hit.kind]}</span>
+                                <span>{hit.title}</span>
+                                <span>{positionText(hit.position)}</span>
                               </p>
-                            ) : null}
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              aria-label={`打开${KIND[hit.kind]} ${hit.title}`}
-                              aria-busy={opening === hit.key || undefined}
-                              disabled={!canOpen(hit) || !!opening}
-                              onClick={() => void openHit(hit)}
-                            >
-                              打开当前来源
-                            </button>
-                          </li>
-                        ))}
+                              <blockquote>{hit.quote}</blockquote>
+                              {openError?.key === hit.key ? (
+                                <p className="business-error" role="alert">
+                                  {openError.text}
+                                </p>
+                              ) : null}
+                              <div className="fulltext-search__hit-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
+                                  aria-label={`打开${KIND[hit.kind]} ${hit.title}`}
+                                  aria-busy={opening === hit.key || undefined}
+                                  disabled={!canOpen(hit) || !!opening}
+                                  onClick={() => void openHit(hit)}
+                                >
+                                  打开当前来源
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`btn btn-sm${already ? ' fulltext-search__attached' : ''}`}
+                                  aria-label={`${already ? '已附加' : '附加'}${KIND[hit.kind]} ${hit.title}`}
+                                  title={context.available ? undefined : '共同指令当前不可用'}
+                                  disabled={already || !context.available}
+                                  onClick={() => attach(hit)}
+                                >
+                                  {already ? '已附加' : '附加到指令'}
+                                </button>
+                              </div>
+                              {attachError?.key === hit.key ? (
+                                <p className="business-error" role="alert">
+                                  {context.contextError?.trim() || attachError.text}
+                                </p>
+                              ) : null}
+                            </li>
+                          );
+                        })}
                       </ol>
                     </article>
                   ))}

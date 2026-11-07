@@ -8,11 +8,11 @@ import { loadReportInstallation } from '../../../apps/kernel/dist/report-install
 
 assert(
   process.argv.length >= 3 && process.argv.length <= 4,
-  'Supply installed.json [product|selection|lifecycle|synthesis]',
+  'Supply installed.json [product|selection|lifecycle|synthesis|search-synthesis]',
 );
 const scenario = process.argv[3] ?? 'product';
 assert(
-  ['product', 'selection', 'lifecycle', 'synthesis'].includes(scenario),
+  ['product', 'selection', 'lifecycle', 'synthesis', 'search-synthesis'].includes(scenario),
   'Unknown product scenario',
 );
 const installationFile = resolve(process.argv[2]);
@@ -72,7 +72,8 @@ try {
   const result = spawnSync(process.execPath, args, {
     env,
     encoding: 'utf8',
-    timeout: scenario === 'synthesis' ? 560_000 : 420_000,
+    timeout:
+      scenario === 'search-synthesis' ? 900_000 : scenario === 'synthesis' ? 560_000 : 420_000,
     maxBuffer: 16 * 1024 * 1024,
   });
   commands.push({

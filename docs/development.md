@@ -326,6 +326,8 @@ useStatusBarItem('reading', {
 
 产品从文献库“正文查找”进入，输入后明确查询，“准备正文搜索”更新当前范围；草稿、已应用范围和未确认任务按窗口／库隔离，未知结果只核原任务。打开命中沿原阅读器或笔记编辑器，浏览不切换会话，不自动综合。验证入口为`tests/kernel/library-fulltext*.spec.ts`及双宿主`tests/ui/library-fulltext.spec.ts`，静态产物配置在`tests/fixtures/library-fulltext/playwright.config.ts`。
 
+正文命中旁的“附加到指令”把该笔记或附件的原 ref／basis 加入共同资源草稿，不复制搜索摘录；同身份及版本的多个片段只附加一次，同名独立材料保持独立。已附加项可在共同检查器移除或补充说明，继续使用16项／64KiB容量及原接收者保护。附加不会取正文或启动图；用户明确发送后，普通Agent经既有工作流发现、加载及稳定交接选择综合，实际读取和审核仍由原图负责。无工作台查询后交接的定向入口为 `tests/kernel/library-search-synthesis.spec.ts`，与产品审核组合的实际通过范围见[本轮交付记录](../openspec/changes/connect-library-search-to-synthesis/delivery.md)。
+
 高级题录搜索和保存搜索使用`packages/protocol/src/library-search-contracts.ts`的同源字段契约。`library.search`传明确`libraryId`和完整`definition`（version 1、可选quickText／where／sort），只查询题录与登记状态；条件最多4层组／64节点／16KiB，默认25／最多100项，结果最多512KiB。后续页带首轮`libraryRevision`作为`observedLibraryRevision`；`contentChanged`需重查首轮，`notFound`检查集合引用，`resourceLimit`需缩小条件或结果。查询计算预算为250ms协作式检查，不能视为SQLite原生硬中断。
 
 工作台高级条件须明确“应用查询”；收起保留草稿，已应用范围随当前题录选择贡献。库导航“保存搜索”按页读摘要，明确打开才取完整定义并查询；保存为新搜索、保存更正及删除沿稳定requestId／searchId和expectedRevision，结果未知只用`library.searchResult`核原请求。`library.savedSearches`／`library.savedSearch`用于诊断当前名称、定义与修订，不自动执行图。五个保存操作与搜索共用人工／Agent接线；Agent另核原项目外发及库read/send，写入核write，操作者由宿主绑定。v8→v9迁移`0008_saved_searches`保留升级前副本；备份恢复保定义但更换库身份，不认领原请求。
@@ -515,6 +517,8 @@ pnpm kernel cancel --project PROJECT_ID --session SESSION_ID
 
 审核路径的静态产品验收使用`SCHOOLOOM_UI_PORT=6347 node tests/fixtures/report-product/run.mjs <installed.json> synthesis`，沿已安装系统服务、生产ReportView及真实worker，只在外部模型HTTP使用受控响应。内核回归仍在`project-literature-synthesis.spec.ts`。调用／受理由`research.graphCalls`和原指令查询核对；执行／等待看当前`GraphProgress`及checkpoint绑定；保存看角色回执与`files.changes/edit`；报告载入／隔离／刷新看`resources.report`、`resources.reportGet`、视图错误和夹具的`ui-window-rpc`、`model-kernel-execution`证据。报告就绪、发送受理与综合完成分别诊断。
 
+全文发现到审核综合及新会话接续的组合入口为 `SCHOOLOOM_UI_PORT=6381 node tests/fixtures/report-product/run.mjs <installed.json> search-synthesis`。它先启动受控模型内核，再打开静态 Browser／真实 Electron，复用实际系统报告安装；普通Agent从真实显式项取得原引用，综合@2实际读笔记与HTML，审核排除不同条件样本，新会话重读持久报告／过程并另存新目标。夹具保留有界 `reportEvents` 状态，区分报告打开、启动命令、数据交换及停止；不记录认证帧或完整报告载荷。报告服务失败不能用模拟报告或切@1计为通过，具体结果沿同一交付记录。
+
 节点经源码选择的严格schema及SDK结果工具提交判断；普通文本无效时，原业务图在同职责内只纠正一次，并经正常beforeModel和完整指令消费确认，再次无效则等待。结果工具不注册领域写操作，截断输出不保存候选；SDK终结AI只给简短确认，完整调用及结果回执保留。机械结构化提交不证明研究判断正确，图内自查也不等同独立内容审阅。
 
 新会话补材料由 Agent 读取原任务、报告和过程后建立新调用，明确 prior 和 update Evidence。报告与过程沿原 FileEdit 和所属 run 关联；任务导航需原任务输入快照或明确任务关联操作，自然对话启动不自动改写任务。原调用和历史依据保留。保存先落持久候选与原依据，再进入独立保存节点；回执丢失不能按当前内容认领成功或重写。诊断读取 `research.graphCalls`／当前 `GraphProgress`、所属文件历史及任务链接，分别核实际正文范围、角色保存、关联与当前版本。`tests/kernel/project-literature-synthesis.spec.ts` 覆盖实际图及恢复窗口，`tests/ui/project-literature-synthesis.spec.ts` 覆盖 Browser／Electron 自然对话、真实等待和新会话续做；外部受控 HTTP 的通过不表示真实科研质量已验收。
@@ -574,6 +578,8 @@ editor的`createReportDOM`接收同源有限帧，`createReportPresentation`在�
 内核的`ReportViews`通过`resources.reportOpen/Get/Exchange/Read/Stop`承接真实工作台连接，以同一ProcessAdmission及ReportControlClient执行；公共请求不能选程序、策略或系统路径。完整核查后的descriptor带`report:true`，内容标识与执行可用性分开；未配置服务时界面明确`unavailable`并保留源码入口及草稿。Read返回同次freeze的字节，原版本由实际文件历史核查，重复open每次重验授权。连接关闭请求原停止，C失联仍等待已受理读取再关闭领域仓储，未知容量不提前释放。入口为`tests/kernel/report-views.spec.ts`、`report-runtime.spec.ts`和双宿主`tests/ui/report-resources.spec.ts`；各自替身及未验证范围见报告delivery。
 
 正常boot从已有私有`host-settings.json`读取可选`reports: { installationFile: "/受保护安装目录/installed.json" }`；沿原version／kernelDirectory／zotero字段，不覆盖已有配置。K只接受root保护的`scholoom-interactive-report@1`及`linux-x64-node-v1`登记和本机K账户绑定，控制socket由安装布局派生。配置有效安装后，Linux Browser与真实Electron可在共同资源tab使用活动HTML／JS报告；普通HTML阅读不执行脚本。报告选择经共同composer由用户确认发送，文件保存、来源授权和执行仍归原领域及harness管理。原fixed-native-t1和fixed-node-t1均是校准程序，不能填作通用报告运行端。实际安装及修复范围见报告delivery；系统部署授权有效，本机sudo认证由用户完成。
+
+报告bootstrap会内嵌protocol的资源验证器；资源Schema扩展后，报告程序须按当前协议重新构建并更新实际安装，与K使用同一资源契约。排查“原报告在K可读、P启动后失败”时，核对实际安装的程序、构建输入与报告头中的来源类型；受保护安装及摘要通过仅说明原字节可信。报告更新沿既有停止与完整库存保护保留旧程序，更新后仍跑真实产品验收。
 
 通用报告支持有界HTML／JS，不承诺完整Web平台兼容；依赖跨进程同步取消原生默认输入的脚本明确`unavailable`，保留已确认成果与未提交草稿。当前活动报告交付范围为Linux双宿主；macOS受管执行明确不可用，Windows后置。
 

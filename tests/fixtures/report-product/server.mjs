@@ -49,17 +49,29 @@ const server = createServer((request, response) => {
   };
   next();
 });
-await kernelBootstrap({
-  development: process.env.SCHOOLOOM_REPORT_PRODUCT_SCENARIO !== 'lifecycle',
-}).configureServer({
-  httpServer: server,
-  config: { root, publicDir: false },
-  middlewares: {
-    use(handler) {
-      middleware.push(handler);
+const configureBootstrap = () =>
+  kernelBootstrap({
+    development: process.env.SCHOOLOOM_REPORT_PRODUCT_SCENARIO !== 'lifecycle',
+  }).configureServer({
+    httpServer: server,
+    config: { root, publicDir: false },
+    middlewares: {
+      use(handler) {
+        middleware.push(handler);
+      },
     },
-  },
-});
+  });
+if (process.env.SCHOOLOOM_REPORT_PRODUCT_SCENARIO === 'search-synthesis') {
+  // This scenario starts its model kernel before opening either product host.
+  let bootstrap;
+  middleware.push(async (request, _response, next) => {
+    if (request.url === '/__scholoom/kernel/bootstrap') {
+      bootstrap ??= configureBootstrap();
+      await bootstrap;
+    }
+    next();
+  });
+} else await configureBootstrap();
 server.listen(Number(process.env.SCHOOLOOM_UI_PORT), '127.0.0.1');
 process.once('SIGTERM', () => server.close());
 process.once('SIGINT', () => server.close());

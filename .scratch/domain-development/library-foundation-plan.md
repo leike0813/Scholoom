@@ -2,7 +2,7 @@
 
 状态（2026-11-06）：共同资源 A、公共基础及库管理入口已交付；[B 批][B交付]已按 Linux 浏览器＋真实 Electron 范围签收。[C1][C1交付]已交付集合成员／标签的原子组织及撤销重做，[D 笔记][笔记交付]已交付独立／子笔记及批注转笔记，[E 回收][回收交付]已交付回收、恢复与永久清理，[G][格式交付]已交付书目引用及 CSL JSON／BibTeX／RIS 产品导入导出。[Linux 普通期刊 BBT][BBT交付]也已签收。各项均限于所属契约与实际验证范围，不表示完整 C／D／E／H 或完整基础库完成。
 
-Linux最小收口已完成，七树回收。[题录高级搜索与保存搜索](../../openspec/changes/archive/2026-11-06-add-library-search-workbench/delivery.md)已交付归档，[库级全文检索](../../openspec/changes/archive/2026-11-06-add-library-fulltext-search/delivery.md)已完成正式库笔记及PDF文字层／EPUB／HTML的词法正文首片，含双宿主、来源保护及负载验收，已交付归档。具体范围与证据沿该change维护，不表示整个F批完成。下一项另立检索到既有综合的有界变更；附件关系与名称／用途、阅读专项、选主合并，以及茉莉花、在线获取、RSS、Connector和迁入继续保留缺口。Windows余项后置，macOS保留人工能力／受管不可用；许可、干净安装及分发证据沿原交付限制保留。
+Linux最小收口已完成，七树回收。[题录高级搜索与保存搜索](../../openspec/changes/archive/2026-11-06-add-library-search-workbench/delivery.md)已交付归档，[库级全文检索](../../openspec/changes/archive/2026-11-06-add-library-fulltext-search/delivery.md)已完成正式库笔记及PDF文字层／EPUB／HTML的词法正文首片，含双宿主、来源保护及负载验收，已交付归档。具体范围与证据沿该change维护，不表示整个F批完成。[检索到既有综合](../../openspec/changes/archive/2026-11-07-connect-library-search-to-synthesis/proposal.md)已完成正文来源明确附加、共同对话交接、既有综合审核及新会话接续的Linux双宿主验收，已交付归档；范围及证据见[delivery](../../openspec/changes/archive/2026-11-07-connect-library-search-to-synthesis/delivery.md)。附件关系与名称／用途、阅读专项、选主合并，以及茉莉花、在线获取、RSS、Connector和迁入继续保留缺口。Windows余项后置，macOS保留人工能力／受管不可用；许可、干净安装及分发证据沿原交付限制保留。
 
 ## 目标与完成标准
 

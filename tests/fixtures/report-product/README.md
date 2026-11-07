@@ -7,6 +7,7 @@ node tests/fixtures/report-product/run.mjs /opt/scholoom-report-<installation>/i
 node tests/fixtures/report-product/run.mjs /opt/scholoom-report-<installation>/installed.json selection
 node tests/fixtures/report-product/run.mjs /opt/scholoom-report-<installation>/installed.json lifecycle
 node tests/fixtures/report-product/run.mjs /opt/scholoom-report-<installation>/installed.json synthesis
+node tests/fixtures/report-product/run.mjs /opt/scholoom-report-<installation>/installed.json search-synthesis
 ```
 
 入口使用生产`loadReportInstallation`核对root保护、正式程序登记和K账户绑定；native／fixed-node-t1校准登记会在启动UI之前拒绝。沿现有构建、Playwright Chromium、真实Electron及DISPLAY，不安装依赖。端口默认6341，可用`SCHOOLOOM_UI_PORT`指定；占用即失败，不复用旧服务。每轮配置、项目、库、Electron profile及证据位于`~/.cache/scholoom-report-product/run-*`，TMPDIR也在该目录；所有结果保留，不自动重试。
@@ -24,3 +25,5 @@ node tests/fixtures/report-product/run.mjs /opt/scholoom-report-<installation>/i
 `lifecycle`使用注册的无模型机械图与可信发布屏障：工作受理、发布前关闭真实窗口，再释放屏障核普通内核保存报告并持久等待；重开实际报告ready保持原run／wait，只有共同composer发送确认才接续并保存continuation。Browser的共用bootstrap中间件显式选普通模式，Electron使用main的本地文件入口；默认开发托管及普通内核拒绝attach的契约保持。该组不调用模型，回环模型trap须零请求；图的首次受理经真实公共research.requestGraph，继续则经用户发送入口。它证明生命周期机械接线，不评价科研内容。
 
 `synthesis`从生产文献综合审核场景入口运行，内部生产图与系统报告使用真实实现，仅外部模型HTTP边界使用受控响应。该场景的截图与证据和其他场景同置于`~/.cache/scholoom-report-product/run-*`，须由两个宿主的实际运行结果验收。
+
+`search-synthesis`从实际正文检索结果附加笔记及HTML附件，经普通对话交接综合@2。测试核真实读取、人工排除、原调用四类成果、等待重启和新会话读取持久成果后另存；模型只控制外部HTTP，身份来自实际显式项及工具回执。该场景先启动模型内核，再惰性装配产品bootstrap，避免先启动普通内核再替换。每宿主400秒、整轮900秒；`search-synthesis-evidence.json`保存有界报告RPC状态及失败信息，不保认证帧或完整数据命令。具体已通过范围以当前变更delivery为准。

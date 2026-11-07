@@ -223,6 +223,8 @@ export async function startModelKernel(
           throw new Error('Owned kernel cannot be verified');
         phase = 'shutdown-owned-instance';
         if (!ended) await owner?.shutdown();
+        phase = 'configuration-stopped';
+        await waitForKernelStop(canonical, identity?.instanceId);
         phase = 'owned-child-close';
         const closed = await waitForClose();
         if (closed?.code !== 0 || closed.signal !== null)

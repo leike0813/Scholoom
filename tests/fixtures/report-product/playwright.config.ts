@@ -5,7 +5,7 @@ import { rendererOrigin } from '../../ui/renderer-url.js';
 const root = process.env.SCHOOLOOM_REPORT_PRODUCT_RUN;
 const directory = process.env.SCHOOLOOM_UI_DATA_DIR;
 const scenario = process.env.SCHOOLOOM_REPORT_PRODUCT_SCENARIO ?? 'product';
-if (!['product', 'selection', 'lifecycle', 'synthesis'].includes(scenario))
+if (!['product', 'selection', 'lifecycle', 'synthesis', 'search-synthesis'].includes(scenario))
   throw new Error('Unknown report scenario');
 if (!root || !directory)
   throw new Error('Run through report-product/run.mjs with a real installation');

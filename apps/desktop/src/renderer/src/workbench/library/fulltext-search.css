@@ -210,6 +210,19 @@
   white-space: pre-wrap;
 }
 
+.fulltext-search__hit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space-unit) * 2);
+  min-width: 0;
+}
+
+.fulltext-search .fulltext-search__attached:disabled {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+
 .fulltext-search__empty {
   display: grid;
   gap: calc(var(--space-unit) * 2);
