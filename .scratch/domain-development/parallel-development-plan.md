@@ -4,9 +4,13 @@
 
 三条旧公共基础工作树与后续七条领域工作树均已回收。七线曾从 `e3d58fc` 创建，使用 Codex、`gpt-6.1-sol`、推理强度 `high`，实际范围与结果见所属 OpenSpec 的 tasks／delivery；安装、Git 操作及真实数据授权分别沿用户实际指令，不从规划或验收推定。以下保留各轮分工与接收历史，当前状态以本节收尾说明为准。
 
-## 当前：主工作区附件信息更正实施收尾（2026-11-07）
+## 当前：主工作区集合更正交付（2026-11-07）
 
-检索到综合已归档并提交`5c7809b`。用户明确“实施”后，从C余项推进[edit-library-attachment-details](../../openspec/changes/edit-library-attachment-details/proposal.md)：已有附件显示名称／用途更正、同库移父、原格式依据分离及历史来源保护已接线；双宿主更正、未知恢复、冲突／撤权、分页及迟到结果通过，实际结果、首次失败和最终收尾见同一[delivery](../../openspec/changes/edit-library-attachment-details/delivery.md)与[tasks](../../openspec/changes/edit-library-attachment-details/tasks.md)。独立附件及新资源引用迁移、合并和批量整理继续后置。七树保持回收，主工作区推进；未提交、归档或发布。
+用户明确“开始实现”后，[edit-library-collection-details](../../openspec/changes/edit-library-collection-details/proposal.md)已完成集合更名、移父及回根，集合修订、稳定回执、成员保护与双宿主导航编辑已接线；6项新产品场景及原集合树2项分组通过。实际结果、首次失败、依赖现场偏差及未验范围见同一[delivery](../../openspec/changes/edit-library-collection-details/delivery.md)，进度沿[tasks](../../openspec/changes/edit-library-collection-details/tasks.md)。七树保持回收，主工作区推进；未提交、归档或发布。
+
+### 上一轮：已有附件信息更正
+
+[edit-library-attachment-details](../../openspec/changes/archive/2026-11-07-edit-library-attachment-details/proposal.md)已完成名称／用途及同库移父，原格式依据与历史保护、真实双宿主及异常路径沿[交付记录](../../openspec/changes/archive/2026-11-07-edit-library-attachment-details/delivery.md)核查；已由外部归档提交`cc285ad`。独立附件及新资源引用迁移、合并和批量整理继续后置。
 
 ### 上一轮：检索到综合
 

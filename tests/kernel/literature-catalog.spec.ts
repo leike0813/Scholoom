@@ -33,6 +33,7 @@ const record = {
   DOI: 'https://doi.org/10.1234/Example',
   author: [{ family: 'Researcher', given: 'A' }],
 };
+const actor = { kind: 'human', id: 'test' } as const;
 
 test('native CSL alias targets and ordered host names survive conflicts and authority restart independently of raw values', async () => {
   const f = await fixture();
@@ -255,7 +256,18 @@ test('collections, tags and optimistic updates preserve other work and have boun
   try {
     const root = f.catalog.saveCollection({ name: '根集合' });
     const child = f.catalog.saveCollection({ name: '子集合', parentId: root.id });
-    expect(() => f.catalog.saveCollection({ ...root, parentId: child.id })).toThrow();
+    expect(
+      f.catalog.editCollection(
+        {
+          libraryId: f.catalog.status().id,
+          requestId: randomUUID(),
+          collectionId: root.id,
+          expectedRevision: root.revision,
+          changes: { parentId: child.id },
+        },
+        actor,
+      ),
+    ).toMatchObject({ state: 'rejected', error: { code: 'invalidRequest' } });
     const batch = await ingest(f.catalog, [record, { title: '其他研究' }]);
     const id = batch.entries[0]?.sourceId as string,
       source = f.catalog.get(id);
@@ -299,10 +311,30 @@ test('collection parent scopes paginate roots and direct children independently 
     const rootId = ids[55] as string,
       childId = ids[0] as string,
       grandchildId = ids[54] as string;
+    const libraryId = f.catalog.status().id;
+    const editParent = (collectionId: string, parentId: string) =>
+      f.catalog.editCollection(
+        {
+          libraryId,
+          requestId: randomUUID(),
+          collectionId,
+          expectedRevision: 1,
+          changes: { parentId },
+        },
+        actor,
+      );
     for (const id of ids.slice(0, 27)) {
-      f.catalog.saveCollection({ id, name: '子集合', parentId: rootId });
+      expect(editParent(id, rootId)).toMatchObject({
+        state: 'committed',
+        status: 'applied',
+        revision: 2,
+      });
     }
-    f.catalog.saveCollection({ id: grandchildId, name: '孙集合', parentId: childId });
+    expect(editParent(grandchildId, childId)).toMatchObject({
+      state: 'committed',
+      status: 'applied',
+      revision: 2,
+    });
 
     const scopes = [
       { input: {}, expectedIds: ids },
@@ -325,6 +357,7 @@ test('collection parent scopes paginate roots and direct children independently 
     }
     expect(f.catalog.collections({ parentId: rootId, offset: 100 })).toEqual({
       collections: [],
+      libraryRevision: f.catalog.status().revision,
     });
     for (const input of [
       { parentId: '' },

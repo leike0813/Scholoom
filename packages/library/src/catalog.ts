@@ -16,7 +16,6 @@ import {
   isCslMetadata,
   type LibraryBackup,
   type LibraryBatch,
-  type LibraryCollection,
   type LibraryEntry,
   type LibraryInputs,
   type LibraryModuleInputs,
@@ -46,6 +45,7 @@ import {
   attachmentStateExpression,
   CatalogQuery,
 } from './catalog-query.js';
+import { CollectionEditor } from './collections.js';
 import { contentDirectory } from './content-files.js';
 import type { DocumentMethod, DocumentRequest } from './document-parser.js';
 import { LibraryFulltext } from './fulltext.js';
@@ -173,6 +173,30 @@ export class LiteratureCatalog {
   editAttachment(input: LibraryInputs['library.editAttachment']) {
     return this.attachmentEditor.edit(input);
   }
+  private readonly collectionEditor = new CollectionEditor({
+    database: () => this.db,
+    access: (id, write) => this.recordAccess(id ?? this.status().id, write),
+    revision: () => this.status().revision,
+    advance: () => this.putMeta('revision', String(this.status().revision + 1)),
+    receiptSaved: () =>
+      this.putMeta(
+        'collectionReceiptsRevision',
+        String(Number(this.meta('collectionReceiptsRevision') ?? 0) + 1),
+      ),
+    dirty: () => {
+      this.dirty = true;
+    },
+    notify: () => this.notify(),
+  });
+  collection(input: LibraryInputs['library.collection']) {
+    return this.collectionEditor.collection(input);
+  }
+  editCollection(input: LibraryInputs['library.editCollection'], actor: CallContext['principal']) {
+    return this.collectionEditor.edit(input, actor);
+  }
+  collectionEditResult(input: LibraryInputs['library.collectionEditResult']) {
+    return this.collectionEditor.result(input);
+  }
   attachmentEditResult(input: LibraryInputs['library.attachmentEditResult']) {
     return this.attachmentEditor.result(input);
   }
@@ -298,8 +322,8 @@ export class LiteratureCatalog {
       database.pragma('busy_timeout = 1000');
       if (database.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('corrupt');
       const version = Number(database.pragma('user_version', { simple: true }));
-      if (version > 11) throw new Error('newer schema');
-      if (version < 11) {
+      if (version > 12) throw new Error('newer schema');
+      if (version < 12) {
         if (stats)
           await database.backup(
             join(
@@ -310,7 +334,7 @@ export class LiteratureCatalog {
         migrate(drizzle(database), {
           migrationsFolder: fileURLToPath(new URL('./migrations/', import.meta.url)),
         });
-        database.pragma('user_version = 11');
+        database.pragma('user_version = 12');
       }
       this.database = database;
       this.store = drizzle(database, { schema: tables });
@@ -340,7 +364,10 @@ export class LiteratureCatalog {
           })
           .where(eq(tables.batches.id, id))
           .run();
-      this.dirty = Number(this.meta('lastBackupRevision') ?? -1) < this.status().revision;
+      this.dirty =
+        Number(this.meta('lastBackupRevision') ?? -1) < this.status().revision ||
+        (this.meta('collectionReceiptsRevision') ?? '0') !==
+          (this.meta('lastBackupCollectionReceiptsRevision') ?? '0');
       this.timer = setInterval(() => {
         void this.autoBackup().catch(() => {});
       }, 300000);
@@ -879,58 +906,11 @@ export class LiteratureCatalog {
       return this.withAttachments(after);
     });
   }
-  collections(input: LibraryInputs['library.collections']): LibraryOutputs['library.collections'] {
-    this.check('read');
-    const offset = input.offset ?? 0,
-      limit = input.limit ?? 25;
-    const rows = this.db
-      .select()
-      .from(tables.collections)
-      .where(
-        input.parentId === undefined
-          ? undefined
-          : sql`json_extract(${tables.collections.value}, '$.parentId') IS ${input.parentId}`,
-      )
-      .orderBy(tables.collections.id)
-      .limit(limit + 1)
-      .offset(offset)
-      .all();
-    return {
-      collections: rows.slice(0, limit).map((r) => r.value),
-      ...(rows.length > limit ? { nextOffset: offset + limit } : {}),
-    };
+  collections(input: LibraryInputs['library.collections']) {
+    return this.collectionEditor.list(input);
   }
-  saveCollection(input: LibraryInputs['library.saveCollection']): LibraryCollection {
-    this.check('write');
-    if (!input.name.trim() || input.name.length > 200)
-      throw new OperationError('invalidRequest', '集合名称需非空且不超过200字符。');
-    const id = input.id ?? randomUUID();
-    if (input.id) this.validateCollections([id]);
-    const visited = new Set([id]);
-    let parent = input.parentId;
-    while (parent) {
-      if (visited.has(parent)) throw new OperationError('invalidRequest', '集合不能形成循环。');
-      visited.add(parent);
-      const row = this.db
-        .select()
-        .from(tables.collections)
-        .where(eq(tables.collections.id, parent))
-        .get();
-      if (!row) throw new OperationError('notFound', '父集合不存在。');
-      parent = row.value.parentId;
-    }
-    const value = {
-      id,
-      name: input.name.trim(),
-      ...(input.parentId ? { parentId: input.parentId } : {}),
-    };
-    this.db
-      .insert(tables.collections)
-      .values({ id, value })
-      .onConflictDoUpdate({ target: tables.collections.id, set: { value } })
-      .run();
-    this.changed();
-    return value;
+  saveCollection(input: LibraryInputs['library.saveCollection']) {
+    return this.collectionEditor.create(input);
   }
   history(input: LibraryInputs['library.history']): LibraryOutputs['library.history'] {
     this.check('read');
@@ -2145,6 +2125,7 @@ export class LiteratureCatalog {
   private makeBackup(): Promise<LibraryBackup> {
     if (this.backingUp) return this.backingUp;
     const revision = this.status().revision;
+    const collectionReceiptsRevision = this.meta('collectionReceiptsRevision') ?? '0';
     const run = (async () => {
       const exclusions: NonNullable<LibraryBackup['exclusions']> = [];
       const value: LibraryBackup = {
@@ -2265,7 +2246,12 @@ export class LiteratureCatalog {
       await atomicPrivateFile(temporary, 'manifest.json', JSON.stringify(value));
       await rename(temporary, join(root, value.id));
       this.putMeta('lastBackupRevision', String(revision));
-      if (this.status().revision === revision) this.dirty = false;
+      this.putMeta('lastBackupCollectionReceiptsRevision', collectionReceiptsRevision);
+      if (
+        this.status().revision === revision &&
+        (this.meta('collectionReceiptsRevision') ?? '0') === collectionReceiptsRevision
+      )
+        this.dirty = false;
       const old = (await readdir(root))
         .filter((name) => /^\d+-[\da-f-]+$/.test(name))
         .sort()

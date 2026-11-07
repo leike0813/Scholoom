@@ -2514,10 +2514,18 @@ export class ManualApplication {
     'library.update': async (input) => {
       return this.library.update(input);
     },
-    'library.collections': async (input) => {
-      return this.library.collections(input);
+    'library.collections': (input, context) =>
+      this.analysisRead(context, () => this.library.collections(input)),
+    'library.collection': (input, context) =>
+      this.analysisRead(context, () => this.library.collection(input)),
+    'library.editCollection': (input, context) => {
+      this.analysisAuthorization(context, true)();
+      return this.library.editCollection(input, context.principal);
     },
-    'library.saveCollection': async (input) => {
+    'library.collectionEditResult': (input, context) =>
+      this.analysisRead(context, () => this.library.collectionEditResult(input)),
+    'library.saveCollection': async (input, context) => {
+      this.analysisAuthorization(context, true)();
       return this.library.saveCollection(input);
     },
     'library.history': async (input) => {

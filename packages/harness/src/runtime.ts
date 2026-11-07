@@ -3510,7 +3510,7 @@ export class Harness {
             },
             ...libraryToolMethods.map((method) => ({
               name: method.replace('.', '_'),
-              description: `共同文献库 ${method}。searchFulltext在已准备的笔记／附件正文中按字面片段查询，definition为version:1/text/kinds及可选sourceIds，groups含可读引用、原文片段和coverage；覆盖只指已核版本，不表示本次全库原文件均可读。prepareFulltext以稳定requestId明确准备或重建，返回任务，未知只查fulltextJob，查询及重启不自动重放；fulltextStatus分页诊断，cancelFulltext只取消原任务且须等实际停止。ingest的json承载原格式文本，format可选csljson/bibtex/ris，显式格式中的id只作为正式键候选，按原batchId查询逐项结果，不重放未知批次。format按明确libraryId及selection的sourceId/revision输出已保存CSL；citation/bibliography必须提供用户所选本地CSL文本style及language，不联网取样式，warnings报告字段损失；RIS与BibTeX导出需要已有正式键，损失按warnings核对。search只查询题录字段及登记状态；definition支持有界all/any条件，后续页带原libraryRevision。保存搜索只保存定义，不保存命中集合；saveSearch/deleteSavedSearch复用原requestId，结果未知只查searchResult，不重新生成身份或重放。importProjectFiles只接受当前授权项目内相对路径，返回批次引用，用batch核查逐项结果。附件登记不等于可读；readAttachment按引用返回有界原字节base64，不表示已解析正文。EPUB/HTML用documentInfo分页章节、readDocumentSection分段正文（textOnly省略渲染节点）、searchDocument按nextCursor继续，complete才表示覆盖结束；文本位置沿normalizationVersion/sectionId/start/end，摘录须与该UTF-16区间一致。阅读记录绑定材料版本；quote是摘录，body是你的解释；更正/移除先读修订号，未知创建按原recordId核查。库读取/写入/外发均需授权；未知批次先按原batchId核查。objectDeleted时先用trashHistory核查删除事实，暂停并等待用户选择恢复或调整引用，不寻找替代材料。回收变更结果未知只查询原trashResult，pending清理须按其原request明确接续，不自动重放。`,
+              description: `共同文献库 ${method}。saveCollection只创建集合；更正先collection读取revision，editCollection按原库和expectedRevision更名或移父，parentId:null回根、省略保持；结果未知只查collectionEditResult，notFound不能当作未提交或另起保存。searchFulltext在已准备的笔记／附件正文中按字面片段查询，definition为version:1/text/kinds及可选sourceIds，groups含可读引用、原文片段和coverage；覆盖只指已核版本，不表示本次全库原文件均可读。prepareFulltext以稳定requestId明确准备或重建，返回任务，未知只查fulltextJob，查询及重启不自动重放；fulltextStatus分页诊断，cancelFulltext只取消原任务且须等实际停止。ingest的json承载原格式文本，format可选csljson/bibtex/ris，显式格式中的id只作为正式键候选，按原batchId查询逐项结果，不重放未知批次。format按明确libraryId及selection的sourceId/revision输出已保存CSL；citation/bibliography必须提供用户所选本地CSL文本style及language，不联网取样式，warnings报告字段损失；RIS与BibTeX导出需要已有正式键，损失按warnings核对。search只查询题录字段及登记状态；definition支持有界all/any条件，后续页带原libraryRevision。保存搜索只保存定义，不保存命中集合；saveSearch/deleteSavedSearch复用原requestId，结果未知只查searchResult，不重新生成身份或重放。importProjectFiles只接受当前授权项目内相对路径，返回批次引用，用batch核查逐项结果。附件登记不等于可读；readAttachment按引用返回有界原字节base64，不表示已解析正文。EPUB/HTML用documentInfo分页章节、readDocumentSection分段正文（textOnly省略渲染节点）、searchDocument按nextCursor继续，complete才表示覆盖结束；文本位置沿normalizationVersion/sectionId/start/end，摘录须与该UTF-16区间一致。阅读记录绑定材料版本；quote是摘录，body是你的解释；更正/移除先读修订号，未知创建按原recordId核查。库读取/写入/外发均需授权；未知批次先按原batchId核查。objectDeleted时先用trashHistory核查删除事实，暂停并等待用户选择恢复或调整引用，不寻找替代材料。回收变更结果未知只查询原trashResult，pending清理须按其原request明确接续，不自动重放。`,
               schema:
                 method === 'library.importProjectFiles'
                   ? {
@@ -3561,7 +3561,10 @@ export class Harness {
                     method === 'library.deleteSavedSearch' ||
                     method === 'library.searchResult' ||
                     method === 'library.editAttachment' ||
-                    method === 'library.attachmentEditResult'
+                    method === 'library.attachmentEditResult' ||
+                    method === 'library.collection' ||
+                    method === 'library.editCollection' ||
+                    method === 'library.collectionEditResult'
                   ) {
                     const request = input as { libraryId: string };
                     this.rememberCatalog(project, run.sessionId, request.libraryId);

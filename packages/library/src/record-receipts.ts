@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { OperationError } from '@scholoom/protocol/core';
 import type {
   AttachmentEditReceipt,
+  CollectionEditReceipt,
   OrganizationReceipt,
   RecordReceipt,
   SearchReceipt,
@@ -13,6 +14,7 @@ import * as tables from './schema.js';
 
 export type LibraryStore = BetterSQLite3Database<typeof tables>;
 type Receipts = {
+  'collection-edit': CollectionEditReceipt;
   'attachment-edit': AttachmentEditReceipt;
   authority: RecordReceipt;
   organization: OrganizationReceipt;

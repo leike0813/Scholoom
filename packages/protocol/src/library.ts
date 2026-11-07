@@ -10,6 +10,7 @@ import {
 } from './editor.js';
 import { libraryAnalysisModuleOperations, libraryAnalysisOperations } from './library-analysis.js';
 import { libraryAttachmentDetailOperations } from './library-attachment-details.js';
+import { libraryCollectionOperations } from './library-collections.js';
 import { libraryFulltextOperations } from './library-fulltext.js';
 import { cslMetadataSchema } from './library-metadata.js';
 import { createLibraryNoteOperations } from './library-notes.js';
@@ -23,6 +24,7 @@ import { array, count, flag, id, object, page, text } from './schema.js';
 export * from './catalog-selection.js';
 export * from './library-analysis.js';
 export * from './library-attachment-details.js';
+export * from './library-collections.js';
 export * from './library-fulltext.js';
 export {
   catalogEditorDates,
@@ -45,8 +47,6 @@ export * from './library-records.js';
 export * from './library-search.js';
 export { librarySourceSchema, strings } from './library-source-contracts.js';
 export * from './library-trash.js';
-
-export const libraryCollectionSchema = object({ id, name: id, parentId: id }, ['id', 'name']);
 
 export const libraryStatusSchema = object(
   { id, read: flag, write: flag, send: flag, autoBackup: flag, revision: count },
@@ -653,18 +653,7 @@ export const librarySchemas = {
     ),
     result: librarySourceSchema,
   },
-  'library.collections': {
-    semantics: { effect: 'read', returns: 'result', waitMs: 5000 },
-    params: object({ ...libraryPage, parentId: { anyOf: [id, { type: 'null' }] } }, []),
-    result: object({ collections: array(libraryCollectionSchema), nextOffset: count }, [
-      'collections',
-    ]),
-  },
-  'library.saveCollection': {
-    semantics: { effect: 'write', returns: 'result', waitMs: 5000 },
-    params: object({ id, name: id, parentId: id }, ['name']),
-    result: libraryCollectionSchema,
-  },
+  ...libraryCollectionOperations,
   'library.history': {
     semantics: { effect: 'read', returns: 'result', waitMs: 5000 },
     params: object({ ...libraryPage, sourceId: id }, ['sourceId']),
@@ -690,7 +679,6 @@ export const librarySchemas = {
 export type LibrarySource = FromSchema<typeof librarySourceSchema>;
 export type CslMetadata = FromSchema<typeof cslMetadataSchema>;
 export type LibraryStatus = FromSchema<typeof libraryStatusSchema>;
-export type LibraryCollection = FromSchema<typeof libraryCollectionSchema>;
 export type LibraryBatch = FromSchema<typeof libraryBatchSchema>;
 export type LibraryEntry = FromSchema<typeof libraryEntrySchema>;
 export type LibraryBackup = FromSchema<typeof libraryBackupSchema>;
@@ -819,6 +807,9 @@ export const libraryToolMethods = [
   'library.update',
   'library.collections',
   'library.saveCollection',
+  'library.collection',
+  'library.editCollection',
+  'library.collectionEditResult',
   'library.history',
   'library.attachments',
   'library.readAttachment',

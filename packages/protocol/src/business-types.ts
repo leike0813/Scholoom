@@ -62,6 +62,13 @@ export type Inputs = {
   >;
   'library.changeTrash': FromSchema<(typeof businessSchemas)['library.changeTrash']['params']>;
   'library.collections': FromSchema<(typeof businessSchemas)['library.collections']['params']>;
+  'library.collection': FromSchema<(typeof businessSchemas)['library.collection']['params']>;
+  'library.editCollection': FromSchema<
+    (typeof businessSchemas)['library.editCollection']['params']
+  >;
+  'library.collectionEditResult': FromSchema<
+    (typeof businessSchemas)['library.collectionEditResult']['params']
+  >;
   'library.commitRecords': FromSchema<(typeof businessSchemas)['library.commitRecords']['params']>;
   'library.commitResult': FromSchema<(typeof businessSchemas)['library.commitResult']['params']>;
   'library.createNote': FromSchema<(typeof businessSchemas)['library.createNote']['params']>;
@@ -309,6 +316,13 @@ export type Outputs = {
   >;
   'library.changeTrash': FromSchema<(typeof businessSchemas)['library.changeTrash']['result']>;
   'library.collections': FromSchema<(typeof businessSchemas)['library.collections']['result']>;
+  'library.collection': FromSchema<(typeof businessSchemas)['library.collection']['result']>;
+  'library.editCollection': FromSchema<
+    (typeof businessSchemas)['library.editCollection']['result']
+  >;
+  'library.collectionEditResult': FromSchema<
+    (typeof businessSchemas)['library.collectionEditResult']['result']
+  >;
   'library.commitRecords': FromSchema<(typeof businessSchemas)['library.commitRecords']['result']>;
   'library.commitResult': FromSchema<(typeof businessSchemas)['library.commitResult']['result']>;
   'library.createNote': FromSchema<(typeof businessSchemas)['library.createNote']['result']>;

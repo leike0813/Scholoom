@@ -366,13 +366,17 @@ Agent摄取和显式接续在每项写入前复查原执行、原项目信任及
 
 规范化 DOI 与明确版本标签同时相同才自动复用条目，`unspecified` 和无 DOI 条目不自动合并。填补空字段时保留已有冲突及候选，预印本与正式版分别保存并可显式关联。题录更正核对修订号；集合支持父级与多重归属，标签和版本关系均沿同一接口保存。库查找、集合、历史及批次分页默认25、最多100条，题录列表还受512KiB响应预算约束；库变化只使相关投影重读。
 
+集合导航的“编辑”提供名称及父关系更正，分层选父每页25项，可明确回根。`library.collection({libraryId,collectionId})`精确读取；`library.editCollection`按原库、原集合、`expectedRevision`及稳定`requestId`原子提交名称／父项，`changes.parentId:null`回根、省略保持；`library.collectionEditResult`只读核原结果。`library.saveCollection`仅创建，不再接受id覆盖已有集合。更正保集合、直接子集合和题录成员身份，保存搜索继续按原集合查询，不改材料或题录修订。旧修订、错库、撤权、自环／后代环或不存在的父项拒绝；祖先核查最多1000项，超限resourceLimit。`library.collections`可显式带libraryId和observedLibraryRevision，返回libraryRevision，旧分页依据变化要求重查。
+
+库v11→v12使用`0011_collection_details`给所有已有集合补`revision:1`，保`before-migration-v11.sqlite`。更正实际变化才递增集合及库修订，unchanged／rejected回执也同事务持久并纳入重启后的自动备份；独立副本保结构和修订但拒绝认领原库请求。人工不依赖harness，Agent另核原信任、执行和库send。未知期间持久保稿和原请求、禁另起保存，notFound只说明暂未查到；折叠、切集合及迟到回执保护后续输入。诊断用精确集合、结构化回执及其before／after／actor，产品页面不展示原始协议。域／RPC入口为`tests/kernel/library-collection-details*.spec.ts`，静态双宿主入口为`tests/fixtures/library-collection-details/playwright.config.ts`，实际证据及依赖现场限制见[交付记录](../openspec/changes/edit-library-collection-details/delivery.md)。
+
 本地材料通过文献库 tab 输入本机绝对路径批量摄取，每次最多100份，单文件最多128MiB。默认复制到库私有材料目录，也可显式只登记外链；原文件保留。可以添加到既有题录并标明用途，未选题录时按文件名建立待核对候选，不猜测 DOI 或发表版本。附件登记与实际可读分开：详情按页核对文件状态，原字节按引用分段读取，每段最多256KiB。
 
 附件身份、材料版本与路径分开。同来源、用途和托管方式下相同内容可复用；外链移动后可以人工重新指定到同内容文件，内容不同则拒绝覆盖旧版本。材料读取核对记录内容，缓存仅用于同一文件身份、大小和时间戳均未变化的后续分段。外部编辑器不受应用锁约束，读取前后核对不能承诺阻止所有外部竞态。Agent 文件摄取只使用当前已授权项目内路径，批次保存项目归属，准备及提交前重新检查项目读取和库写入权限。
 
 已有附件的“编辑信息”支持显示名称、用途及同库移父，目标题录经有界搜索每页25项明确选择。`library.editAttachment`带`libraryId/requestId/attachmentId/expectedRevision/changes`原子更正；`library.attachmentEditResult`按原库和请求只读核查，区分committed（applied／unchanged）、rejected和notFound。未知期间保留原请求、后续草稿并禁止另起保存；notFound不证明未发生。错库、旧修订、撤权、已回收对象或最终内容唯一键碰撞均拒绝，缺失外链仍可整理登记信息。人工无需harness，Agent另核原工作域信任、有效执行及库send/read/write。
 
-库v10→v11的`0010_attachment_details`为全部现存附件（含回收对象）填`originalName`及初始`metadataRevision:1`，升级前保`before-migration-v10.sqlite`。显示名使用`name`，共同打开、文档解析、图片MIME及全文提取使用不可编辑的`originalName`；信息修订独立于材料版本，原引用／basis、路径及字节保持。移父同事务更新全文当前归组，在途发布核当前父项；旧阅读、笔记及分析保持形成时来源，新阅读记录在提交时取当前父项。永久清理删除新增请求可清理正文，保必要原请求核查；独立恢复保更正后材料但换库身份且不能认领旧回执。领域／RPC入口为`tests/kernel/library-attachment-details*.spec.ts`，双宿主固定产品入口为`tests/fixtures/library-attachment-details/playwright.config.ts`，结果及边界见[交付记录](../openspec/changes/edit-library-attachment-details/delivery.md)。
+库v10→v11的`0010_attachment_details`为全部现存附件（含回收对象）填`originalName`及初始`metadataRevision:1`，升级前保`before-migration-v10.sqlite`。显示名使用`name`，共同打开、文档解析、图片MIME及全文提取使用不可编辑的`originalName`；信息修订独立于材料版本，原引用／basis、路径及字节保持。移父同事务更新全文当前归组，在途发布核当前父项；旧阅读、笔记及分析保持形成时来源，新阅读记录在提交时取当前父项。永久清理删除新增请求可清理正文，保必要原请求核查；独立恢复保更正后材料但换库身份且不能认领旧回执。领域／RPC入口为`tests/kernel/library-attachment-details*.spec.ts`，双宿主固定产品入口为`tests/fixtures/library-attachment-details/playwright.config.ts`，结果及边界见[交付记录](../openspec/changes/archive/2026-11-07-edit-library-attachment-details/delivery.md)。
 
 库提供手动和默认五分钟的可关闭自动备份，保留最近十份。新备份包含数据库快照引用的托管材料，清单列出未复制的外链依赖和缺失材料；旧备份仍标明仅题录数据库。恢复要求新的独立配置目录，可在副本核查来源、历史及原字节；副本使用新库身份、关闭写入/外发且不自动接续批次，当前库和备份后的成果保留。恢复配置可通过已有 `--data-dir` 入口独立检查。v1 题录库升级到 v2 前保存数据库副本，并撤销旧写入和外发授权；用户需重新确认扩大后的文件管理及材料外发能力。
 

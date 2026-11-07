@@ -1609,6 +1609,9 @@ function LibraryContents({
           <div className="library-search-navigation">
             <CollectionNavigation
               client={client}
+              libraryId={status.value.id}
+              readable={readable}
+              writable={writable}
               scope={scope}
               enabled={readable}
               revision={revision}

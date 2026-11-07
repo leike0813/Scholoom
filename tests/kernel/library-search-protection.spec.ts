@@ -935,7 +935,7 @@ test('a real v8 library upgrades to v10 and keeps its pre-migration copy', async
     await reopened.close();
 
     for (const [filename, version] of [
-      ['library.sqlite', 10],
+      ['library.sqlite', 12],
       ['before-migration-v8.sqlite', 8],
     ] as const) {
       const check = new Database(join(profile, 'library', filename), {

@@ -9,6 +9,293 @@ import { createSession, expect, openWorkbenchWindow, test } from './fixture.js';
 import { rendererUrl } from './renderer-url.js';
 import { armRpcGate, installRpcGate, releaseRpcGate } from './rpc-gate.js';
 
+test('集合结构编辑保留当前成员，分层分页选父并移回根', async ({ uiPage }, info) => {
+  test.setTimeout(180000);
+  const client = createKernelClient(
+    await runningKernel(process.env.SCHOOLOOM_UI_DATA_DIR as string),
+  );
+  const suffix = randomUUID().slice(0, 8);
+  const name = `编辑集合-${suffix}`,
+    renamed = `更正集合-${suffix}`,
+    targetName = `目标集合-${suffix}`;
+  try {
+    await client.connect();
+    await client.call('library.grant', { read: true, write: true, send: false, autoBackup: false });
+    const libraryId = (await client.call('library.status', {})).id;
+    const group = await client.call('library.saveCollection', { name });
+    const target = await client.call('library.saveCollection', { name: targetName });
+    for (let i = 0; i < 27; i++)
+      await client.call('library.saveCollection', {
+        name: `子目标-${suffix}-${i}`,
+        parentId: target.id,
+      });
+    const batch = await client.call('library.ingest', {
+      batchId: randomUUID(),
+      version: 'published',
+      origin: 'collection-ui',
+      collectionIds: [group.id],
+      json: JSON.stringify([{ title: `集合成员-${suffix}` }]),
+    });
+    await expect
+      .poll(async () => (await client.call('library.batch', { batchId: batch.id })).batch.state)
+      .toBe('completed');
+    await uiPage.goto(rendererUrl);
+    await expect(uiPage.getByRole('status', { name: '连接状态' })).toContainText('已连接');
+    await createSession(uiPage);
+    await uiPage.getByRole('textbox', { name: '研究指令' }).fill('集合整理时保留的研究草稿');
+    await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
+    const panel = uiPage.getByRole('region', { name: '文献库', exact: true });
+    const nav = panel.getByRole('navigation', { name: '文献集合导航' });
+    await nav.getByRole('button', { name, exact: true }).click();
+    await expect(
+      panel.getByRole('option', { name: `查看题录 集合成员-${suffix}`, exact: true }),
+    ).toBeVisible();
+    await nav.getByRole('button', { name: `编辑集合 ${name}`, exact: true }).click();
+    const editor = nav.getByRole('region', { name: '集合编辑', exact: true });
+    await editor.getByRole('textbox', { name: '集合名称', exact: true }).fill(renamed);
+    await editor
+      .getByRole('button', { name: `浏览集合 ${targetName} 的子集合`, exact: true })
+      .click();
+    const candidates = editor.getByRole('list', { name: '可选目标父集合', exact: true });
+    await expect(candidates.getByRole('listitem')).toHaveCount(25);
+    const observed = (await client.call('library.collections', { libraryId, parentId: target.id }))
+      .collections[0];
+    if (!observed) throw new Error('Missing parent candidate');
+    await client.call('library.editCollection', {
+      libraryId,
+      requestId: randomUUID(),
+      collectionId: observed.id,
+      expectedRevision: observed.revision,
+      changes: { name: `已更新候选-${suffix}` },
+    });
+    await editor.getByRole('button', { name: '下一页父级候选', exact: true }).click();
+    await expect(editor.getByRole('alert')).toBeVisible();
+    await editor.getByRole('button', { name: '根集合', exact: true }).click();
+    await editor
+      .getByRole('button', { name: `浏览集合 ${targetName} 的子集合`, exact: true })
+      .click();
+    await expect(candidates.getByRole('listitem')).toHaveCount(25);
+    await editor.getByRole('button', { name: '下一页父级候选', exact: true }).click();
+    await expect(candidates.getByRole('listitem')).toHaveCount(2);
+    await editor.getByRole('button', { name: '返回上一级', exact: true }).click();
+    await editor.getByRole('button', { name: `选择目标父集合 ${targetName}`, exact: true }).click();
+    await editor.getByRole('textbox', { name: '集合名称', exact: true }).scrollIntoViewIfNeeded();
+    await uiPage.screenshot({ path: info.outputPath('collection-fields-light.png') });
+    for (
+      let i = 0;
+      i < 3 && (await uiPage.locator('html').getAttribute('data-theme')) !== 'dark';
+      i++
+    )
+      await uiPage.getByRole('button', { name: '切换主题', exact: true }).click();
+    await uiPage.screenshot({ path: info.outputPath('collection-fields-dark.png') });
+    await uiPage.setViewportSize({ width: 960, height: 700 });
+    await uiPage.getByRole('button', { name: '折叠左区', exact: true }).click();
+    await editor
+      .getByRole('button', { name: '保存集合信息', exact: true })
+      .scrollIntoViewIfNeeded();
+    await expect(
+      editor.getByRole('button', { name: '保存集合信息', exact: true }),
+    ).toBeInViewport();
+    await uiPage.screenshot({ path: info.outputPath('collection-save-narrow.png') });
+    await editor.getByRole('button', { name: '保存集合信息', exact: true }).click();
+    await expect(
+      editor.getByRole('status', { name: '集合信息保存结果', exact: true }),
+    ).toBeVisible();
+    expect(
+      await client.call('library.collection', { libraryId, collectionId: group.id }),
+    ).toMatchObject({ name: renamed, parentId: target.id, revision: 2 });
+    await expect(
+      panel.getByRole('option', { name: `查看题录 集合成员-${suffix}`, exact: true }),
+    ).toBeVisible();
+    await uiPage.setViewportSize({ width: 1280, height: 720 });
+    await uiPage.getByRole('button', { name: '展开左区', exact: true }).click();
+    await editor.getByRole('button', { name: '选择根集合', exact: true }).click();
+    await editor.getByRole('button', { name: '保存集合信息', exact: true }).click();
+    await expect(nav.getByRole('button', { name: renamed, exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(await client.call('library.collection', { libraryId, collectionId: group.id })).toEqual({
+      id: group.id,
+      name: renamed,
+      revision: 3,
+    });
+    await uiPage.reload();
+    await expect(uiPage.getByRole('status', { name: '连接状态' })).toContainText('已连接');
+    await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
+    await expect(editor.getByRole('textbox', { name: '集合名称', exact: true })).toHaveValue(
+      renamed,
+    );
+    await expect(uiPage.getByRole('textbox', { name: '研究指令' })).toHaveValue(
+      '集合整理时保留的研究草稿',
+    );
+  } finally {
+    client.dispose();
+  }
+});
+
+test('集合结构编辑冲突与未知结果保留原请求和后续草稿', async ({ uiPage }) => {
+  test.setTimeout(180000);
+  const client = createKernelClient(
+    await runningKernel(process.env.SCHOOLOOM_UI_DATA_DIR as string),
+  );
+  const name = `并发集合-${randomUUID().slice(0, 8)}`;
+  try {
+    await client.connect();
+    await client.call('library.grant', { read: true, write: true, send: false, autoBackup: false });
+    const libraryId = (await client.call('library.status', {})).id;
+    const group = await client.call('library.saveCollection', { name });
+    await installRpcGate(uiPage);
+    await uiPage.goto(rendererUrl);
+    await expect(uiPage.getByRole('status', { name: '连接状态' })).toContainText('已连接');
+    await createSession(uiPage);
+    await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
+    const nav = uiPage.getByRole('navigation', { name: '文献集合导航' });
+    await nav.getByRole('button', { name: `编辑集合 ${name}`, exact: true }).click();
+    const editor = nav.getByRole('region', { name: '集合编辑', exact: true });
+    const field = editor.getByRole('textbox', { name: '集合名称', exact: true });
+    const save = editor.getByRole('button', { name: '保存集合信息', exact: true });
+    await field.fill('本地草稿');
+    await client.call('library.editCollection', {
+      libraryId,
+      requestId: randomUUID(),
+      collectionId: group.id,
+      expectedRevision: 1,
+      changes: { name: '其他客户端' },
+    });
+    await save.click();
+    await expect(editor.getByRole('alert')).toBeVisible();
+    await expect(field).toHaveValue('本地草稿');
+    expect(
+      (await client.call('library.collection', { libraryId, collectionId: group.id })).name,
+    ).toBe('其他客户端');
+    await editor.getByRole('button', { name: '重新读取集合', exact: true }).click();
+    await editor.getByRole('button', { name: '丢弃草稿并重新读取', exact: true }).click();
+    await expect(field).toHaveValue('其他客户端');
+    await field.fill('原保存草稿');
+    await armRpcGate(uiPage, 'library.editCollection');
+    await save.click();
+    await expect
+      .poll(() => uiPage.evaluate(() => !!Reflect.get(globalThis, '__scholoomRpcGate')?.held))
+      .toBe(true);
+    const attempted = await uiPage.evaluate(
+      () =>
+        JSON.parse(Reflect.get(globalThis, '__scholoomRpcGate').held.payload).params as {
+          requestId: string;
+        },
+    );
+    await nav.getByRole('button', { name: '集合导航', exact: true }).click();
+    await nav.getByRole('button', { name: '集合导航', exact: true }).click();
+    await field.fill('后续草稿');
+    await releaseRpcGate(uiPage, true, 'outcomeUnknown');
+    await expect(field).toHaveValue('后续草稿');
+    await expect(save).toBeDisabled();
+    await armRpcGate(uiPage, 'library.collectionEditResult');
+    await editor.getByRole('button', { name: '核查保存', exact: true }).click();
+    await expect
+      .poll(() => uiPage.evaluate(() => !!Reflect.get(globalThis, '__scholoomRpcGate')?.held))
+      .toBe(true);
+    const checked = await uiPage.evaluate(
+      () =>
+        JSON.parse(Reflect.get(globalThis, '__scholoomRpcGate').held.payload).params as {
+          requestId: string;
+        },
+    );
+    expect(checked.requestId).toBe(attempted.requestId);
+    await releaseRpcGate(uiPage);
+    await expect(editor.getByRole('alert')).toContainText('尚未查到');
+    await uiPage.reload();
+    await expect(uiPage.getByRole('status', { name: '连接状态' })).toContainText('已连接');
+    await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
+    await expect(field).toHaveValue('后续草稿');
+    await editor.getByRole('button', { name: '核查保存', exact: true }).click();
+    expect(
+      (
+        await client.call('library.collectionEditResult', {
+          libraryId,
+          requestId: attempted.requestId,
+        })
+      ).outcome.state,
+    ).toBe('notFound');
+    expect(
+      (await client.call('library.collection', { libraryId, collectionId: group.id })).name,
+    ).toBe('其他客户端');
+    await expect(save).toBeDisabled();
+  } finally {
+    client.dispose();
+  }
+});
+
+test('集合结构编辑迟到成功不覆盖另一集合，撤权保留草稿', async ({ uiPage }) => {
+  test.setTimeout(180000);
+  const client = createKernelClient(
+    await runningKernel(process.env.SCHOOLOOM_UI_DATA_DIR as string),
+  );
+  const suffix = randomUUID().slice(0, 8),
+    nameA = `迟到甲-${suffix}`,
+    nameB = `迟到乙-${suffix}`,
+    renamed = `已存甲-${suffix}`;
+  try {
+    await client.connect();
+    await client.call('library.grant', { read: true, write: true, send: false, autoBackup: false });
+    const libraryId = (await client.call('library.status', {})).id;
+    const a = await client.call('library.saveCollection', { name: nameA });
+    await client.call('library.saveCollection', { name: nameB });
+    await installRpcGate(uiPage);
+    await uiPage.goto(rendererUrl);
+    await expect(uiPage.getByRole('status', { name: '连接状态' })).toContainText('已连接');
+    await createSession(uiPage);
+    await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
+    const nav = uiPage.getByRole('navigation', { name: '文献集合导航' });
+    const editor = nav.getByRole('region', { name: '集合编辑', exact: true });
+    const field = editor.getByRole('textbox', { name: '集合名称', exact: true });
+    const save = editor.getByRole('button', { name: '保存集合信息', exact: true });
+    await nav.getByRole('button', { name: `编辑集合 ${nameA}`, exact: true }).click();
+    await field.fill(renamed);
+    await armRpcGate(uiPage, 'library.editCollection', '', true);
+    await save.click();
+    await expect
+      .poll(() => uiPage.evaluate(() => !!Reflect.get(globalThis, '__scholoomRpcGate')?.held))
+      .toBe(true);
+    await nav.getByRole('button', { name: `编辑集合 ${nameB}`, exact: true }).click();
+    await field.fill('乙的后续草稿');
+    await releaseRpcGate(uiPage);
+    await expect(field).toHaveValue('乙的后续草稿');
+    expect(
+      await client.call('library.collection', { libraryId, collectionId: a.id }),
+    ).toMatchObject({ name: renamed, revision: 2 });
+    await nav.getByRole('button', { name: `编辑集合 ${renamed}`, exact: true }).click();
+    await expect(field).toHaveValue(renamed);
+    await expect(editor.getByRole('button', { name: '核查保存', exact: true })).toHaveCount(0);
+    await field.fill('撤权后的未保存草稿');
+    await armRpcGate(uiPage, 'library.editCollection');
+    await save.click();
+    await expect
+      .poll(() => uiPage.evaluate(() => !!Reflect.get(globalThis, '__scholoomRpcGate')?.held))
+      .toBe(true);
+    await client.call('library.grant', {
+      read: true,
+      write: false,
+      send: false,
+      autoBackup: false,
+    });
+    await releaseRpcGate(uiPage);
+    await expect(editor.getByRole('alert')).toBeVisible();
+    await expect(field).toHaveValue('撤权后的未保存草稿');
+    await expect(save).toBeDisabled();
+    expect(
+      (await client.call('library.collection', { libraryId, collectionId: a.id })).revision,
+    ).toBe(2);
+    await client.call('library.grant', { read: true, write: true, send: false, autoBackup: false });
+    await expect(save).toBeEnabled();
+    await field.focus();
+    await uiPage.keyboard.press('Tab');
+    await expect(editor.getByRole('button', { name: '根集合', exact: true })).toBeFocused();
+  } finally {
+    client.dispose();
+  }
+});
+
 test('native CSL fields and ordered host names preserve raw authority across type changes', async ({
   uiPage,
 }) => {
