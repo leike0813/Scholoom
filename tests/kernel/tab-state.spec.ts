@@ -33,6 +33,7 @@ const library = (
 ): ResourceTarget => ({
   locator: { source: 'library', attachmentId, materialVersionId },
   name,
+  originalName: name,
 });
 
 const empty: WorkbenchTabState = { groups: [], activeGroupId: null };
@@ -177,6 +178,11 @@ test('library identity includes material version and format chooses reader or te
     ['reader:attachment:v2', 'reader'],
     ['reader:notes:v1', 'editor'],
   ]);
+  const renamed = openResourceTab(empty, {
+    ...library('attachment', 'v1', 'Renamed.pdf'),
+    originalName: 'paper.epub',
+  });
+  expect(renamed.groups[0]?.tabs[0]).toMatchObject({ kind: 'reader', title: 'Renamed.pdf' });
 });
 
 test('project document formats use readers while project text uses editor tabs', () => {

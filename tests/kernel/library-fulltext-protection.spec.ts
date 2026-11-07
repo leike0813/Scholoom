@@ -514,9 +514,7 @@ async function createV9Library(root: string, profile: string) {
   const migrationsFolder = join(root, 'v9-migrations');
   const original = new URL('../../packages/library/src/migrations/', import.meta.url);
   const journal = JSON.parse(await readFile(new URL('meta/_journal.json', original), 'utf8'));
-  const entries = (journal.entries as { tag: string }[]).filter(
-    (entry) => !entry.tag.includes('fulltext'),
-  );
+  const entries = (journal.entries as { tag: string }[]).slice(0, 9);
   if (entries.length !== 9) throw new Error('unexpected pre-fulltext migration count');
   await mkdir(join(migrationsFolder, 'meta'), { recursive: true });
   for (const entry of entries)

@@ -326,7 +326,7 @@ useStatusBarItem('reading', {
 
 产品从文献库“正文查找”进入，输入后明确查询，“准备正文搜索”更新当前范围；草稿、已应用范围和未确认任务按窗口／库隔离，未知结果只核原任务。打开命中沿原阅读器或笔记编辑器，浏览不切换会话，不自动综合。验证入口为`tests/kernel/library-fulltext*.spec.ts`及双宿主`tests/ui/library-fulltext.spec.ts`，静态产物配置在`tests/fixtures/library-fulltext/playwright.config.ts`。
 
-正文命中旁的“附加到指令”把该笔记或附件的原 ref／basis 加入共同资源草稿，不复制搜索摘录；同身份及版本的多个片段只附加一次，同名独立材料保持独立。已附加项可在共同检查器移除或补充说明，继续使用16项／64KiB容量及原接收者保护。附加不会取正文或启动图；用户明确发送后，普通Agent经既有工作流发现、加载及稳定交接选择综合，实际读取和审核仍由原图负责。无工作台查询后交接的定向入口为 `tests/kernel/library-search-synthesis.spec.ts`，与产品审核组合的实际通过范围见[本轮交付记录](../openspec/changes/connect-library-search-to-synthesis/delivery.md)。
+正文命中旁的“附加到指令”把该笔记或附件的原 ref／basis 加入共同资源草稿，不复制搜索摘录；同身份及版本的多个片段只附加一次，同名独立材料保持独立。已附加项可在共同检查器移除或补充说明，继续使用16项／64KiB容量及原接收者保护。附加不会取正文或启动图；用户明确发送后，普通Agent经既有工作流发现、加载及稳定交接选择综合，实际读取和审核仍由原图负责。无工作台查询后交接的定向入口为 `tests/kernel/library-search-synthesis.spec.ts`，与产品审核组合的实际通过范围见[检索到综合交付记录](../openspec/changes/archive/2026-11-07-connect-library-search-to-synthesis/delivery.md)。
 
 高级题录搜索和保存搜索使用`packages/protocol/src/library-search-contracts.ts`的同源字段契约。`library.search`传明确`libraryId`和完整`definition`（version 1、可选quickText／where／sort），只查询题录与登记状态；条件最多4层组／64节点／16KiB，默认25／最多100项，结果最多512KiB。后续页带首轮`libraryRevision`作为`observedLibraryRevision`；`contentChanged`需重查首轮，`notFound`检查集合引用，`resourceLimit`需缩小条件或结果。查询计算预算为250ms协作式检查，不能视为SQLite原生硬中断。
 
@@ -370,11 +370,15 @@ Agent摄取和显式接续在每项写入前复查原执行、原项目信任及
 
 附件身份、材料版本与路径分开。同来源、用途和托管方式下相同内容可复用；外链移动后可以人工重新指定到同内容文件，内容不同则拒绝覆盖旧版本。材料读取核对记录内容，缓存仅用于同一文件身份、大小和时间戳均未变化的后续分段。外部编辑器不受应用锁约束，读取前后核对不能承诺阻止所有外部竞态。Agent 文件摄取只使用当前已授权项目内路径，批次保存项目归属，准备及提交前重新检查项目读取和库写入权限。
 
+已有附件的“编辑信息”支持显示名称、用途及同库移父，目标题录经有界搜索每页25项明确选择。`library.editAttachment`带`libraryId/requestId/attachmentId/expectedRevision/changes`原子更正；`library.attachmentEditResult`按原库和请求只读核查，区分committed（applied／unchanged）、rejected和notFound。未知期间保留原请求、后续草稿并禁止另起保存；notFound不证明未发生。错库、旧修订、撤权、已回收对象或最终内容唯一键碰撞均拒绝，缺失外链仍可整理登记信息。人工无需harness，Agent另核原工作域信任、有效执行及库send/read/write。
+
+库v10→v11的`0010_attachment_details`为全部现存附件（含回收对象）填`originalName`及初始`metadataRevision:1`，升级前保`before-migration-v10.sqlite`。显示名使用`name`，共同打开、文档解析、图片MIME及全文提取使用不可编辑的`originalName`；信息修订独立于材料版本，原引用／basis、路径及字节保持。移父同事务更新全文当前归组，在途发布核当前父项；旧阅读、笔记及分析保持形成时来源，新阅读记录在提交时取当前父项。永久清理删除新增请求可清理正文，保必要原请求核查；独立恢复保更正后材料但换库身份且不能认领旧回执。领域／RPC入口为`tests/kernel/library-attachment-details*.spec.ts`，双宿主固定产品入口为`tests/fixtures/library-attachment-details/playwright.config.ts`，结果及边界见[交付记录](../openspec/changes/edit-library-attachment-details/delivery.md)。
+
 库提供手动和默认五分钟的可关闭自动备份，保留最近十份。新备份包含数据库快照引用的托管材料，清单列出未复制的外链依赖和缺失材料；旧备份仍标明仅题录数据库。恢复要求新的独立配置目录，可在副本核查来源、历史及原字节；副本使用新库身份、关闭写入/外发且不自动接续批次，当前库和备份后的成果保留。恢复配置可通过已有 `--data-dir` 入口独立检查。v1 题录库升级到 v2 前保存数据库副本，并撤销旧写入和外发授权；用户需重新确认扩大后的文件管理及材料外发能力。
 
 附件详情的“阅读记录”只展开所选材料，用户可保存整份材料的文献笔记、更正说明、查看旧修订或移除记录；摘录与说明分别显示。列表和历史每页25条，草稿按配置、材料版本与记录保存；冲突保留说明，明确重读后核对再保存。创建回执未知时保留原身份及原提交输入，提供核查与按原输入重试，不因输入变化重复建项。材料失效时旧摘录仍可查，说明可更正，新建笔记需材料可读。笔记与历史保存在库 v3 数据库中，随现有备份恢复；v2升级前保存 `before-migration-v2.sqlite`，保留原库身份与授权。
 
-共同客户端入口为 `library.status/grant/list/get/ingest/batch/batches/resume/update/collections/saveCollection/history/backup/backups/restore`、`library.importFiles/importProjectFiles/attachments/readAttachment/relocateAttachment`、`library.pdfInfo/readPdfPage` 及 `library.readingRecords/readingRecord/readingHistory/saveReadingRecord/removeReadingRecord`。Agent 使用同一入口对应的工具，创建者取实际会话身份；文件摄取只接受当前授权项目路径，不开放任意本机路径或重定位工具。
+共同客户端入口为 `library.status/grant/list/get/ingest/batch/batches/resume/update/collections/saveCollection/history/backup/backups/restore`、`library.importFiles/importProjectFiles/attachments/readAttachment/relocateAttachment/editAttachment/attachmentEditResult`、`library.pdfInfo/readPdfPage` 及 `library.readingRecords/readingRecord/readingHistory/saveReadingRecord/removeReadingRecord`。Agent 使用同一入口对应的工具，创建者取实际会话身份；文件摄取只接受当前授权项目路径，不开放任意本机路径或重定位工具。
 
 附件“打开 PDF”进入共享 reader tab，可翻页、缩放、搜索和选择文字；选区按页进入记录草稿，明确保存后才显示持久高亮，书签和独立笔记沿同一面板。内核无需窗口即可取文：每次一页，默认16Ki字符、最多32Ki，可按 nextOffset 续取。材料解析在受管操作系统进程执行，串行、最多8项等待、自受理起30秒；超时及停机确认退出后释放容量。解析调用及带位置保存等待35秒，普通笔记沿原请求时限。无文字层不做OCR，加密材料不提供密码流程，原文件不写回。SDK、字体与许可见[第三方资源说明](third-party/pdf-reading.md)。
 

@@ -60,6 +60,8 @@ test('managed material retains its bytes and identity after the original moves',
       storage: 'managed',
       state: 'available',
       purpose: '正文',
+      originalName: 'synthetic.bin',
+      metadataRevision: 1,
     });
     await rename(path, join(f.root, 'moved.bin'));
     const result: Buffer[] = [];

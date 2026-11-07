@@ -204,7 +204,7 @@ export class ResourceAccess {
       ref: locator,
       name: attachment.name,
       basis: locator.materialVersionId,
-      format: resourceFormatForName(attachment.name),
+      format: resourceFormatForName(attachment.originalName),
       ...(!readable ? { unavailableReason: unavailableReason ?? '附件材料当前不可读。' } : {}),
       capabilities: {
         read: readable,

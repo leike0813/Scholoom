@@ -70,6 +70,122 @@ async function createLegacy(root: string, version = 3): Promise<string> {
   return profile;
 }
 
+test('v10 attachment migration preserves active and recycled identities and original bytes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-library-v10-attachments-'));
+  const profile = await createLegacy(root, 10);
+  const records = [true, false].map((active, index) => ({
+    id: `v10-attachment-${index}`,
+    active,
+    value: {
+      id: `v10-attachment-${index}`,
+      sourceId: source.id,
+      materialVersionId: `v10-material-${index}`,
+      name: `legacy-${index}.html`,
+      purpose: '正文',
+      storage: 'managed',
+      byteLength: 18,
+      createdAt: source.createdAt,
+    },
+  }));
+  const bytes = '<p>Old source</p>\n';
+  await mkdir(join(profile, 'library', 'materials'), { recursive: true });
+  const database = new Database(join(profile, 'library', 'library.sqlite'));
+  for (const record of records) {
+    const path = join(profile, 'library', 'materials', record.id);
+    await writeFile(path, bytes);
+    database
+      .prepare(
+        'INSERT INTO attachments(id,sourceId,purpose,storage,hash,active,value) VALUES(?,?,?,?,?,?,?)',
+      )
+      .run(
+        record.id,
+        source.id,
+        '正文',
+        'managed',
+        `legacy-hash-${record.id}`,
+        record.active ? 1 : 0,
+        JSON.stringify({
+          path,
+          hash: `legacy-hash-${record.id}`,
+          fingerprint: 'legacy',
+          byteLength: 18,
+          value: record.value,
+        }),
+      );
+  }
+  database.close();
+  const catalog = new LiteratureCatalog(profile, () => {});
+  try {
+    await catalog.initialize();
+    expect(catalog.status().id).toBe(libraryId);
+    const current = new Database(join(profile, 'library', 'library.sqlite'), { readonly: true });
+    try {
+      expect(current.pragma('user_version', { simple: true })).toBe(11);
+      for (const record of records) {
+        const row = current
+          .prepare('SELECT active,value FROM attachments WHERE id=?')
+          .get(record.id);
+        expect(row.active).toBe(record.active ? 1 : 0);
+        expect(JSON.parse(row.value).value).toEqual({
+          ...record.value,
+          originalName: record.value.name,
+          metadataRevision: 1,
+        });
+        expect(await readFile(join(profile, 'library', 'materials', record.id), 'utf8')).toBe(
+          bytes,
+        );
+      }
+    } finally {
+      current.close();
+    }
+    const copy = new Database(join(profile, 'library', 'before-migration-v10.sqlite'), {
+      readonly: true,
+    });
+    try {
+      expect(copy.pragma('user_version', { simple: true })).toBe(10);
+      for (const record of records)
+        expect(
+          JSON.parse(copy.prepare('SELECT value FROM attachments WHERE id=?').get(record.id).value)
+            .value,
+        ).toEqual(record.value);
+    } finally {
+      copy.close();
+    }
+  } finally {
+    await catalog.close();
+    await rm(root, { recursive: true });
+  }
+});
+
+test('a failed attachment migration leaves the v10 database and pre-upgrade copy inspectable', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-v10-failed-'));
+  const profile = await createLegacy(root, 10);
+  const path = join(profile, 'library', 'library.sqlite');
+  const before = new Database(path);
+  before
+    .prepare('INSERT INTO attachments(id,sourceId,purpose,storage,hash,value) VALUES(?,?,?,?,?,?)')
+    .run('damaged-attachment', source.id, 'body', 'managed', 'old-digest', '{invalid JSON');
+  before.close();
+  const catalog = new LiteratureCatalog(profile, () => {});
+  try {
+    await expect(catalog.initialize()).rejects.toMatchObject({ code: 'unavailable' });
+    for (const file of [path, join(profile, 'library', 'before-migration-v10.sqlite')]) {
+      const db = new Database(file, { readonly: true });
+      try {
+        expect(db.pragma('user_version', { simple: true })).toBe(10);
+        expect(
+          db.prepare('SELECT value FROM attachments WHERE id=?').get('damaged-attachment').value,
+        ).toBe('{invalid JSON');
+      } finally {
+        db.close();
+      }
+    }
+  } finally {
+    await catalog.close();
+    await rm(root, { recursive: true });
+  }
+});
+
 test('v3 library migration preserves CSL without inferring originals or formal keys and retains its backup', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-library-v3-records-'));
   let catalog: LiteratureCatalog | undefined;
@@ -94,7 +210,7 @@ test('v3 library migration preserves CSL without inferring originals or formal k
       fileMustExist: true,
     });
     try {
-      expect(current.pragma('user_version', { simple: true })).toBe(10);
+      expect(current.pragma('user_version', { simple: true })).toBe(11);
     } finally {
       current.close();
     }
@@ -228,7 +344,7 @@ test('a real v7 library upgrades to v8 without changing authority, records or Ma
       catalog = undefined;
     }
     for (const [filename, version] of [
-      ['library.sqlite', 10],
+      ['library.sqlite', 11],
       ['before-migration-v7.sqlite', 7],
     ] as const) {
       const database = new Database(join(profile, 'library', filename), {
@@ -280,14 +396,14 @@ test('a future library version is rejected while its version and unfamiliar reco
       database
         .prepare('INSERT INTO future_records(id,value) VALUES(?,?)')
         .run('future-source', JSON.stringify(value));
-      database.pragma('user_version = 11');
+      database.pragma('user_version = 12');
     } finally {
       database.close();
     }
     await expect(catalog.initialize()).rejects.toMatchObject({ code: 'unavailable' });
     const preserved = new Database(path, { readonly: true, fileMustExist: true });
     try {
-      expect(preserved.pragma('user_version', { simple: true })).toBe(11);
+      expect(preserved.pragma('user_version', { simple: true })).toBe(12);
       expect(preserved.pragma('quick_check', { simple: true })).toBe('ok');
       expect(
         JSON.parse(
@@ -415,7 +531,7 @@ test('v4 organization migration preserves authority receipts and forbids cross-k
     catalog = undefined;
     const current = new Database(join(profile, 'library/library.sqlite'), { readonly: true });
     try {
-      expect(current.pragma('user_version', { simple: true })).toBe(10);
+      expect(current.pragma('user_version', { simple: true })).toBe(11);
       expect(
         current
           .prepare('SELECT kind,request,value FROM record_operations WHERE requestId=?')

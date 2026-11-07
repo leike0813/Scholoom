@@ -3559,7 +3559,9 @@ export class Harness {
                     method === 'library.savedSearch' ||
                     method === 'library.saveSearch' ||
                     method === 'library.deleteSavedSearch' ||
-                    method === 'library.searchResult'
+                    method === 'library.searchResult' ||
+                    method === 'library.editAttachment' ||
+                    method === 'library.attachmentEditResult'
                   ) {
                     const request = input as { libraryId: string };
                     this.rememberCatalog(project, run.sessionId, request.libraryId);

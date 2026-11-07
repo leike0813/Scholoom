@@ -27,6 +27,7 @@ type Current = {
   sourceId: string | null;
   basis: string;
   title: string;
+  originalName: string | null;
   groupKey: string;
   groupTitle: string;
 };
@@ -56,12 +57,12 @@ type Store = {
   ): Promise<LibraryOutputs['library.readDocumentSection']>;
 };
 const currentSQL = `SELECT 'note:'||n.id AS key, 'note' AS kind, n.id AS objectId,n.sourceId,
-  json_extract(n.value,'$.revision')||':'||n.file AS basis,json_extract(n.value,'$.title') AS title,
+  json_extract(n.value,'$.revision')||':'||n.file AS basis,json_extract(n.value,'$.title') AS title,NULL AS originalName,
   CASE WHEN n.sourceId IS NULL THEN 'note:'||n.id ELSE 'source:'||n.sourceId END AS groupKey,
   coalesce(json_extract(s.value,'$.metadata.title'),json_extract(n.value,'$.title')) AS groupTitle
   FROM notes n LEFT JOIN sources s ON s.id=n.sourceId WHERE n.active=1 AND (n.sourceId IS NULL OR s.active=1)
   UNION ALL SELECT 'attachment:'||a.id,'attachment',a.id,a.sourceId,
-  json_extract(a.value,'$.value.materialVersionId'),json_extract(a.value,'$.value.name'),
+  json_extract(a.value,'$.value.materialVersionId'),json_extract(a.value,'$.value.name'),json_extract(a.value,'$.value.originalName'),
   'source:'||a.sourceId,json_extract(s.value,'$.metadata.title') FROM attachments a JOIN sources s ON s.id=a.sourceId WHERE a.active=1 AND s.active=1`;
 const live = `WITH current AS (${currentSQL})`;
 const fold = (value: string) => value.normalize('NFC').toLowerCase();
@@ -454,12 +455,16 @@ export class LibraryFulltext {
                 check();
                 this.same(item);
                 this.db.transaction(() => {
+                  const current = this.current(item.key);
+                  if (!current) throw new OperationError('objectDeleted', '原正文对象已不可用。');
                   this.db
                     .prepare('UPDATE fulltext_fragments SET documentKey=? WHERE documentKey=?')
                     .run(`retired:${job.requestId}:${item.key}`, item.key);
                   this.db
-                    .prepare('UPDATE fulltext_fragments SET documentKey=? WHERE documentKey=?')
-                    .run(item.key, staged);
+                    .prepare(
+                      'UPDATE fulltext_fragments SET documentKey=?,groupKey=? WHERE documentKey=?',
+                    )
+                    .run(item.key, current.groupKey, staged);
                   this.publishDocument(document);
                   this.advance();
                   confirm();
@@ -475,7 +480,7 @@ export class LibraryFulltext {
             document = {
               ...document,
               state:
-                /\.(pdf|epub|html?)$/i.test(item.title) || item.kind === 'note'
+                /\.(pdf|epub|html?)$/i.test(item.originalName ?? '') || item.kind === 'note'
                   ? 'failed'
                   : 'unsupported',
               checkedAt: now(),
@@ -526,6 +531,12 @@ export class LibraryFulltext {
     }
   }
   private publishDocument(document: FulltextDocument) {
+    const current = this.current(document.key);
+    if (current) {
+      document = { ...document, title: current.title };
+      if (current.sourceId) document.sourceId = current.sourceId;
+      else delete document.sourceId;
+    }
     this.db
       .prepare('INSERT OR REPLACE INTO fulltext_documents VALUES (?,?,?,?,?,?)')
       .run(
@@ -575,6 +586,17 @@ export class LibraryFulltext {
       })();
       await setImmediate();
     }
+  }
+  reparent(id: string, sourceId: string) {
+    const key = `attachment:${id}`;
+    this.db
+      .prepare('UPDATE fulltext_fragments SET groupKey=? WHERE documentKey=?')
+      .run(`source:${sourceId}`, key);
+    this.db
+      .prepare(
+        "UPDATE fulltext_documents SET sourceId=?,value=json_set(value,'$.sourceId',?) WHERE key=?",
+      )
+      .run(sourceId, sourceId, key);
   }
   discard(kind: 'source' | 'attachment' | 'note' | 'analysis', id: string) {
     const keys =
@@ -663,7 +685,8 @@ export class LibraryFulltext {
       return;
     }
     const ref = { attachmentId: item.objectId, materialVersionId: item.basis };
-    if (/\.pdf$/i.test(item.title)) {
+    const name = item.originalName ?? '';
+    if (/\.pdf$/i.test(name)) {
       const info = await this.store.pdfInfo(ref, signal);
       for (let pageIndex = 0; pageIndex < info.pageCount; pageIndex++) {
         let offset = 0,
@@ -690,7 +713,7 @@ export class LibraryFulltext {
       }
       return;
     }
-    if (!/\.(epub|html?)$/i.test(item.title))
+    if (!/\.(epub|html?)$/i.test(name))
       throw new OperationError('invalidRequest', '此附件格式尚不支持正文提取。');
     let directoryOffset = 0;
     for (;;) {

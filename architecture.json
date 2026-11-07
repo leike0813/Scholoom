@@ -329,6 +329,8 @@
         "library.saveSearch",
         "library.deleteSavedSearch",
         "library.searchResult",
+        "library.editAttachment",
+        "library.attachmentEditResult",
         "library.changeTrash",
         "library.notes",
         "library.analyses",

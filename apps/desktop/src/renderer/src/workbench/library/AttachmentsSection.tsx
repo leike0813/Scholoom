@@ -4,6 +4,7 @@ import { AttachmentsPanel } from '../AttachmentsPanel';
 
 export function AttachmentsSection({
   client,
+  libraryId,
   enabled,
   readable,
   writable,
@@ -13,6 +14,7 @@ export function AttachmentsSection({
   onOpenResource,
 }: {
   client: KernelClient;
+  libraryId?: string | undefined;
   enabled: boolean;
   readable: boolean;
   writable: boolean;
@@ -26,6 +28,7 @@ export function AttachmentsSection({
       <div className="catalog-section-header">附件</div>
       <AttachmentsPanel
         client={client}
+        libraryId={libraryId}
         enabled={enabled}
         readable={readable}
         writable={writable}

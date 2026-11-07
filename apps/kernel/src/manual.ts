@@ -2415,6 +2415,13 @@ export class ManualApplication {
       context.signal?.throwIfAborted();
       return this.library.organizationResult(input);
     },
+    'library.editAttachment': (input, context) => {
+      const check = this.analysisAuthorization(context, true);
+      check();
+      return this.library.editAttachment(input);
+    },
+    'library.attachmentEditResult': (input, context) =>
+      this.analysisRead(context, () => this.library.attachmentEditResult(input)),
     'library.organizationEdit': async (input, context) => {
       if (context.principal.kind === 'agent') this.checkExecutionContext(context);
       context.signal?.throwIfAborted();

@@ -37,7 +37,10 @@ const tabId = (target: ResourceTarget, preview = false) =>
   `${resourceKey(target)}${preview ? ':preview' : ''}`;
 
 export function resourceTabKind(target: ResourceTarget): TabKind {
-  return target.locator.source === 'render' || readerKindForName(target.name) ? 'reader' : 'editor';
+  if (target.locator.source === 'library' && !target.originalName) return 'reader';
+  return target.locator.source === 'render' || readerKindForName(target.originalName ?? target.name)
+    ? 'reader'
+    : 'editor';
 }
 
 function sameResource(left: ResourceTarget | undefined, right: ResourceTarget): boolean {

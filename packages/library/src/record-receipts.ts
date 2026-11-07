@@ -1,13 +1,19 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { OperationError } from '@scholoom/protocol/core';
-import type { OrganizationReceipt, RecordReceipt, SearchReceipt } from '@scholoom/protocol/library';
+import type {
+  AttachmentEditReceipt,
+  OrganizationReceipt,
+  RecordReceipt,
+  SearchReceipt,
+} from '@scholoom/protocol/library';
 import { eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import * as tables from './schema.js';
 
 export type LibraryStore = BetterSQLite3Database<typeof tables>;
 type Receipts = {
+  'attachment-edit': AttachmentEditReceipt;
   authority: RecordReceipt;
   organization: OrganizationReceipt;
   'organization-history': OrganizationReceipt;

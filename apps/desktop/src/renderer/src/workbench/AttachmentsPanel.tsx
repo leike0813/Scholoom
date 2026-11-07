@@ -1,6 +1,7 @@
 import type { KernelClient } from '@scholoom/client';
 import type { LibraryAttachment, LibraryBatch } from '@scholoom/protocol';
 import { useEffect, useRef, useState } from 'react';
+import { AttachmentDetailsEditor } from './library/AttachmentDetailsEditor';
 import { AttachmentTrashActions } from './library/TrashActions';
 import { ReadingRecordsPanel } from './ReadingRecordsPanel';
 import { readerKindForName } from './reader-material';
@@ -160,6 +161,7 @@ export function AttachmentImport({
  */
 export function AttachmentsPanel({
   client,
+  libraryId,
   enabled,
   readable,
   writable,
@@ -169,6 +171,7 @@ export function AttachmentsPanel({
   onOpenResource,
 }: {
   client: KernelClient;
+  libraryId?: string | undefined;
   enabled: boolean;
   readable: boolean;
   writable: boolean;
@@ -193,6 +196,8 @@ export function AttachmentsPanel({
   const [busyId, setBusyId] = useState('');
   const [rowError, setRowError] = useState<{ id: string; message: string }>();
   const [targets, setTargets] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState('');
+  const [notice, setNotice] = useState<{ sourceId: string; message: string }>();
   const [recordsTarget, setRecordsTarget] = useState<{ sourceId: string; attachmentId: string }>();
   const urlRef = useRef('');
   const shownSource = useRef(sourceId);
@@ -298,13 +303,19 @@ export function AttachmentsPanel({
           {current.error}
         </p>
       ) : null}
+      {notice?.sourceId === sourceId ? (
+        <p role="status" aria-label="附件信息结果">
+          {notice.message}
+        </p>
+      ) : null}
       {current ? null : (
         <p className="empty-hint">{readable ? '正在读取附件…' : '需先授权库读取。'}</p>
       )}
       {current && !attachments.length ? <p className="empty-hint">该题录还没有附件</p> : null}
       <ul>
         {attachments.map((attachment) => {
-          const readerKind = readerKindForName(attachment.name);
+          // 阅读格式按导入原文件名判断，显示与下载名仍用可编辑显示名。
+          const readerKind = readerKindForName(attachment.originalName);
           return (
             <li key={attachment.id}>
               {attachment.name} · {attachment.purpose} ·{' '}
@@ -343,7 +354,7 @@ export function AttachmentsPanel({
                     recordsTarget?.sourceId === sourceId &&
                     recordsTarget.attachmentId === attachment.id
                   }
-                  disabled={!readable}
+                  disabled={!readable || !libraryId}
                   onClick={() =>
                     setRecordsTarget((current) =>
                       current?.sourceId === sourceId && current.attachmentId === attachment.id
@@ -353,6 +364,18 @@ export function AttachmentsPanel({
                   }
                 >
                   阅读记录
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  aria-label={`编辑信息 ${attachment.name}`}
+                  aria-expanded={editing === attachment.id}
+                  disabled={!readable}
+                  onClick={() =>
+                    setEditing((current) => (current === attachment.id ? '' : attachment.id))
+                  }
+                >
+                  编辑信息
                 </button>
                 {attachment.storage === 'linked' ? (
                   <>
@@ -393,6 +416,23 @@ export function AttachmentsPanel({
                 <p className="business-error" role="alert">
                   {rowError.message}
                 </p>
+              ) : null}
+              {editing === attachment.id && libraryId ? (
+                <AttachmentDetailsEditor
+                  key={`${libraryId}:${attachment.id}`}
+                  client={client}
+                  libraryId={libraryId}
+                  attachment={attachment}
+                  enabled={enabled}
+                  readable={readable}
+                  writable={writable}
+                  onChanged={() => {
+                    if (!stale()) setReload((value) => value + 1);
+                  }}
+                  onNotice={(message) => {
+                    if (!stale()) setNotice({ sourceId, message });
+                  }}
+                />
               ) : null}
               {recordsTarget?.sourceId === sourceId &&
               recordsTarget.attachmentId === attachment.id ? (

@@ -4,7 +4,11 @@
 
 三条旧公共基础工作树与后续七条领域工作树均已回收。七线曾从 `e3d58fc` 创建，使用 Codex、`gpt-6.1-sol`、推理强度 `high`，实际范围与结果见所属 OpenSpec 的 tasks／delivery；安装、Git 操作及真实数据授权分别沿用户实际指令，不从规划或验收推定。以下保留各轮分工与接收历史，当前状态以本节收尾说明为准。
 
-## 当前：主工作区检索到综合规划（2026-11-06）
+## 当前：主工作区附件信息更正实施收尾（2026-11-07）
+
+检索到综合已归档并提交`5c7809b`。用户明确“实施”后，从C余项推进[edit-library-attachment-details](../../openspec/changes/edit-library-attachment-details/proposal.md)：已有附件显示名称／用途更正、同库移父、原格式依据分离及历史来源保护已接线；双宿主更正、未知恢复、冲突／撤权、分页及迟到结果通过，实际结果、首次失败和最终收尾见同一[delivery](../../openspec/changes/edit-library-attachment-details/delivery.md)与[tasks](../../openspec/changes/edit-library-attachment-details/tasks.md)。独立附件及新资源引用迁移、合并和批量整理继续后置。七树保持回收，主工作区推进；未提交、归档或发布。
+
+### 上一轮：检索到综合
 
 用户已认可按“题录高级搜索与保存搜索→库级全文检索→检索到既有综合”的顺序推进。[题录搜索](../../openspec/changes/archive/2026-11-06-add-library-search-workbench/delivery.md)已归档并提交`e266ece`，[全文检索](../../openspec/changes/archive/2026-11-06-add-library-fulltext-search/delivery.md)已完成双宿主、负载与独立审查，归档提交`d13eeec`。本轮[connect-library-search-to-synthesis](../../openspec/changes/archive/2026-11-07-connect-library-search-to-synthesis/proposal.md)已完成正文结果明确附加、共同对话交接、实际取材、证据审核及新会话接续的Linux双宿主验收，已交付归档；实际验收与故障处理见同一[delivery](../../openspec/changes/archive/2026-11-07-connect-library-search-to-synthesis/delivery.md)。七树保持回收，原生辅助仅承担局部工作，跨模块设计和最终验收由主Agent负责；不把整个F批列为完成。
 

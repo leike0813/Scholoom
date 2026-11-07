@@ -947,3 +947,147 @@ test('project and library PDF, EPUB and HTML share parsing payloads and bounded 
     await app.close();
   }
 });
+
+test('renaming a library attachment keeps its original format, bytes and document payloads', async () => {
+  test.setTimeout(90000);
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-resource-renamed-'));
+  const app = new ManualApplication(join(root, 'profile'));
+  await app.initialize();
+  try {
+    const project = await app.call('project.create', {
+      path: join(root, 'project'),
+      trust: 'restricted',
+    });
+    await app.call('library.grant', { read: true, write: true, send: false, autoBackup: false });
+    const libraryId = (await app.call('library.status', {})).id;
+    const fixtures = [
+      {
+        name: 'paper.pdf',
+        format: 'pdf' as const,
+        bytes: syntheticPdf(),
+        section: undefined,
+        text: PAGE_ONE_TEXT,
+      },
+      {
+        name: 'paper.epub',
+        format: 'epub' as const,
+        bytes: epubFixture(3),
+        section: 'OPS/ch1.xhtml',
+        text: 'Scholoom 文献 evidence 42.',
+      },
+      {
+        name: 'paper.html',
+        format: 'html' as const,
+        bytes: Buffer.from(htmlFixture),
+        section: 'document',
+        text: 'Local HTML evidence 91.',
+      },
+      {
+        name: 'paper.txt',
+        format: 'text' as const,
+        bytes: Buffer.from('Plain source 73.'),
+        section: undefined,
+        text: 'Plain source 73.',
+      },
+    ];
+    for (const fixture of fixtures) {
+      await writeFile(join(project.path, fixture.name), fixture.bytes);
+      const batch = await app.call('library.importProjectFiles', {
+        batchId: randomUUID(),
+        projectId: project.id,
+        projectPaths: [fixture.name],
+        purpose: '正文',
+        version: 'unspecified',
+        origin: 'resource-rename-test',
+      });
+      await expect
+        .poll(async () => (await app.call('library.batch', { batchId: batch.id })).batch.state)
+        .toBe('completed');
+      const receipt = (await app.call('library.batch', { batchId: batch.id })).entries[0];
+      assert(receipt?.attachmentId);
+      const attachment = await app.call('library.attachment', {
+        attachmentId: receipt.attachmentId,
+      });
+      expect(attachment).toMatchObject({ name: fixture.name, originalName: fixture.name });
+      let revision = attachment.metadataRevision;
+
+      for (const name of ['reading', `reading.${fixture.format === 'pdf' ? 'html' : 'pdf'}`]) {
+        const edited = await app.call('library.editAttachment', {
+          libraryId,
+          requestId: randomUUID(),
+          attachmentId: attachment.id,
+          expectedRevision: revision,
+          changes: { name },
+        });
+        assert(edited.state === 'committed');
+        expect(edited).toMatchObject({ status: 'applied', metadataRevision: revision + 1 });
+        revision = edited.metadataRevision;
+
+        const current = await app.call('library.attachment', { attachmentId: attachment.id });
+        expect(current).toMatchObject({
+          name,
+          originalName: fixture.name,
+          materialVersionId: attachment.materialVersionId,
+        });
+        const resource = await app.call('resources.describe', {
+          locator: {
+            source: 'library',
+            attachmentId: attachment.id,
+            materialVersionId: attachment.materialVersionId,
+          },
+        });
+        expect(resource).toMatchObject({ name, format: fixture.format });
+
+        const raw = await app.call('resources.read', {
+          ref: resource.ref,
+          basis: resource.basis,
+          encoding: 'base64',
+        });
+        expect(Buffer.from(raw.data, 'base64')).toEqual(fixture.bytes);
+        if (fixture.format === 'text') {
+          const text = await app.call('resources.read', {
+            ref: resource.ref,
+            basis: resource.basis,
+            encoding: 'utf8',
+          });
+          expect(text.data).toBe(fixture.text);
+          continue;
+        }
+        const info = await app.call('resources.document', {
+          ref: resource.ref,
+          basis: resource.basis,
+          request:
+            fixture.format === 'pdf'
+              ? { method: 'pdfInfo', input: {} }
+              : { method: 'documentInfo', input: {} },
+        });
+        if (fixture.format === 'pdf') {
+          expect(info).toMatchObject({ pageCount: 2 });
+          const page = await app.call('resources.document', {
+            ref: resource.ref,
+            basis: resource.basis,
+            request: { method: 'readPdfPage', input: { pageIndex: 0 } },
+          });
+          assert('text' in page);
+          expect(page.text).toContain(fixture.text);
+        } else {
+          assert('sections' in info);
+          const section = info.sections.find((item) => item.id === fixture.section);
+          assert(section);
+          const content = await app.call('resources.document', {
+            ref: resource.ref,
+            basis: resource.basis,
+            request: {
+              method: 'readDocumentSection',
+              input: { sectionId: section.id },
+            },
+          });
+          assert('text' in content);
+          expect(content.text).toContain(fixture.text);
+        }
+      }
+    }
+  } finally {
+    await app.close();
+  }
+});

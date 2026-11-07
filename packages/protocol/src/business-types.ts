@@ -49,6 +49,9 @@ export type Inputs = {
     (typeof businessSchemas)['library.analysisReceipt']['params']
   >;
   'library.attachment': FromSchema<(typeof businessSchemas)['library.attachment']['params']>;
+  'library.attachmentEditResult': FromSchema<
+    (typeof businessSchemas)['library.attachmentEditResult']['params']
+  >;
   'library.attachments': FromSchema<(typeof businessSchemas)['library.attachments']['params']>;
   'library.backup': FromSchema<(typeof businessSchemas)['library.backup']['params']>;
   'library.backups': FromSchema<(typeof businessSchemas)['library.backups']['params']>;
@@ -67,6 +70,9 @@ export type Inputs = {
   >;
   'library.deleteSavedSearch': FromSchema<
     (typeof businessSchemas)['library.deleteSavedSearch']['params']
+  >;
+  'library.editAttachment': FromSchema<
+    (typeof businessSchemas)['library.editAttachment']['params']
   >;
   'library.documentInfo': FromSchema<(typeof businessSchemas)['library.documentInfo']['params']>;
   'library.format': FromSchema<(typeof businessSchemas)['library.format']['params']>;
@@ -290,6 +296,9 @@ export type Outputs = {
     (typeof businessSchemas)['library.analysisReceipt']['result']
   >;
   'library.attachment': FromSchema<(typeof businessSchemas)['library.attachment']['result']>;
+  'library.attachmentEditResult': FromSchema<
+    (typeof businessSchemas)['library.attachmentEditResult']['result']
+  >;
   'library.attachments': FromSchema<(typeof businessSchemas)['library.attachments']['result']>;
   'library.backup': FromSchema<(typeof businessSchemas)['library.backup']['result']>;
   'library.backups': FromSchema<(typeof businessSchemas)['library.backups']['result']>;
@@ -308,6 +317,9 @@ export type Outputs = {
   >;
   'library.deleteSavedSearch': FromSchema<
     (typeof businessSchemas)['library.deleteSavedSearch']['result']
+  >;
+  'library.editAttachment': FromSchema<
+    (typeof businessSchemas)['library.editAttachment']['result']
   >;
   'library.documentInfo': FromSchema<(typeof businessSchemas)['library.documentInfo']['result']>;
   'library.format': FromSchema<(typeof businessSchemas)['library.format']['result']>;

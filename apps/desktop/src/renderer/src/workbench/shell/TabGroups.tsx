@@ -145,8 +145,10 @@ export function TabGroups({
           (resource?.locator.source === 'library' ||
             resource?.locator.source === 'note' ||
             resource?.locator.source === 'analysis') &&
-          !readerKindForName(resource.name) &&
-          /\.(txt|md|markdown|qmd|rst|csv|json|ya?ml|toml|bib|tex)$/i.test(resource.name);
+          !readerKindForName(resource.originalName ?? resource.name) &&
+          /\.(txt|md|markdown|qmd|rst|csv|json|ya?ml|toml|bib|tex)$/i.test(
+            resource.originalName ?? resource.name,
+          );
         const projectPath =
           resource?.locator.source === 'project' ? (resource.locator.path ?? '') : '';
         const isProjectText =

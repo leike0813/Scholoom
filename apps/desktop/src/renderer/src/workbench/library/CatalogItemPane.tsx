@@ -101,6 +101,7 @@ export function CatalogItemPane({
         </p>
         <AttachmentsSection
           client={client}
+          libraryId={libraryId}
           enabled={enabled}
           readable={readable}
           writable={writable}

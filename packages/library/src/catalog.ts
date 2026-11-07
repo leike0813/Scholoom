@@ -40,6 +40,7 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { LibraryAnalyses } from './analysis.js';
+import { AttachmentEditor } from './attachment-details.js';
 import {
   analysisStateExpression,
   attachmentStateExpression,
@@ -157,6 +158,24 @@ export class LiteratureCatalog {
       this.notify();
     },
   });
+  private readonly attachmentEditor = new AttachmentEditor({
+    database: () => this.db,
+    access: (id, write) => this.recordAccess(id, write),
+    material: (id) => this.material(id),
+    source: (id) => this.source(id),
+    reparent: (id, sourceId) => this.fulltext.reparent(id, sourceId),
+    advance: () => this.putMeta('revision', String(this.status().revision + 1)),
+    notify: () => {
+      this.dirty = true;
+      this.notify();
+    },
+  });
+  editAttachment(input: LibraryInputs['library.editAttachment']) {
+    return this.attachmentEditor.edit(input);
+  }
+  attachmentEditResult(input: LibraryInputs['library.attachmentEditResult']) {
+    return this.attachmentEditor.result(input);
+  }
   constructor(
     private readonly profile: string,
     private readonly notify: () => void,
@@ -225,7 +244,6 @@ export class LiteratureCatalog {
         try {
           const material = this.material(provenance.original.ref.attachmentId);
           if (
-            material.value.sourceId !== provenance.sourceId ||
             material.value.materialVersionId !== provenance.original.ref.materialVersionId ||
             provenance.original.basis !== material.value.materialVersionId
           )
@@ -280,8 +298,8 @@ export class LiteratureCatalog {
       database.pragma('busy_timeout = 1000');
       if (database.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('corrupt');
       const version = Number(database.pragma('user_version', { simple: true }));
-      if (version > 10) throw new Error('newer schema');
-      if (version < 10) {
+      if (version > 11) throw new Error('newer schema');
+      if (version < 11) {
         if (stats)
           await database.backup(
             join(
@@ -292,7 +310,7 @@ export class LiteratureCatalog {
         migrate(drizzle(database), {
           migrationsFolder: fileURLToPath(new URL('./migrations/', import.meta.url)),
         });
-        database.pragma('user_version = 10');
+        database.pragma('user_version = 11');
       }
       this.database = database;
       this.store = drizzle(database, { schema: tables });
@@ -1317,7 +1335,7 @@ export class LiteratureCatalog {
     if (!validateLibrary(method, 'params', input))
       throw new OperationError('invalidRequest', '文档引用或读取范围无效。');
     this.check('read');
-    const name = this.material(input.attachmentId).value.name;
+    const name = this.material(input.attachmentId).value.originalName;
     const format = /\.epub$/i.test(name) ? 'epub' : /\.html?$/i.test(name) ? 'html' : undefined;
     if (!format) throw new OperationError('invalidRequest', '材料不是支持的EPUB或HTML。');
     const { attachmentId, materialVersionId, ...parameters } = input;
@@ -1550,7 +1568,7 @@ export class LiteratureCatalog {
       const now = timestamp();
       const record: ReadingRecord = {
         id: input.recordId,
-        sourceId: material.value.sourceId,
+        sourceId: current?.value.sourceId ?? this.material(input.attachmentId).value.sourceId,
         attachmentId: input.attachmentId,
         materialVersionId: input.materialVersionId,
         kind: input.kind,
@@ -1904,6 +1922,8 @@ export class LiteratureCatalog {
         sourceId: item.sourceId,
         materialVersionId: item.materialVersionId,
         name: basename(path),
+        originalName: basename(path),
+        metadataRevision: 1,
         purpose: input.purpose.trim(),
         storage,
         byteLength: content.byteLength,

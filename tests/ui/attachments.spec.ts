@@ -77,6 +77,8 @@ async function importMaterials(
 }
 
 async function selectSource(page: Page, panel: Locator, title: string): Promise<Locator> {
+  const management = panel.getByRole('button', { name: '文献库管理', exact: true });
+  if ((await management.getAttribute('aria-expanded')) === 'true') await management.click();
   await panel.getByLabel('查找题录', { exact: true }).fill(title);
   await panel.getByRole('option', { name: `查看题录 ${title}`, exact: true }).click();
   await page.getByRole('tab', { name: '文献详情', exact: true }).click();
@@ -322,6 +324,403 @@ test('外链移动后显示缺失，人工重定位核对内容并保留材料�
       linked.materialVersionId,
     ]);
     await uiPage.screenshot({ path: info.outputPath('library-relocate.png') });
+  } finally {
+    client.dispose();
+    await rm(root, { recursive: true });
+  }
+});
+
+test('人工更正附件名称、用途并移父，原会话与指令保持', async ({ uiPage }, info) => {
+  test.setTimeout(180000);
+  const profile = process.env.SCHOOLOOM_UI_DATA_DIR as string;
+  const client = createKernelClient(await runningKernel(profile));
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-attachment-details-ui-'));
+  const suffix = randomUUID().slice(0, 8);
+  const sourceName = `原题录-${suffix}.html`;
+  const targetName = `目标题录-${suffix}.txt`;
+  const renamed = `更正显示名-${suffix}`;
+  try {
+    await writeFile(join(root, sourceName), `<p>来源材料 ${suffix}</p>`);
+    await writeFile(join(root, targetName), `目标材料 ${suffix}`);
+
+    await client.connect();
+    await recordCalls(uiPage);
+    await installRpcGate(uiPage);
+    const panel = await openLibrary(uiPage, client);
+    const manage = formOf(panel, '本地材料摄取');
+    await manage.getByText('本地材料摄取', { exact: true }).click();
+    await importMaterials(
+      manage,
+      '导入文件批次',
+      [join(root, sourceName)],
+      '正文',
+      '托管副本（复制入库）',
+    );
+    await importMaterials(
+      manage,
+      '导入文件批次',
+      [join(root, targetName)],
+      '正文',
+      '托管副本（复制入库）',
+    );
+
+    await expect
+      .poll(async () => (await client.call('library.list', { query: sourceName })).sources.length, {
+        timeout: 30000,
+      })
+      .toBeGreaterThan(0);
+    await expect
+      .poll(async () => (await client.call('library.list', { query: targetName })).sources.length, {
+        timeout: 30000,
+      })
+      .toBeGreaterThan(0);
+    const source = (await client.call('library.list', { query: sourceName })).sources[0];
+    const target = (await client.call('library.list', { query: targetName })).sources[0];
+    if (!source || !target) throw new Error('缺少导入建立的题录');
+    expect(source.id).not.toBe(target.id);
+    const libraryId = (await client.call('library.status', {})).id;
+    const prepared = { libraryId, requestId: randomUUID() };
+    await client.call('library.prepareFulltext', {
+      ...prepared,
+      mode: 'refresh',
+      kinds: ['attachment'],
+    });
+    await expect
+      .poll(async () => (await client.call('library.fulltextJob', prepared)).job.state, {
+        timeout: 45000,
+      })
+      .toBe('completed');
+
+    const detail = await selectSource(uiPage, panel, sourceName);
+    await detail.getByRole('button', { name: `编辑信息 ${sourceName}`, exact: true }).click();
+    const editor = detail.getByRole('group', { name: '附件信息' });
+    await expect(editor.getByRole('button', { name: '保存附件信息', exact: true })).toBeEnabled();
+    await armRpcGate(uiPage, 'library.editAttachment', '', true);
+    await editor.getByRole('button', { name: '保存附件信息', exact: true }).click();
+    await detail.getByRole('button', { name: `编辑信息 ${sourceName}`, exact: true }).click();
+    await detail.getByRole('button', { name: `编辑信息 ${sourceName}`, exact: true }).click();
+    await releaseRpcGate(uiPage);
+    await expect(editor.getByRole('button', { name: '保存附件信息', exact: true })).toBeEnabled();
+    await editor.getByRole('textbox', { name: '显示名称', exact: true }).fill(renamed);
+    await editor.getByRole('textbox', { name: '用途', exact: true }).fill('补充材料');
+    await editor.getByRole('textbox', { name: '查找目标文献', exact: true }).fill(targetName);
+    await editor.getByRole('button', { name: '查找目标文献', exact: true }).click();
+    await editor.getByRole('button', { name: `选择目标文献 ${targetName}`, exact: true }).click();
+    await editor.getByRole('textbox', { name: '显示名称', exact: true }).scrollIntoViewIfNeeded();
+    await uiPage.screenshot({ path: info.outputPath('attachment-fields-light.png') });
+    await editor
+      .getByRole('button', { name: '保存附件信息', exact: true })
+      .scrollIntoViewIfNeeded();
+    await uiPage.screenshot({ path: info.outputPath('attachment-details-light.png') });
+    for (
+      let i = 0;
+      i < 3 && (await uiPage.locator('html').getAttribute('data-theme')) !== 'dark';
+      i++
+    )
+      await uiPage.getByRole('button', { name: '切换主题', exact: true }).click();
+    await uiPage.screenshot({ path: info.outputPath('attachment-details-dark.png') });
+    await editor.getByRole('textbox', { name: '显示名称', exact: true }).scrollIntoViewIfNeeded();
+    await uiPage.screenshot({ path: info.outputPath('attachment-fields-dark.png') });
+    await uiPage.setViewportSize({ width: 960, height: 700 });
+    // 最小窗口沿既有折叠导航模式给正文与详情保留空间。
+    await uiPage.getByRole('button', { name: '折叠左区', exact: true }).click();
+    await editor.getByRole('textbox', { name: '显示名称', exact: true }).scrollIntoViewIfNeeded();
+    await expect(editor.getByRole('textbox', { name: '显示名称', exact: true })).toBeInViewport();
+    await expect(editor.getByRole('textbox', { name: '用途', exact: true })).toBeInViewport();
+    await uiPage.screenshot({ path: info.outputPath('attachment-fields-narrow.png') });
+    await editor
+      .getByRole('button', { name: '保存附件信息', exact: true })
+      .scrollIntoViewIfNeeded();
+    await expect(
+      editor.getByRole('button', { name: '保存附件信息', exact: true }),
+    ).toBeInViewport();
+    await uiPage.screenshot({ path: info.outputPath('attachment-details-narrow.png') });
+    await uiPage.setViewportSize({ width: 1280, height: 720 });
+    await uiPage.getByRole('button', { name: '展开左区', exact: true }).click();
+    await editor.getByRole('button', { name: '保存附件信息', exact: true }).click();
+
+    await expect(detail.getByRole('status', { name: '附件信息结果' })).toContainText('已移到');
+    await expect(detail.getByRole('listitem')).toHaveCount(0);
+
+    const moved = (await client.call('library.attachments', { sourceId: target.id })).attachments;
+    expect(moved.map((item) => [item.name, item.purpose, item.sourceId])).toEqual(
+      expect.arrayContaining([
+        [renamed, '补充材料', target.id],
+        [targetName, '正文', target.id],
+      ]),
+    );
+    expect(moved).toHaveLength(2);
+    const targetDetail = await selectSource(uiPage, panel, targetName);
+    await targetDetail.getByRole('button', { name: `打开 网页 ${renamed}`, exact: true }).click();
+    await expect(
+      uiPage
+        .getByRole('region', { name: `文档阅读 ${renamed}`, exact: true })
+        .getByRole('article', { name: '文档正文', exact: true }),
+    ).toContainText(`来源材料 ${suffix}`);
+    expect(
+      (await client.call('library.attachments', { sourceId: source.id })).attachments,
+    ).toHaveLength(0);
+    await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
+    await panel.getByRole('button', { name: '正文查找', exact: true }).click();
+    const fulltext = panel.getByRole('region', { name: '正文搜索', exact: true });
+    await fulltext.getByRole('searchbox', { name: '正文片段', exact: true }).fill(suffix);
+    await fulltext.getByRole('button', { name: '查找正文', exact: true }).click();
+    const hits = fulltext.getByRole('region', { name: '正文查找结果', exact: true });
+    await expect(hits.getByRole('heading', { name: targetName, exact: true })).toBeVisible();
+    await hits.getByRole('button', { name: `打开附件 ${renamed}`, exact: true }).click();
+    await expect(
+      uiPage
+        .getByRole('region', { name: `文档阅读 ${renamed}`, exact: true })
+        .getByRole('article', { name: '文档正文', exact: true }),
+    ).toContainText(`来源材料 ${suffix}`);
+
+    // 目标题录经当前库的有界查询选择，查询身份与页上限都来自同一次调用。
+    const searched = (await callsOf(uiPage)).filter((call) => call.method === 'library.search');
+    expect(searched.length).toBeGreaterThan(0);
+    expect(
+      searched.every(
+        (call) =>
+          typeof call.params.libraryId === 'string' &&
+          Number(call.params.limit) <= 25 &&
+          typeof call.params.definition === 'object',
+      ),
+    ).toBe(true);
+    await expect(uiPage.getByRole('textbox', { name: '研究指令' })).toHaveValue(DRAFT);
+  } finally {
+    client.dispose();
+    await rm(root, { recursive: true });
+  }
+});
+
+test('保存结果未明时保留原请求与草稿，刷新后只核查原请求', async ({ uiPage }) => {
+  test.setTimeout(180000);
+  const profile = process.env.SCHOOLOOM_UI_DATA_DIR as string;
+  const client = createKernelClient(await runningKernel(profile));
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-attachment-unknown-ui-'));
+  const suffix = randomUUID().slice(0, 8);
+  const name = `待更正-${suffix}.txt`;
+  const edited = `更正草稿-${suffix}`;
+  const later = `后续编辑-${suffix}`;
+  try {
+    await writeFile(join(root, name), `材料 ${suffix}`);
+
+    await client.connect();
+    await recordCalls(uiPage);
+    await installRpcGate(uiPage);
+    const panel = await openLibrary(uiPage, client);
+    const manage = formOf(panel, '本地材料摄取');
+    await manage.getByText('本地材料摄取', { exact: true }).click();
+    await importMaterials(
+      manage,
+      '导入文件批次',
+      [join(root, name)],
+      '正文',
+      '托管副本（复制入库）',
+    );
+
+    await expect
+      .poll(async () => (await client.call('library.list', { query: name })).sources.length, {
+        timeout: 30000,
+      })
+      .toBeGreaterThan(0);
+    const detail = await selectSource(uiPage, panel, name);
+    await detail.getByRole('button', { name: `编辑信息 ${name}`, exact: true }).click();
+    const editor = detail.getByRole('group', { name: '附件信息' });
+    await editor.getByRole('textbox', { name: '显示名称', exact: true }).fill(edited);
+
+    await armRpcGate(uiPage, 'library.editAttachment');
+    await editor.getByRole('button', { name: '保存附件信息', exact: true }).click();
+    await detail.getByRole('button', { name: `编辑信息 ${name}`, exact: true }).click();
+    await detail.getByRole('button', { name: `编辑信息 ${name}`, exact: true }).click();
+    await editor.getByRole('textbox', { name: '显示名称', exact: true }).fill(later);
+    await expect
+      .poll(() => uiPage.evaluate(() => !!Reflect.get(globalThis, '__scholoomRpcGate')?.held))
+      .toBe(true);
+    const attempted = await uiPage.evaluate(
+      () =>
+        JSON.parse(Reflect.get(globalThis, '__scholoomRpcGate').held.payload).params as {
+          requestId: string;
+          libraryId: string;
+        },
+    );
+    await releaseRpcGate(uiPage, true, 'outcomeUnknown');
+
+    // 结果未明时不再另起保存，原请求与草稿保留等待核查。
+    await expect(editor.getByRole('alert')).toContainText('结果未明');
+    await expect(editor.getByRole('textbox', { name: '显示名称', exact: true })).toHaveValue(later);
+    await expect(editor.getByRole('button', { name: '保存附件信息', exact: true })).toBeDisabled();
+    const edits = (await callsOf(uiPage)).filter(
+      (call) => call.method === 'library.editAttachment',
+    );
+    expect(edits).toHaveLength(0);
+    const requestId = attempted.requestId;
+    expect(typeof requestId).toBe('string');
+
+    await editor.getByRole('button', { name: '核查保存', exact: true }).click();
+    await expect(editor.getByRole('alert')).toContainText('尚未查到');
+    const checks = (await callsOf(uiPage)).filter(
+      (call) => call.method === 'library.attachmentEditResult',
+    );
+    expect(checks).toHaveLength(1);
+    expect(checks[0]?.params.requestId).toBe(requestId);
+    expect(checks[0]?.params.libraryId).toBe(attempted.libraryId);
+    expect(
+      (await callsOf(uiPage)).filter((call) => call.method === 'library.editAttachment'),
+    ).toHaveLength(0);
+
+    // 刷新后回到原附件仍保留草稿与原请求身份。
+    await uiPage.reload();
+    await expect(uiPage.getByRole('status', { name: '连接状态' })).toContainText('已连接');
+    await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
+    const restored = await selectSource(uiPage, panel, name);
+    await restored.getByRole('button', { name: `编辑信息 ${name}`, exact: true }).click();
+    const restoredEditor = restored.getByRole('group', { name: '附件信息' });
+    await expect(
+      restoredEditor.getByRole('textbox', { name: '显示名称', exact: true }),
+    ).toHaveValue(later);
+    await restoredEditor.getByRole('button', { name: '核查保存', exact: true }).click();
+    const rechecked = (await callsOf(uiPage)).filter(
+      (call) => call.method === 'library.attachmentEditResult',
+    );
+    expect(rechecked).toHaveLength(1);
+    expect(rechecked[0]?.params.requestId).toBe(requestId);
+  } finally {
+    client.dispose();
+    await rm(root, { recursive: true });
+  }
+});
+
+test('附件更正冲突与撤权保留草稿，切行迟到结果及目标分页有界', async ({ uiPage }) => {
+  test.setTimeout(180000);
+  const client = createKernelClient(
+    await runningKernel(process.env.SCHOOLOOM_UI_DATA_DIR as string),
+  );
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-attachment-boundaries-ui-'));
+  const suffix = randomUUID().slice(0, 8);
+  const name = `边界材料-${suffix}.txt`;
+  const draft = `保留的更正-${suffix}`;
+  const targetPrefix = `分页目标-${suffix}`;
+  try {
+    await writeFile(join(root, name), `原字节 ${suffix}`);
+    await client.connect();
+    await installRpcGate(uiPage);
+    const panel = await openLibrary(uiPage, client);
+    const manage = formOf(panel, '本地材料摄取');
+    await manage.getByText('本地材料摄取', { exact: true }).click();
+    await importMaterials(
+      manage,
+      '导入文件批次',
+      [join(root, name)],
+      '正文',
+      '托管副本（复制入库）',
+    );
+    await expect
+      .poll(async () => (await client.call('library.list', { query: name })).sources.length)
+      .toBe(1);
+    const source = (await client.call('library.list', { query: name })).sources[0];
+    if (!source) throw new Error('缺少边界材料题录');
+    const original = (await client.call('library.attachments', { sourceId: source.id }))
+      .attachments[0];
+    if (!original) throw new Error('缺少边界材料附件');
+    const libraryId = (await client.call('library.status', {})).id;
+    const batch = await client.call('library.ingest', {
+      batchId: randomUUID(),
+      json: JSON.stringify(
+        Array.from({ length: 27 }, (_, i) => ({
+          type: 'article-journal',
+          title: `${targetPrefix}-${String(i).padStart(2, '0')}`,
+        })),
+      ),
+      version: 'unspecified',
+      origin: 'attachment-ui-boundaries',
+    });
+    await expect
+      .poll(async () => (await client.call('library.batch', { batchId: batch.id })).batch.state)
+      .toBe('completed');
+    const detail = await selectSource(uiPage, panel, name);
+    await detail.getByRole('button', { name: `编辑信息 ${name}`, exact: true }).click();
+    const editor = detail.getByRole('group', { name: '附件信息' });
+    const save = editor.getByRole('button', { name: '保存附件信息', exact: true });
+    await editor.getByRole('textbox', { name: '显示名称', exact: true }).fill(draft);
+    const concurrent = await client.call('library.editAttachment', {
+      libraryId,
+      requestId: randomUUID(),
+      attachmentId: original.id,
+      expectedRevision: original.metadataRevision,
+      changes: { purpose: '并发更正' },
+    });
+    expect(concurrent).toMatchObject({ state: 'committed', metadataRevision: 2 });
+    await save.click();
+    await expect(editor.getByRole('alert')).toBeVisible();
+    await expect(editor.getByRole('textbox', { name: '显示名称', exact: true })).toHaveValue(draft);
+    expect(await client.call('library.attachment', { attachmentId: original.id })).toMatchObject({
+      name,
+      purpose: '并发更正',
+    });
+
+    // 在发送前撤掉真实写授权，释放原调用后必须由内核拒绝。
+    await armRpcGate(uiPage, 'library.editAttachment');
+    await save.click();
+    await expect
+      .poll(() => uiPage.evaluate(() => !!Reflect.get(globalThis, '__scholoomRpcGate')?.held))
+      .toBe(true);
+    await client.call('library.grant', {
+      read: true,
+      write: false,
+      send: false,
+      autoBackup: false,
+    });
+    await releaseRpcGate(uiPage);
+    await expect(editor.getByRole('alert')).toBeVisible();
+    await expect(save).toBeDisabled();
+    await expect(editor.getByRole('textbox', { name: '显示名称', exact: true })).toHaveValue(draft);
+    expect(
+      (await client.call('library.attachment', { attachmentId: original.id })).metadataRevision,
+    ).toBe(2);
+    await client.call('library.grant', { read: true, write: true, send: false, autoBackup: false });
+    await expect(save).toBeEnabled();
+
+    await editor.getByRole('textbox', { name: '查找目标文献', exact: true }).fill(targetPrefix);
+    await editor.getByRole('button', { name: '查找目标文献', exact: true }).click();
+    const options = editor.getByRole('button', { name: /^选择目标文献 / });
+    await expect(options).toHaveCount(25);
+    await editor.getByRole('button', { name: '下一页目标文献', exact: true }).click();
+    await expect(options).toHaveCount(2);
+    const selectedTitle = (await options.first().innerText()).trim();
+    await options.first().click();
+    await expect(
+      editor.getByRole('button', { name: '下一页目标文献', exact: true }),
+    ).toBeDisabled();
+    const target = (await client.call('library.list', { query: selectedTitle })).sources[0];
+    if (!target) throw new Error('缺少分页所选目标题录');
+
+    // 接收成功回执前切行；目标及原附件草稿不可互相覆盖。
+    await armRpcGate(uiPage, 'library.editAttachment', '', true);
+    await save.click();
+    await expect
+      .poll(() => uiPage.evaluate(() => !!Reflect.get(globalThis, '__scholoomRpcGate')?.held))
+      .toBe(true);
+    await selectSource(uiPage, panel, selectedTitle);
+    await releaseRpcGate(uiPage);
+    await expect(uiPage.getByRole('status', { name: '文献选择概况', exact: true })).toContainText(
+      selectedTitle,
+    );
+    const moved = await client.call('library.attachment', { attachmentId: original.id });
+    expect(moved).toMatchObject({
+      name: draft,
+      sourceId: target.id,
+      materialVersionId: original.materialVersionId,
+    });
+    // 再选同一行刷新实际列表，重开更正信息。
+    await selectSource(uiPage, panel, name);
+    await selectSource(uiPage, panel, selectedTitle);
+    await detail.getByRole('button', { name: `编辑信息 ${draft}`, exact: true }).click();
+    await expect(editor.getByRole('textbox', { name: '显示名称', exact: true })).toHaveValue(draft);
+    await expect(save).toBeEnabled();
+    await editor.getByRole('textbox', { name: '显示名称', exact: true }).focus();
+    await uiPage.keyboard.press('Tab');
+    await expect(editor.getByRole('textbox', { name: '用途', exact: true })).toBeFocused();
+    await expect(uiPage.getByRole('textbox', { name: '研究指令' })).toHaveValue(DRAFT);
   } finally {
     client.dispose();
     await rm(root, { recursive: true });

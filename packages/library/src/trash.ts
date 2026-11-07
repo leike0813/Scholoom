@@ -182,6 +182,43 @@ export class LibraryTrash {
     signal?.throwIfAborted();
     this.store.access(input.libraryId, true);
   }
+  private async redactAttachment(
+    id: string,
+    input: TrashInputs['library.changeTrash'],
+    signal?: AbortSignal,
+  ): Promise<void> {
+    let after = '';
+    for (;;) {
+      const rows = this.db
+        .select()
+        .from(tables.recordOperations)
+        .where(
+          and(
+            eq(tables.recordOperations.kind, 'attachment-edit'),
+            gt(tables.recordOperations.requestId, after),
+            sql`json_extract(${tables.recordOperations.request}, '$.attachmentId') = ${id}`,
+          ),
+        )
+        .orderBy(asc(tables.recordOperations.requestId))
+        .limit(100)
+        .all();
+      if (!rows.length) break;
+      this.db.transaction(() => {
+        for (const row of rows) {
+          after = row.requestId;
+          this.db
+            .update(tables.recordOperations)
+            .set({
+              request: JSON.stringify({ attachmentId: id, purged: true }),
+              requestHash: row.requestHash ?? requestFingerprint(JSON.parse(row.request)),
+            })
+            .where(eq(tables.recordOperations.requestId, row.requestId))
+            .run();
+        }
+      });
+      await this.cleanupYield(input, signal);
+    }
+  }
   private async redactBatches(
     target: TrashTarget,
     input: TrashInputs['library.changeTrash'],
@@ -248,7 +285,7 @@ export class LibraryTrash {
         .where(
           and(
             gt(tables.recordOperations.requestId, after),
-            sql`EXISTS (SELECT 1 FROM json_each(json_extract(${tables.recordOperations.request}, '$.changes')) WHERE json_extract(value, '$.sourceId') = ${id})`,
+            sql`EXISTS (SELECT 1 FROM json_each(CASE json_type(${tables.recordOperations.request}, '$.changes') WHEN 'array' THEN json_extract(${tables.recordOperations.request}, '$.changes') ELSE '[]' END) WHERE json_extract(value, '$.sourceId') = ${id})`,
           ),
         )
         .orderBy(asc(tables.recordOperations.requestId))
@@ -599,6 +636,7 @@ export class LibraryTrash {
           signal?.throwIfAborted();
           this.store.access(input.libraryId, true);
           await this.redactBatches({ kind: 'attachment', id: row.id }, input, signal);
+          await this.redactAttachment(row.id, input, signal);
           this.db.transaction(() => {
             if (record.target.kind === 'source')
               this.remember({

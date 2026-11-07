@@ -20,6 +20,7 @@ export interface FileTarget {
 export interface ResourceTarget {
   locator: ResourceLocator;
   name: string;
+  originalName?: string;
   openMode?: 'preview' | 'permanent';
   create?: boolean;
 }
@@ -114,6 +115,7 @@ export function attachmentResource(attachment: LibraryAttachment): ResourceTarge
       materialVersionId: attachment.materialVersionId,
     },
     name: attachment.name,
+    originalName: attachment.originalName,
   };
 }
 export function noteResource(note: LibraryNote, libraryId: string): ResourceTarget {

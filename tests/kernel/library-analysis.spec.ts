@@ -87,6 +87,41 @@ const test = base.extend<{ library: LibraryFixture }>({
   },
 });
 
+test('moving an attachment preserves historical analysis provenance without weakening new admission', async ({
+  library,
+}) => {
+  const input = library.input();
+  expect((await library.accept(input)).state).toBe('committed');
+  const batch = library.catalog.ingest({
+    batchId: randomUUID(),
+    json: JSON.stringify([{ title: 'New parent' }]),
+    version: 'published',
+    origin: 'move-analysis',
+  });
+  await expect
+    .poll(() => library.catalog.batch({ batchId: batch.id }).batch.state)
+    .toBe('completed');
+  const sourceId = library.catalog.batch({ batchId: batch.id }).entries[0]?.sourceId;
+  if (!sourceId) throw new Error('Missing target source');
+  expect(
+    library.catalog.editAttachment({
+      libraryId: library.libraryId,
+      requestId: randomUUID(),
+      attachmentId: library.attachment.id,
+      expectedRevision: 1,
+      changes: { sourceId },
+    }).state,
+  ).toBe('committed');
+  const result = await library.catalog.analysis({
+    libraryId: library.libraryId,
+    analysisId: input.analysisId,
+  });
+  expect(result.analysis.provenance).toEqual(input.provenance);
+  expect(result.analysis.sourceId).toBe(library.sourceId);
+  expect(result.sourceStatus.state).toBe('available');
+  expect((await library.accept(library.input())).state).toBe('rejected');
+});
+
 async function expectVersion(
   catalog: LiteratureCatalog,
   input: AcceptAnalysis,

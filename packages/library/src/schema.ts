@@ -1,6 +1,7 @@
 import type {
   AnalysisReceipt,
   AnalysisSummary,
+  AttachmentEditReceipt,
   LibraryAnalysis,
   LibraryBatch,
   LibraryCollection,
@@ -76,12 +77,19 @@ export const recordOperations = sqliteTable('record_operations', {
   request: text().notNull(),
   requestHash: text(),
   kind: text({
-    enum: ['authority', 'organization', 'organization-history', 'search-save', 'search-delete'],
+    enum: [
+      'authority',
+      'organization',
+      'organization-history',
+      'search-save',
+      'search-delete',
+      'attachment-edit',
+    ],
   })
     .notNull()
     .default('authority'),
   value: text({ mode: 'json' })
-    .$type<RecordReceipt | OrganizationReceipt | SearchReceipt>()
+    .$type<RecordReceipt | OrganizationReceipt | SearchReceipt | AttachmentEditReceipt>()
     .notNull(),
 });
 export const savedSearches = sqliteTable('saved_searches', {

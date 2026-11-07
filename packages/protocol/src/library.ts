@@ -9,6 +9,7 @@ import {
   citationStyleSchema,
 } from './editor.js';
 import { libraryAnalysisModuleOperations, libraryAnalysisOperations } from './library-analysis.js';
+import { libraryAttachmentDetailOperations } from './library-attachment-details.js';
 import { libraryFulltextOperations } from './library-fulltext.js';
 import { cslMetadataSchema } from './library-metadata.js';
 import { createLibraryNoteOperations } from './library-notes.js';
@@ -21,6 +22,7 @@ import { array, count, flag, id, object, page, text } from './schema.js';
 
 export * from './catalog-selection.js';
 export * from './library-analysis.js';
+export * from './library-attachment-details.js';
 export * from './library-fulltext.js';
 export {
   catalogEditorDates,
@@ -457,6 +459,8 @@ export const libraryAttachmentSchema = object(
     sourceId: id,
     materialVersionId: id,
     name: text,
+    originalName: text,
+    metadataRevision: count,
     purpose: id,
     storage: { enum: ['managed', 'linked'] },
     byteLength: count,
@@ -469,6 +473,8 @@ export const libraryAttachmentSchema = object(
     'sourceId',
     'materialVersionId',
     'name',
+    'originalName',
+    'metadataRevision',
     'purpose',
     'storage',
     'byteLength',
@@ -534,6 +540,7 @@ export const librarySchemas = {
   ...libraryFulltextOperations,
   ...libraryTrashOperations,
   ...libraryAnalysisOperations,
+  ...libraryAttachmentDetailOperations,
   'library.attachment': {
     semantics: { effect: 'read', returns: 'result', waitMs: 5000 },
     params: object({ attachmentId: id }, ['attachmentId']),
@@ -774,6 +781,8 @@ export type LibraryModuleOutputs = {
   >;
 };
 export const libraryToolMethods = [
+  'library.editAttachment',
+  'library.attachmentEditResult',
   'library.searchFulltext',
   'library.fulltextStatus',
   'library.prepareFulltext',

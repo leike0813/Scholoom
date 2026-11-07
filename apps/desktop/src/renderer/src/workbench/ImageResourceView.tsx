@@ -11,11 +11,13 @@ const byteLimit = 8 * 1024 * 1024;
 const chunkLimit = 256 * 1024;
 
 export function ImageResourceView({
+  formatName,
   resource,
   port,
   enabled,
   viewId,
 }: {
+  formatName: string;
   resource: ResourceDescriptor;
   port: WorkbenchResourcePort;
   enabled: boolean;
@@ -63,7 +65,7 @@ export function ImageResourceView({
       const request = ++generation;
       const current = () => !disposed && request === generation;
       void (async () => {
-        const extension = resource.name.split('.').at(-1)?.toLowerCase();
+        const extension = formatName.split('.').at(-1)?.toLowerCase();
         const mime =
           extension === 'png'
             ? 'image/png'
@@ -167,7 +169,7 @@ export function ImageResourceView({
       unsubscribe?.();
       release();
     };
-  }, [port, resource, enabled]);
+  }, [port, resource, enabled, formatName]);
 
   const item = useMemo<ContextItem | undefined>(
     () =>

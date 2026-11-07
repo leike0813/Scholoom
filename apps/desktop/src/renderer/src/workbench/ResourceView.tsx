@@ -53,21 +53,30 @@ export function ResourceView({
   const changed = useRef(onChanged);
   changed.current = onChanged;
   useEffect(() => () => port.cancelPending(), [port]);
-  const readerKind = target.locator.source === 'render' ? 'pdf' : readerKindForName(target.name);
+  const initialReaderKind =
+    target.locator.source === 'render'
+      ? 'pdf'
+      : readerKindForName(target.originalName ?? target.name);
   const [loaded, setLoaded] = useState<{
     resource: ResourceDescriptor;
     records?: ReadingRecordAdapter;
   }>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const readerKind =
+    target.locator.source === 'library'
+      ? loaded && ['pdf', 'epub', 'html', 'image'].includes(loaded.resource.format)
+        ? (loaded.resource.format as 'pdf' | 'epub' | 'html' | 'image')
+        : undefined
+      : initialReaderKind;
   const [reportSource, setReportSource] = useState(false);
   useEffect(() => {
-    if (loaded || !enabled || (!readerKind && target.locator.source !== 'library')) return;
+    if (loaded || !enabled || (!initialReaderKind && target.locator.source !== 'library')) return;
     return port.subscribe(() => setAttempt((value) => value + 1));
-  }, [loaded, enabled, readerKind, target.locator.source, port]);
+  }, [loaded, enabled, initialReaderKind, target.locator.source, port]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 权限通知重试尚未成功打开的资源。
   useEffect(() => {
-    if (!enabled || (!readerKind && target.locator.source !== 'library')) return;
+    if (!enabled || (!initialReaderKind && target.locator.source !== 'library')) return;
     let active = true;
     setLoaded(undefined);
     setError('');
@@ -106,7 +115,9 @@ export function ResourceView({
     return () => {
       active = false;
     };
-  }, [client, port, target, enabled, readerKind, attempt]);
+  }, [client, port, target, enabled, initialReaderKind, attempt]);
+  if (target.locator.source === 'library' && !loaded)
+    return error ? <p role="alert">{error}</p> : <p role="status">正在打开资源…</p>;
   if (!readerKind)
     return (
       <FileEditor
@@ -196,7 +207,13 @@ export function ResourceView({
       />
     );
   return readerKind === 'image' ? (
-    <ImageResourceView resource={loaded.resource} port={port} enabled={enabled} viewId={viewId} />
+    <ImageResourceView
+      resource={loaded.resource}
+      formatName={loaded.records?.attachment.originalName ?? loaded.resource.name}
+      port={port}
+      enabled={enabled}
+      viewId={viewId}
+    />
   ) : readerKind === 'pdf' ? (
     <PdfReader
       resource={loaded.resource}

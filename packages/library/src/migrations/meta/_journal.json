@@ -71,6 +71,13 @@
       "when": 1794100000000,
       "tag": "0009_fulltext",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1794200000000,
+      "tag": "0010_attachment_details",
+      "breakpoints": true
     }
   ]
 }
