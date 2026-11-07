@@ -5,8 +5,9 @@ import {
   type TrashTarget,
   validateTrash,
 } from '@scholoom/protocol';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { draftKey, readDraft, writeDraft } from '../drafts';
+import { Dialog } from '../shell/dialog';
 import { ConfirmAction } from '../shell/menu';
 
 type TrashChange = TrashInputs['library.changeTrash'];
@@ -88,13 +89,28 @@ const kindLabel: Record<TrashTarget['kind'], string> = {
   attachment: '附件',
   note: '笔记',
   analysis: '分析成果',
+  collection: '集合',
 };
 
 const subjectOf = (target: TrashTarget, title: string) =>
   title.trim() || `当前${kindLabel[target.kind]}`;
 
-const descriptionFor = (action: TrashActionKind, target: TrashTarget, title: string): string => {
+const descriptionFor = (
+  action: TrashActionKind,
+  target: TrashTarget,
+  title: string,
+  deleteItems = false,
+): string => {
   const subject = subjectOf(target, title);
+  if (target.kind === 'collection') {
+    if (action === 'trash')
+      return deleteItems
+        ? `确认将集合“${subject}”及其后代集合移到回收站，并回收树内活动成员题录？即使题录还属于其他集合也会被回收；恢复集合不会自动恢复这些题录。`
+        : `确认将集合“${subject}”及其后代集合移到回收站？集合树和成员关系会保留，成员题录、附件及材料仍可用，可从回收站恢复。`;
+    if (action === 'restore')
+      return `确认恢复集合“${subject}”及其后代集合？原身份、层级及成员归属会恢复；此前已回收的题录不会自动恢复。`;
+    return `确认永久删除集合“${subject}”及其后代集合？集合及当前成员关联会清理；成员题录、附件、笔记、分析成果、其他集合及删除历史保持，已有备份可能仍含原内容。`;
+  }
   if (target.kind === 'note' || target.kind === 'analysis')
     return action === 'trash'
       ? `确认将${kindLabel[target.kind]}“${subject}”移到回收站？正文及修订会保留以供恢复。`
@@ -118,12 +134,20 @@ const triggerLabel = (action: TrashActionKind) =>
   action === 'trash' ? '移到回收站' : action === 'restore' ? '恢复' : '永久删除';
 const confirmLabel = (action: TrashActionKind) =>
   action === 'trash' ? '确认移到回收站' : action === 'restore' ? '确认恢复' : '确认永久删除';
-const successText = (action: TrashActionKind) =>
-  action === 'trash'
-    ? '已移到回收站，可从回收站恢复。'
-    : action === 'restore'
-      ? '已恢复。'
-      : '已永久删除。';
+const successText = (action: TrashActionKind, target: TrashTarget, deleteItems: boolean) =>
+  target.kind === 'collection'
+    ? action === 'trash'
+      ? deleteItems
+        ? '集合树及所选成员题录已移到回收站。'
+        : '集合树已移到回收站，成员题录保持可用。'
+      : action === 'restore'
+        ? '集合树已恢复；已回收的题录不会自动恢复。'
+        : '集合树及成员关联已永久删除；题录和文件保持。'
+    : action === 'trash'
+      ? '已移到回收站，可从回收站恢复。'
+      : action === 'restore'
+        ? '已恢复。'
+        : '已永久删除。';
 
 function useLiveRef() {
   const live = useRef(true);
@@ -151,7 +175,7 @@ function TrashAction({
   client: KernelClient;
   libraryId: string;
   target: TrashTarget;
-  revision: number;
+  revision: number | undefined;
   title: string;
   writable: boolean;
   onChanged?: (() => void) | undefined;
@@ -166,8 +190,17 @@ function TrashAction({
   const [confirming, setConfirming] = useState(defaultConfirming && !saved.damaged && !saved.input);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>();
+  const [libraryRevision, setLibraryRevision] = useState<number>();
+  const [deleteItems, setDeleteItems] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const live = useLiveRef();
   const subject = subjectOf(target, title);
+  const cancelConfirmation = useCallback(() => {
+    setConfirming(false);
+    setDeleteItems(false);
+    setLibraryRevision(undefined);
+    requestAnimationFrame(() => trigger.current?.focus());
+  }, []);
 
   const settle = (input: TrashChange, receipt: TrashReceipt) => {
     if (
@@ -185,7 +218,9 @@ function TrashAction({
       clearRequest(key);
       setSaved({ damaged: false });
       setConfirming(false);
-      setNotice({ tone: 'success', text: successText(action) });
+      setDeleteItems(false);
+      setLibraryRevision(undefined);
+      setNotice({ tone: 'success', text: successText(action, target, input.deleteItems === true) });
       notifyChanged(onChanged);
       return;
     }
@@ -193,6 +228,8 @@ function TrashAction({
       clearRequest(key);
       setSaved({ damaged: false });
       setConfirming(false);
+      setDeleteItems(false);
+      setLibraryRevision(undefined);
       setNotice({
         tone: 'error',
         text: receipt.error.message || '操作被拒绝，请核对当前对象后重新开始。',
@@ -203,6 +240,8 @@ function TrashAction({
     }
     setSaved({ input, damaged: false });
     setConfirming(false);
+    setDeleteItems(false);
+    setLibraryRevision(undefined);
     setNotice({
       tone: 'waiting',
       text: receipt.error?.message
@@ -228,10 +267,38 @@ function TrashAction({
     }
   };
 
-  const start = () => {
-    if (busy || !writable || saved.damaged) return;
+  const prepareCollection = async () => {
+    setBusy(true);
     setNotice(undefined);
+    setLibraryRevision(undefined);
+    try {
+      const status = await client.call('library.status', {});
+      if (!live.current) return;
+      if (status.id !== libraryId)
+        throw new Error('当前文献库与集合不属于同一库，请重新读取集合。');
+      if (!status.read) throw new Error('当前文献库不可读取。');
+      if (!status.write) throw new Error('当前没有文献库写入权限，未创建回收请求。');
+      setLibraryRevision(status.revision);
+      setConfirming(true);
+    } catch (error) {
+      if (live.current) setNotice({ tone: 'error', text: messageOf(error) });
+    } finally {
+      if (live.current) setBusy(false);
+    }
+  };
+
+  const start = () => {
+    if (
+      busy ||
+      !writable ||
+      saved.damaged ||
+      (target.kind === 'collection' && revision === undefined)
+    )
+      return;
+    setNotice(undefined);
+    setDeleteItems(false);
     if (onPrepare) onPrepare();
+    else if (target.kind === 'collection') void prepareCollection();
     else setConfirming(true);
   };
 
@@ -242,14 +309,40 @@ function TrashAction({
       return;
     }
     if (busy) return;
-    const input: TrashChange = {
+    if (revision === undefined) {
+      setConfirming(false);
+      setNotice({ tone: 'error', text: '集合状态尚未读取，未提交回收请求。' });
+      return;
+    }
+    const base: TrashChange = {
       libraryId,
       requestId: crypto.randomUUID(),
       target,
       expectedRevision: revision,
       action,
     };
-    writeDraft(key, JSON.stringify({ input }));
+    if (target.kind === 'collection' && libraryRevision === undefined) {
+      setConfirming(false);
+      setNotice({ tone: 'error', text: '文献库范围尚未冻结，未提交回收请求。' });
+      return;
+    }
+    const input: TrashChange =
+      target.kind === 'collection'
+        ? {
+            ...base,
+            expectedLibraryRevision: libraryRevision as number,
+            ...(action === 'trash' ? { deleteItems } : {}),
+          }
+        : base;
+    const previous = readDraft(key);
+    if (!writeDraft(key, JSON.stringify({ input }))) {
+      writeDraft(key, previous);
+      setNotice({
+        tone: 'error',
+        text: '无法持久保存原请求，本次回收尚未发送；当前确认选择已保留。',
+      });
+      return;
+    }
     setSaved({ input, damaged: false });
     setConfirming(false);
     setNotice({ tone: 'waiting', text: '正在提交回收请求…' });
@@ -309,6 +402,25 @@ function TrashAction({
     }
   };
 
+  const collectionTrash = target.kind === 'collection' && action === 'trash';
+  const confirmationDescription = collectionTrash ? (
+    <>
+      {descriptionFor(action, target, title, deleteItems)}
+      <br />
+      <label>
+        <input
+          type="checkbox"
+          checked={deleteItems}
+          disabled={!writable || busy}
+          onChange={(event) => setDeleteItems(event.target.checked)}
+        />
+        同时回收集合树内的题录
+      </label>
+    </>
+  ) : (
+    descriptionFor(action, target, title)
+  );
+
   return (
     <div>
       {saved.damaged ? (
@@ -335,25 +447,49 @@ function TrashAction({
               type="button"
               className="btn"
               aria-label={`${notice?.restart ? '重新开始' : triggerLabel(action)} ${subject}`}
-              disabled={!writable || busy || confirming}
+              ref={trigger}
+              disabled={
+                !writable ||
+                busy ||
+                confirming ||
+                (target.kind === 'collection' && revision === undefined)
+              }
               onClick={start}
             >
               {notice?.restart ? '重新开始' : triggerLabel(action)}
             </button>
             {!writable ? <span className="empty-hint">需先授权库写入。</span> : null}
+            {target.kind === 'collection' && revision === undefined ? (
+              <span className="empty-hint">集合状态尚未读取，暂不能创建回收请求。</span>
+            ) : null}
           </div>
-          {confirming ? (
+          {confirming && target.kind === 'collection' ? (
+            <Dialog title={`${triggerLabel(action)}：${subject}`} onClose={cancelConfirmation}>
+              <ConfirmAction
+                description={confirmationDescription}
+                confirmLabel={confirmLabel(action)}
+                busy={busy || !writable}
+                onConfirm={confirm}
+                onCancel={cancelConfirmation}
+              />
+              {notice?.tone === 'error' ? (
+                <p className="business-error" role="alert">
+                  {notice.text}
+                </p>
+              ) : null}
+            </Dialog>
+          ) : confirming ? (
             <ConfirmAction
-              description={descriptionFor(action, target, title)}
+              description={confirmationDescription}
               confirmLabel={confirmLabel(action)}
               busy={busy || !writable}
               onConfirm={confirm}
-              onCancel={() => setConfirming(false)}
+              onCancel={cancelConfirmation}
             />
           ) : null}
         </>
       )}
-      {notice ? (
+      {notice && !(confirming && target.kind === 'collection') ? (
         <p
           className={notice.tone === 'error' ? 'business-error' : ''}
           role={notice.tone === 'error' ? 'alert' : 'status'}
@@ -377,14 +513,14 @@ export function TrashActions({
   client: KernelClient;
   libraryId: string;
   target: TrashTarget;
-  revision: number;
+  revision: number | undefined;
   title: string;
   writable: boolean;
   onChanged?: (() => void) | undefined;
 }) {
   return (
     <TrashAction
-      key={`${requestKey(client, libraryId, target, 'trash')}:${revision}`}
+      key={`${requestKey(client, libraryId, target, 'trash')}:${revision ?? 'pending'}`}
       client={client}
       libraryId={libraryId}
       target={target}

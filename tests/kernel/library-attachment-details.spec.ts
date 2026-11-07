@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { LiteratureCatalog, MaterialFiles } from '../../packages/library/dist/node.js';
+import type { TrashTarget } from '../../packages/protocol/dist/library.js';
 
 test('attachment information moves atomically while the original material and request remain stable', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-attachment-details-'));
@@ -307,7 +308,7 @@ test('a reading saved during reparenting uses the current parent and purge retai
     expect(reading.sourceId).toBe(sourceId);
     const actor = { kind: 'human', id: 'lifecycle-test' } as const;
     const trash = async (
-      target: { kind: 'source' | 'attachment' | 'note' | 'analysis'; id: string },
+      target: TrashTarget,
       expectedRevision: number,
       action: 'trash' | 'purge' | 'restore',
     ) => {

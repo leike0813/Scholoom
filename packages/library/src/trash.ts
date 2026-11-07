@@ -3,6 +3,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { failure } from '@scholoom/platform/node';
 import { type CallContext, OperationError } from '@scholoom/protocol/core';
 import {
+  collectionLimits,
+  type LibraryCollection,
+  type LibrarySource,
   type TrashInputs,
   type TrashOutputs,
   type TrashReceipt,
@@ -12,6 +15,7 @@ import {
 } from '@scholoom/protocol/library';
 import { and, asc, desc, eq, gt, ne, sql } from 'drizzle-orm';
 import type { LibraryAnalyses } from './analysis.js';
+import { readCollection } from './collection-state.js';
 import type { MaterialFiles } from './material-files.js';
 import type { LibraryNotes } from './notes.js';
 import { type LibraryStore, requestFingerprint } from './record-receipts.js';
@@ -22,6 +26,7 @@ type Store = {
   database(): LibraryStore;
   access(libraryId: string, write?: boolean): void;
   changed(): void;
+  revision(): number;
   materials: MaterialFiles;
   notes(): LibraryNotes;
   analyses(): LibraryAnalyses;
@@ -163,6 +168,173 @@ export class LibraryTrash {
       })
       .run();
     this.db.insert(tables.trashHistory).values({ key, value: record }).run();
+  }
+  private collectionChange(
+    input: TrashInputs['library.changeTrash'],
+    actor: CallContext['principal'],
+  ): TrashReceipt {
+    const { target, action } = input;
+    if (input.expectedLibraryRevision !== this.store.revision())
+      throw new OperationError('contentChanged', '集合及成员范围已变化，请重新确认。');
+    const current = this.record(target);
+    if (current?.state === 'purged' || current?.state === 'purging')
+      throw new OperationError('objectDeleted', '集合已永久删除。');
+    const root = this.db
+      .select()
+      .from(tables.collections)
+      .where(eq(tables.collections.id, target.id))
+      .get()?.value;
+    if (!root) throw new OperationError('notFound', '集合不存在。');
+    if (root.revision !== input.expectedRevision)
+      throw new OperationError('contentChanged', '集合已变化，请重新读取。');
+    if (action === 'trash' ? current?.state === 'trashed' : current?.state !== 'trashed')
+      throw new OperationError('invalidRequest', '集合当前状态不允许此操作。');
+    if (action === 'restore') {
+      const visited = new Set([root.id]);
+      let parent = root.parentId;
+      while (parent) {
+        if (visited.has(parent)) throw new OperationError('invalidRequest', '集合祖先关系成环。');
+        if (visited.size > collectionLimits.ancestors)
+          throw new OperationError('resourceLimit', '集合祖先超过核查预算。');
+        visited.add(parent);
+        try {
+          parent = readCollection(this.db, parent).parentId;
+        } catch (error) {
+          if (error instanceof OperationError && error.code === 'objectDeleted')
+            throw new OperationError('objectDeleted', '祖先集合尚不可用，请先核查并恢复祖先集合。');
+          throw error;
+        }
+      }
+    }
+
+    // UNION bounds cycles as well as the amount of materialized tree data.
+    const tree = this.db
+      .all<{ value: string }>(sql`WITH RECURSIVE tree(id) AS (
+      SELECT id FROM collections WHERE id = ${target.id}
+      UNION SELECT c.id FROM collections c JOIN tree t ON json_extract(c.value, '$.parentId') = t.id
+      LIMIT 1001
+    ) SELECT value FROM collections WHERE id IN (SELECT id FROM tree)`)
+      .map((row) => JSON.parse(row.value) as LibraryCollection);
+    if (tree.length > 1000) throw new OperationError('resourceLimit', '集合树超过本次1000项预算。');
+    const ids = new Set(tree.map((row) => row.id));
+    const members = this.db
+      .all<{ value: string; active: number }>(sql`SELECT value, active FROM sources
+      WHERE EXISTS (SELECT 1 FROM json_each(json_extract(sources.value, '$.collectionIds'))
+        WHERE value IN (SELECT value FROM json_each(${JSON.stringify([...ids])}))) LIMIT 1001`)
+      .map((row) => ({ value: JSON.parse(row.value) as LibrarySource, active: row.active === 1 }));
+    if (members.length > 1000)
+      throw new OperationError('resourceLimit', '集合成员超过本次1000项预算。');
+    const occurredAt = new Date().toISOString();
+    const records = tree.flatMap((collection) => {
+      const before = this.record({ kind: 'collection', id: collection.id });
+      if (before?.state === 'purged' || before?.state === 'purging')
+        throw new OperationError('objectDeleted', '集合树包含不可恢复对象。');
+      if (action === 'purge' && before?.state !== 'trashed')
+        throw new OperationError('contentChanged', '集合树含活动集合，请核查后重新决定清理范围。');
+      if (action !== 'purge' && (before?.state === 'trashed') === (action === 'trash')) return [];
+      const revision = collection.revision + 1;
+      if (!Number.isSafeInteger(revision))
+        throw new OperationError('resourceLimit', '集合修订达到上限。');
+      return [
+        {
+          collection,
+          record: {
+            target: { kind: 'collection' as const, id: collection.id },
+            title: collection.name,
+            revision,
+            state:
+              action === 'purge'
+                ? ('purged' as const)
+                : action === 'restore'
+                  ? ('active' as const)
+                  : ('trashed' as const),
+            actor,
+            occurredAt,
+            requestId: input.requestId,
+          },
+        },
+      ];
+    });
+    const changedIds = new Set(records.map((row) => row.collection.id));
+    const changes = members.flatMap((member) => {
+      if (
+        !member.value.collectionIds.some((id) => changedIds.has(id)) &&
+        !(action === 'trash' && input.deleteItems && member.active)
+      )
+        return [];
+      const deletion = this.record({ kind: 'source', id: member.value.id });
+      if (deletion?.state === 'purging' || deletion?.state === 'purged')
+        throw new OperationError('objectDeleted', '成员正在永久清理，请完成原清理后再操作集合。');
+      const before = member.value;
+      const revision = before.revision + 1;
+      if (!Number.isSafeInteger(revision))
+        throw new OperationError('resourceLimit', '题录修订达到上限。');
+      return [
+        {
+          ...member,
+          after: {
+            ...before,
+            revision,
+            updatedAt: occurredAt,
+            collectionIds:
+              action === 'purge'
+                ? before.collectionIds.filter((id) => !ids.has(id))
+                : before.collectionIds,
+          },
+        },
+      ];
+    });
+    for (const { collection, record } of records) {
+      if (action === 'purge')
+        this.db.delete(tables.collections).where(eq(tables.collections.id, collection.id)).run();
+      else
+        this.db
+          .update(tables.collections)
+          .set({ value: { ...collection, revision: record.revision } })
+          .where(eq(tables.collections.id, collection.id))
+          .run();
+      this.remember(record);
+    }
+    for (const { value: before, after, active } of changes) {
+      const trashMember = action === 'trash' && input.deleteItems === true && active;
+      this.db.insert(tables.history).values({ sourceId: before.id, value: before }).run();
+      this.db
+        .update(tables.sources)
+        .set({ value: after, active: trashMember ? false : active })
+        .where(eq(tables.sources.id, before.id))
+        .run();
+      if (trashMember)
+        this.remember({
+          target: { kind: 'source', id: before.id },
+          title: before.metadata.title.slice(0, 512),
+          revision: after.revision,
+          state: 'trashed',
+          actor,
+          occurredAt,
+          requestId: input.requestId,
+        });
+      else {
+        const deletion = this.record({ kind: 'source', id: before.id });
+        if (deletion)
+          this.remember({
+            ...deletion,
+            revision: after.revision,
+            actor,
+            occurredAt,
+            requestId: input.requestId,
+          });
+      }
+    }
+    const record = records.find((row) => row.collection.id === target.id)?.record;
+    if (!record) throw new OperationError('invalidRequest', '集合状态没有变化。');
+    const result: TrashReceipt = {
+      libraryId: input.libraryId,
+      requestId: input.requestId,
+      state: 'committed',
+      record,
+    };
+    this.save(input, result);
+    return result;
   }
   private clearAttachment(id: string): void {
     this.db
@@ -364,6 +536,12 @@ export class LibraryTrash {
       if (previous) return previous;
       try {
         const { target, action } = input;
+        if (input.deleteItems !== undefined && (target.kind !== 'collection' || action !== 'trash'))
+          throw new OperationError('invalidRequest', '连同条目回收只用于集合回收。');
+        if (input.expectedLibraryRevision !== undefined && target.kind !== 'collection')
+          throw new OperationError('invalidRequest', '此对象不接受集合范围依据。');
+        if (target.kind === 'collection')
+          return this.db.transaction(() => this.collectionChange(input, actor));
         const current = this.record(target);
         if (current?.state === 'purging' && action === 'purge') {
           if (current.revision !== input.expectedRevision)

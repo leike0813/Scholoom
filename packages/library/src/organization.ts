@@ -10,6 +10,7 @@ import {
   validateOrganization,
 } from '@scholoom/protocol/library';
 import { eq } from 'drizzle-orm';
+import { mergeCollectionIds } from './collection-state.js';
 import { type LibraryStore, type RecordKind, RecordReceipts } from './record-receipts.js';
 import type {
   OrganizationFields as Fields,
@@ -149,6 +150,11 @@ export class OrganizationEditor {
       throw new OperationError('contentChanged', '题录已变化，请重新读取。');
     if (change.tags !== undefined) this.store.tags(change.tags);
     if (change.collectionIds !== undefined) this.store.collections(change.collectionIds);
+    if (change.collectionIds !== undefined)
+      change = {
+        ...change,
+        collectionIds: mergeCollectionIds(this.db, before.collectionIds, change.collectionIds),
+      };
     const old: Fields = {},
       next: Fields = {};
     for (const field of fields) {

@@ -82,6 +82,7 @@ export function TrashSection({
                   <div className="catalog-section-header">
                     <span>{record.title}</span>
                     {record.target.kind === 'analysis' ? <span>分析成果</span> : null}
+                    {record.target.kind === 'collection' ? <span>集合</span> : null}
                     <span>{stateLabel[record.state]}</span>
                   </div>
                   <p>{shownTime(record.occurredAt)}</p>

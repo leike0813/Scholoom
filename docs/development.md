@@ -370,6 +370,8 @@ Agent摄取和显式接续在每项写入前复查原执行、原项目信任及
 
 集合导航的“编辑”提供名称及父关系更正，分层选父每页25项，可明确回根。`library.collection({libraryId,collectionId})`精确读取；`library.editCollection`按原库、原集合、`expectedRevision`及稳定`requestId`原子提交名称／父项，`changes.parentId:null`回根、省略保持；`library.collectionEditResult`只读核原结果。`library.saveCollection`仅创建，不再接受id覆盖已有集合。更正保集合、直接子集合和题录成员身份，保存搜索继续按原集合查询，不改材料或题录修订。旧修订、错库、撤权、自环／后代环或不存在的父项拒绝；祖先核查最多1000项，超限resourceLimit。`library.collections`可显式带libraryId和observedLibraryRevision，返回libraryRevision，旧分页依据变化要求重查。
 
+集合生命周期复用`library.changeTrash/trash/trashHistory/trashResult`，目标为`collection`；提交同时带集合`expectedRevision`和确认时`expectedLibraryRevision`。普通回收与恢复作用于集合树，保原身份、层级和成员关系；正常读取与成员投影排除回收集合，题名／标签和活动成员编辑保留隐藏归属。仅集合trash允许显式`deleteItems:true`，同时回收活动成员题录，即使条目另属其他集合；集合恢复不自动恢复题录。永久清理原子删除集合树及当前成员关联，不删除题录或文件。成员投影变化推进题录修订，旧草稿与旧撤销不能覆盖恢复后的归属；每次集合及成员分别最多1000项，超限明确拒绝、不拆分。回收状态沿原表及备份保存，无物理schema变更；定向领域入口为`tests/kernel/library-collection-trash.spec.ts`，产品入口复用原回收站双宿主夹具。
+
 库v11→v12使用`0011_collection_details`给所有已有集合补`revision:1`，保`before-migration-v11.sqlite`。更正实际变化才递增集合及库修订，unchanged／rejected回执也同事务持久并纳入重启后的自动备份；独立副本保结构和修订但拒绝认领原库请求。人工不依赖harness，Agent另核原信任、执行和库send。未知期间持久保稿和原请求、禁另起保存，notFound只说明暂未查到；折叠、切集合及迟到回执保护后续输入。诊断用精确集合、结构化回执及其before／after／actor，产品页面不展示原始协议。域／RPC入口为`tests/kernel/library-collection-details*.spec.ts`，静态双宿主入口为`tests/fixtures/library-collection-details/playwright.config.ts`，实际证据及依赖现场限制见[交付记录](../openspec/changes/archive/2026-11-07-edit-library-collection-details/delivery.md)。
 
 本地材料通过文献库 tab 输入本机绝对路径批量摄取，每次最多100份，单文件最多128MiB。默认复制到库私有材料目录，也可显式只登记外链；原文件保留。可以添加到既有题录并标明用途，未选题录时按文件名建立待核对候选，不猜测 DOI 或发表版本。附件登记与实际可读分开：详情按页核对文件状态，原字节按引用分段读取，每段最多256KiB。

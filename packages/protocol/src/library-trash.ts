@@ -6,7 +6,7 @@ import { count, id, object, page, text } from './schema.js';
 const revision = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } as const;
 const target = object(
   {
-    kind: { enum: ['source', 'attachment', 'note', 'analysis'] },
+    kind: { enum: ['source', 'attachment', 'note', 'analysis', 'collection'] },
     id,
   },
   ['kind', 'id'],
@@ -61,16 +61,37 @@ const trashListResult = object(
   },
   ['records'],
 );
-const changeParams = object(
-  {
-    libraryId: id,
-    requestId: id,
-    target,
-    expectedRevision: revision,
-    action: { enum: ['trash', 'restore', 'purge'] },
-  },
-  ['libraryId', 'requestId', 'target', 'expectedRevision', 'action'],
-);
+const changeParams = {
+  ...object(
+    {
+      libraryId: id,
+      requestId: id,
+      target,
+      expectedRevision: revision,
+      expectedLibraryRevision: revision,
+      deleteItems: { type: 'boolean' },
+      action: { enum: ['trash', 'restore', 'purge'] },
+    },
+    ['libraryId', 'requestId', 'target', 'expectedRevision', 'action'],
+  ),
+  allOf: [
+    {
+      if: {
+        properties: { target: { type: 'object', properties: { kind: { const: 'collection' } } } },
+      },
+      // biome-ignore lint/suspicious/noThenProperty: JSON Schema conditional keyword.
+      then: { required: ['expectedLibraryRevision'] },
+      else: {
+        not: { anyOf: [{ required: ['expectedLibraryRevision'] }, { required: ['deleteItems'] }] },
+      },
+    },
+    {
+      if: { required: ['deleteItems'] },
+      // biome-ignore lint/suspicious/noThenProperty: JSON Schema conditional keyword.
+      then: { properties: { action: { const: 'trash' } } },
+    },
+  ],
+} as const;
 
 export const libraryTrashOperations = {
   'library.changeTrash': {

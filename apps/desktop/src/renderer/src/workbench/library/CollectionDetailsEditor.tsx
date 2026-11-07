@@ -9,6 +9,7 @@ import { workbenchInstanceId } from '../context-drafts';
 import { draftKey, readDraft, subscribeDraft, writeDraft } from '../drafts';
 import { ConfirmAction } from '../shell/menu';
 import { CollectionBrowser, type CollectionPath } from './CollectionBrowser';
+import { TrashActions } from './TrashActions';
 
 const NAME_LIMIT = 200;
 
@@ -636,6 +637,18 @@ export function CollectionDetailsEditor({
           />
         ) : null}
       </fieldset>
+      <section aria-label="集合回收" className="catalog-section">
+        <p className="catalog-section-header">集合回收</p>
+        <TrashActions
+          client={client}
+          libraryId={libraryId}
+          target={{ kind: 'collection', id: collectionId }}
+          revision={draft?.expectedRevision}
+          title={draft?.baseName || collectionName}
+          writable={enabled && readable && writable}
+          onChanged={() => onChanged(collectionId)}
+        />
+      </section>
     </section>
   );
 }

@@ -45,6 +45,7 @@ import {
   attachmentStateExpression,
   CatalogQuery,
 } from './catalog-query.js';
+import { mergeCollectionIds, readCollection, visibleCollectionIds } from './collection-state.js';
 import { CollectionEditor } from './collections.js';
 import { contentDirectory } from './content-files.js';
 import type { DocumentMethod, DocumentRequest } from './document-parser.js';
@@ -211,6 +212,7 @@ export class LiteratureCatalog {
     this.trashStore = new LibraryTrash({
       database: () => this.db,
       access: (id, write) => this.recordAccess(id, write),
+      revision: () => this.status().revision,
       changed: () => this.changed(),
       materials: this.materials,
       notes: () => this.noteStore,
@@ -749,6 +751,7 @@ export class LiteratureCatalog {
     return {
       ...source,
       ...states,
+      collectionIds: visibleCollectionIds(this.db, source.collectionIds),
     };
   }
   list(input: LibraryInputs['library.list']): LibraryOutputs['library.list'] {
@@ -810,9 +813,7 @@ export class LiteratureCatalog {
     return value;
   }
   private validateCollections(ids: string[]): void {
-    for (const id of ids)
-      if (!this.db.select().from(tables.collections).where(eq(tables.collections.id, id)).get())
-        throw new OperationError('notFound', '目标集合不存在。');
+    for (const id of ids) readCollection(this.db, id);
   }
   private validateSource(source: LibrarySource): void {
     this.validateMetadata(source.metadata);
@@ -850,7 +851,6 @@ export class LiteratureCatalog {
     this.check('read');
     this.check('write');
     this.validateMetadata(input.metadata);
-    this.validateCollections(input.collectionIds);
     this.validateTags(input.tags);
     return this.db.transaction(() => {
       const before = this.source(input.sourceId);
@@ -880,7 +880,7 @@ export class LiteratureCatalog {
         metadata: input.metadata,
         metadataOrigin: 'provided',
         tags: input.tags,
-        collectionIds: input.collectionIds,
+        collectionIds: mergeCollectionIds(this.db, before.collectionIds, input.collectionIds),
         relatedIds: input.relatedIds,
         revision: before.revision + 1,
         updatedAt: timestamp(),

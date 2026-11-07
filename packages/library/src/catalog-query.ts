@@ -12,6 +12,7 @@ import {
   validateLibrarySearch,
 } from '@scholoom/protocol/library';
 import { and, asc, desc, eq, or, type SQL, sql } from 'drizzle-orm';
+import { readCollection, visibleCollectionIds } from './collection-state.js';
 import type { LibraryStore } from './record-receipts.js';
 import * as tables from './schema.js';
 
@@ -61,15 +62,7 @@ export class CatalogQuery {
       const condition = pending.pop();
       if (!condition) continue;
       if ('conditions' in condition && condition.conditions) pending.push(...condition.conditions);
-      else if (
-        condition.field === 'collectionId' &&
-        !this.db
-          .select({ id: tables.collections.id })
-          .from(tables.collections)
-          .where(eq(tables.collections.id, String(condition.value)))
-          .get()
-      )
-        throw new OperationError('notFound', '查询条件引用的集合不存在。');
+      else if (condition.field === 'collectionId') readCollection(this.db, String(condition.value));
     }
   }
   private predicate(condition: CatalogCondition): SQL {
@@ -191,6 +184,7 @@ export class CatalogQuery {
       if (!states) continue;
       const source = {
         ...row.value,
+        collectionIds: visibleCollectionIds(this.db, row.value.collectionIds),
         attachmentState: states.attachmentState as LibrarySource['attachmentState'],
         analysisState: states.analysisState as LibrarySource['analysisState'],
       };
@@ -209,6 +203,7 @@ export class CatalogQuery {
     };
   }
   list(input: LibraryInputs['library.list']): LibraryOutputs['library.list'] {
+    if (input.collectionId) readCollection(this.db, input.collectionId);
     return this.page({ version: 1 }, input.offset ?? 0, input.limit ?? 25, input);
   }
   search(input: LibrarySearchInputs['library.search']): LibrarySearchOutputs['library.search'] {

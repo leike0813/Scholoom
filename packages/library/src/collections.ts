@@ -9,7 +9,8 @@ import {
   type LibraryOutputs,
   validateLibrary,
 } from '@scholoom/protocol/library';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
+import { activeCollection, readCollection } from './collection-state.js';
 import { type LibraryStore, RecordReceipts } from './record-receipts.js';
 import * as tables from './schema.js';
 
@@ -45,13 +46,7 @@ export class CollectionEditor {
     this.store.access((input as { libraryId?: string }).libraryId, write);
   }
   private get(id: string): LibraryCollection {
-    const row = this.db
-      .select()
-      .from(tables.collections)
-      .where(eq(tables.collections.id, id))
-      .get();
-    if (!row) throw new OperationError('notFound', '集合不存在。');
-    return row.value;
+    return readCollection(this.db, id);
   }
   private parent(id: string, parentId?: string) {
     const visited = new Set([id]);
@@ -71,6 +66,7 @@ export class CollectionEditor {
   }
   list(input: LibraryInputs['library.collections']): LibraryOutputs['library.collections'] {
     this.check('library.collections', input);
+    if (input.parentId) this.get(input.parentId);
     const revision = this.store.revision();
     if (input.observedLibraryRevision !== undefined && input.observedLibraryRevision !== revision)
       throw new OperationError('contentChanged', '集合分页依据已变化，请重新查询。');
@@ -80,9 +76,12 @@ export class CollectionEditor {
       .select()
       .from(tables.collections)
       .where(
-        input.parentId === undefined
-          ? undefined
-          : sql`json_extract(${tables.collections.value}, '$.parentId') IS ${input.parentId}`,
+        and(
+          activeCollection(sql`${tables.collections.id}`),
+          input.parentId === undefined
+            ? undefined
+            : sql`json_extract(${tables.collections.value}, '$.parentId') IS ${input.parentId}`,
+        ),
       )
       .orderBy(tables.collections.id)
       .offset(offset)
