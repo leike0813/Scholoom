@@ -95,6 +95,8 @@ Agent、能力子执行与 PDF 共用宿主持有的进程容量，默认活动 
 
 题录与附件回收经 `library.changeTrash/trash/trashHistory/trashResult` 共用同一库。宿主绑定操作者，普通读取与异步返回均核对删除状态；`objectDeleted` 后 Agent 查询删除事实并等待用户选择，不替换引用。回收后再摄取使用新身份，恢复保留原身份并拒绝活动对象冲突。v5→v6迁移保留旧数据和受保护副本。永久删除先持久保存 `purging`／`pending`，有界清理自有文件、业务正文及历史，保留必要删除事实与请求幂等；中断后查询原回执，用户明确接续原请求。独立备份使用新库身份，旧请求只查询；副本可明确创建自己的清理请求。外链原文件及既有备份保持，不承诺安全擦除。
 
+相关题录继续使用`relatedIds`和原`library.update`统一修订保存，互反且非传递，既有版本关联保持。回收对端时保留关系，普通更正不新增回收关系；永久清理在最终数据库事务清理入向边并保存对端历史，回收站当前修订与原删除历史分开投影。相关文献分区展开后按页取题名，查找独立于主列表，跨页选择进入同一草稿；单条定位保留原列表条件、页码和两端草稿，返回重读原范围。定位期间不虚构搜索范围贡献，模型继续经原库端口核查题录。原update没有持久请求回执，传输未知保原修订与草稿，不根据当前值猜测原请求结果。验收入口为`tests/kernel/literature-catalog.spec.ts`、`library-trash.spec.ts`及`tests/fixtures/library-related-items/playwright.config.ts`；实际结果沿[本片交付](../openspec/changes/add-library-related-items-workbench/delivery.md)。
+
 回收工作台入口在题录／附件行和分页回收站，具体契约与当前验证见[回收交付](../openspec/changes/archive/2026-11-04-add-library-trash-and-recovery/delivery.md)。定向测试为 `library-trash.spec.ts`、`library-trash-rpc.spec.ts` 和迁移用例。冻结产品构建后的双宿主验证使用 `node node_modules/@playwright/test/cli.js test --config tests/fixtures/library-trash/playwright.config.ts`；该配置建立隔离数据目录，默认在6391端口复用产品静态服务并由 teardown 收尾，不启动开发服务器。
 
 `ManagedCommands.start/cancel` 使用宿主登记的工作区和有界观察端口，启动意图先确认，输出分片确认后放行，`started` 不代表应用 ready；日志、退出和 `stopped` 分别核对，观察失败保留原占用。有限长时限由 `command-deadline` 分段，null 无总期限。宿主私有`launchInput`只经有界stdin供应并在发送前再次核对授权，产品参数不能颁发凭据。`HostConnection`复用此机制提供独立认证listener／双向RPC／应用ready及正常shutdown；消费端口在装配时注入，不依赖programs或BBT业务。定向入口为`host-connection.spec.ts`、`command-observation.spec.ts`、`managed-commands.spec.ts`。

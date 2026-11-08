@@ -211,6 +211,86 @@ test('same explicit version reuses identity, fills gaps and preserves conflicts 
   }
 });
 
+test('related papers stay reciprocal and non-transitive while a trashed peer does not block editing', async () => {
+  const f = await fixture();
+  try {
+    const batch = await ingest(f.catalog, [{ title: 'A' }, { title: 'B' }, { title: 'C' }]);
+    const [a, b, c] = batch.entries.map((entry) => entry.sourceId as string);
+    if (!a || !b || !c) throw new Error('Missing related paper fixtures');
+    const edit = (id: string, relatedIds: string[]) =>
+      f.catalog.update({ ...f.catalog.get(id), sourceId: id, relatedIds });
+    edit(a, [b]);
+    edit(b, [a, c]);
+    expect(f.catalog.get(a).relatedIds).toEqual([b]);
+    expect(f.catalog.get(c).relatedIds).toEqual([b]);
+    const stale = f.catalog.get(a);
+    const peer = f.catalog.get(b);
+    const libraryId = f.catalog.status().id;
+    const change = (action: 'trash' | 'restore', revision: number) =>
+      f.catalog.changeTrash(
+        {
+          libraryId,
+          requestId: randomUUID(),
+          target: { kind: 'source', id: b },
+          action,
+          expectedRevision: revision,
+        },
+        actor,
+      );
+    expect(await change('trash', peer.revision)).toMatchObject({ state: 'committed' });
+    const updated = f.catalog.update({
+      ...stale,
+      sourceId: a,
+      metadata: { ...stale.metadata, title: 'Edited A' },
+    });
+    expect(updated).toMatchObject({ relatedIds: [b], metadata: { title: 'Edited A' } });
+    expect(await change('restore', peer.revision + 1)).toMatchObject({ state: 'committed' });
+    expect(f.catalog.get(b).relatedIds).toEqual([a, c]);
+    edit(a, []);
+    expect(f.catalog.get(b).relatedIds).toEqual([c]);
+    expect(() => f.catalog.update({ ...stale, sourceId: a })).toThrow(
+      expect.objectContaining({ code: 'contentChanged' }),
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test('related capacity failures and revoked writes preserve both ends and source history', async () => {
+  const f = await fixture();
+  try {
+    const batch = await ingest(
+      f.catalog,
+      Array.from({ length: 102 }, (_, i) => ({ title: `Capacity ${i}` })),
+    );
+    const ids = f.catalog
+      .batch({ batchId: batch.batch.id, limit: 100 })
+      .entries.map((entry) => entry.sourceId as string);
+    const rest = f.catalog.batch({ batchId: batch.batch.id, offset: 100, limit: 100 }).entries;
+    const centerId = ids[0] as string;
+    const outsiderId = rest[1]?.sourceId as string;
+    const peers = [...ids.slice(1), rest[0]?.sourceId as string];
+    f.catalog.update({ ...f.catalog.get(centerId), sourceId: centerId, relatedIds: peers });
+    const center = f.catalog.get(centerId),
+      outsider = f.catalog.get(outsiderId);
+    const revision = f.catalog.status().revision;
+    expect(() =>
+      f.catalog.update({ ...outsider, sourceId: outsiderId, relatedIds: [centerId] }),
+    ).toThrow(expect.objectContaining({ code: 'resourceLimit' }));
+    expect(f.catalog.get(centerId)).toEqual(center);
+    expect(f.catalog.get(outsiderId)).toEqual(outsider);
+    expect(f.catalog.status().revision).toBe(revision);
+    expect(f.catalog.history({ sourceId: outsiderId }).sources).toEqual([]);
+    f.catalog.grant({ read: true, write: false, send: false, autoBackup: false });
+    expect(() => f.catalog.update({ ...center, sourceId: centerId, relatedIds: [] })).toThrow(
+      expect.objectContaining({ code: 'permissionDenied' }),
+    );
+    expect(f.catalog.get(centerId).relatedIds).toHaveLength(100);
+  } finally {
+    await f.close();
+  }
+});
+
 test('batch receipts survive partial failures, replay and permission interruption', async () => {
   const f = await fixture();
   try {

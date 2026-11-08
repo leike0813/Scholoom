@@ -31,6 +31,7 @@ type Store = {
   notes(): LibraryNotes;
   analyses(): LibraryAnalyses;
   discardIndex(kind: 'source' | 'attachment' | 'note' | 'analysis', id: string): void;
+  eraseRelations(id: string): void;
 };
 
 /** Object lifecycle and deletion evidence share the library transaction and authority. */
@@ -111,7 +112,16 @@ export class LibraryTrash {
       .offset(offset)
       .all();
     return {
-      records: rows.slice(0, limit).map((r) => r.value),
+      records: rows.slice(0, limit).map((r) => {
+        const record = r.value;
+        if (record.target.kind !== 'source' || record.state !== 'trashed') return record;
+        const source = this.db
+          .select({ value: tables.sources.value })
+          .from(tables.sources)
+          .where(eq(tables.sources.id, record.target.id))
+          .get();
+        return source ? { ...record, revision: source.value.revision } : record;
+      }),
       ...(rows.length > limit ? { nextOffset: offset + limit } : {}),
     };
   }
@@ -580,6 +590,7 @@ export class LibraryTrash {
     }
   }
   private clearSource(id: string): void {
+    this.store.eraseRelations(id);
     this.db.delete(tables.history).where(eq(tables.history.sourceId, id)).run();
     this.db.delete(tables.originalRecords).where(eq(tables.originalRecords.sourceId, id)).run();
     this.db.delete(tables.recordHistory).where(eq(tables.recordHistory.sourceId, id)).run();
@@ -899,6 +910,8 @@ export class LibraryTrash {
         await this.redactBatches(record.target, input, signal);
       if (record.target.kind === 'source') await this.redactSource(record.target.id, input, signal);
       receipt = this.db.transaction<TrashReceipt>(() => {
+        this.store.access(input.libraryId, true);
+        signal?.throwIfAborted();
         if (record.target.kind === 'source') this.clearSource(record.target.id);
         const final = { ...record, state: 'purged' as const, occurredAt: new Date().toISOString() };
         this.remember(final);

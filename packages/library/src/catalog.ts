@@ -57,6 +57,7 @@ import { OrganizationEditor } from './organization.js';
 import { RecordReceipts, requestFingerprint } from './record-receipts.js';
 import { SavedSearches } from './saved-searches.js';
 import * as tables from './schema.js';
+import { SourceRelations } from './source-relations.js';
 import { LibraryTrash } from './trash.js';
 
 type FileItem = { path: string; id: string; materialVersionId: string; sourceId: string | null };
@@ -107,6 +108,12 @@ export class LiteratureCatalog {
   private readonly trashStore: LibraryTrash;
   private readonly noteStore: LibraryNotes;
   private readonly analysisStore: LibraryAnalyses;
+  private readonly relations = new SourceRelations({
+    database: () => this.db,
+    active: (id) => {
+      this.source(id);
+    },
+  });
   private readonly fulltext = new LibraryFulltext({
     database: () => {
       if (!this.database) throw new OperationError('unavailable', '文献库未打开。');
@@ -240,6 +247,7 @@ export class LiteratureCatalog {
       notes: () => this.noteStore,
       analyses: () => this.analysisStore,
       discardIndex: (kind, id) => this.fulltext.discard(kind, id),
+      eraseRelations: (id) => this.relations.erase(id),
     });
     this.noteStore = new LibraryNotes({
       directory: this.directory,
@@ -888,9 +896,8 @@ export class LiteratureCatalog {
       const before = this.source(input.sourceId);
       if (before.revision !== input.revision)
         throw new OperationError('contentChanged', '题录已变化，请重新读取。');
-      if (input.relatedIds.includes(before.id))
-        throw new OperationError('invalidRequest', '版本不能关联自身。');
-      for (const id of input.relatedIds) this.source(id);
+      if (!Number.isSafeInteger(before.revision + 1))
+        throw new OperationError('resourceLimit', '题录修订达到上限。');
       const duplicate =
         doiOf(input.metadata) && before.version !== 'unspecified'
           ? this.db
@@ -917,21 +924,8 @@ export class LiteratureCatalog {
         revision: before.revision + 1,
         updatedAt: timestamp(),
       };
-      for (const id of new Set([...before.relatedIds, ...after.relatedIds])) {
-        const related = this.source(id),
-          include = after.relatedIds.includes(id);
-        const ids = related.relatedIds.filter((item) => item !== before.id);
-        if (include) ids.push(before.id);
-        if (!isDeepStrictEqual(ids, related.relatedIds)) {
-          this.remember(related);
-          this.writeSource({
-            ...related,
-            relatedIds: ids,
-            revision: related.revision + 1,
-            updatedAt: timestamp(),
-          });
-        }
-      }
+      this.validateSource(after);
+      after.relatedIds = this.relations.reconcile(before, input.relatedIds);
       this.remember(before);
       this.writeSource(after);
       this.changed();

@@ -31,6 +31,137 @@ async function ingest(catalog: LiteratureCatalog) {
   return catalog.get(id);
 }
 
+test('permanent source cleanup removes incoming relations from active and recoverable peers', async () => {
+  const { catalog, root } = await setup();
+  try {
+    const batch = catalog.ingest({
+      batchId: randomUUID(),
+      json: JSON.stringify([{ title: 'A' }, { title: 'B' }, { title: 'C' }]),
+      version: 'unspecified',
+      origin: 'relations',
+    });
+    await expect.poll(() => catalog.batch({ batchId: batch.id }).batch.state).toBe('completed');
+    const [a, b, c] = catalog
+      .batch({ batchId: batch.id })
+      .entries.map((entry) => entry.sourceId as string);
+    if (!a || !b || !c) throw new Error('Missing related paper fixtures');
+    catalog.update({ ...catalog.get(b), sourceId: b, relatedIds: [a, c] });
+    const stale = catalog.get(a);
+    const libraryId = catalog.status().id;
+    const change = (id: string, revision: number, action: 'trash' | 'restore' | 'purge') =>
+      catalog.changeTrash(
+        {
+          libraryId,
+          requestId: randomUUID(),
+          target: { kind: 'source', id },
+          expectedRevision: revision,
+          action,
+        },
+        actor,
+      );
+    const hidden = await change(c, catalog.get(c).revision, 'trash');
+    expect(hidden.state).toBe('committed');
+    const trashed = await change(b, catalog.get(b).revision, 'trash');
+    expect(trashed.state).toBe('committed');
+    const backup = await catalog.backup();
+    const purged = await change(
+      b,
+      trashed.state === 'committed' ? trashed.record.revision : 0,
+      'purge',
+    );
+    expect(purged).toMatchObject({ state: 'committed', record: { state: 'purged' } });
+    expect(catalog.get(a).relatedIds).toEqual([]);
+    expect(catalog.get(a).revision).toBe(stale.revision + 1);
+    expect(() => catalog.update({ ...stale, sourceId: a })).toThrow(
+      expect.objectContaining({ code: 'contentChanged' }),
+    );
+    expect(catalog.history({ sourceId: a }).sources[0]?.relatedIds).toEqual([b]);
+    const hiddenRevision = catalog.trashHistory({ libraryId, target: { kind: 'source', id: c } })
+      .records[0]?.revision as number;
+    const recoverable = catalog
+      .trash({ libraryId })
+      .records.find((record) => record.target.id === c);
+    expect(recoverable?.revision).toBe(hiddenRevision + 1);
+    expect(await change(c, recoverable?.revision as number, 'restore')).toMatchObject({
+      state: 'committed',
+    });
+    expect(catalog.get(c).relatedIds).toEqual([]);
+    const copy = await catalog.restore(backup.id, join(root, 'restored-relations'));
+    const restored = new LiteratureCatalog(copy.directory, () => {});
+    await restored.initialize();
+    try {
+      expect(restored.get(a).relatedIds).toEqual([b]);
+      expect(restored.status().id).not.toBe(libraryId);
+    } finally {
+      await restored.close();
+    }
+  } finally {
+    await catalog.close();
+  }
+});
+
+test('legacy one-way edges clear atomically with source purge and interrupted cleanup can resume', async () => {
+  const { catalog, profile } = await setup();
+  const db = new Database(join(profile, 'library/library.sqlite'));
+  try {
+    const batch = catalog.ingest({
+      batchId: randomUUID(),
+      json: JSON.stringify([{ title: 'Legacy A' }, { title: 'Legacy B' }]),
+      version: 'unspecified',
+      origin: 'legacy-relations',
+    });
+    await expect.poll(() => catalog.batch({ batchId: batch.id }).batch.state).toBe('completed');
+    const [a, b] = catalog
+      .batch({ batchId: batch.id })
+      .entries.map((entry) => entry.sourceId as string);
+    if (!a || !b) throw new Error('Missing legacy relation fixtures');
+    db.prepare("UPDATE sources SET value=json_set(value,'$.relatedIds',json(?)) WHERE id=?").run(
+      JSON.stringify([b]),
+      a,
+    );
+    const original = catalog.get(a);
+    const libraryId = catalog.status().id;
+    const trash = await catalog.changeTrash(
+      {
+        libraryId,
+        requestId: randomUUID(),
+        target: { kind: 'source', id: b },
+        expectedRevision: catalog.get(b).revision,
+        action: 'trash',
+      },
+      actor,
+    );
+    expect(trash.state).toBe('committed');
+    const request = {
+      libraryId,
+      requestId: randomUUID(),
+      target: { kind: 'source' as const, id: b },
+      expectedRevision: trash.state === 'committed' ? trash.record.revision : 0,
+      action: 'purge' as const,
+    };
+    db.exec(
+      "CREATE TRIGGER fail_source_cleanup BEFORE DELETE ON sources BEGIN SELECT RAISE(FAIL, 'fixture cleanup failure'); END",
+    );
+    expect(await catalog.changeTrash(request, actor)).toMatchObject({ state: 'pending' });
+    expect(catalog.get(a)).toEqual(original);
+    expect(catalog.history({ sourceId: a }).sources).toEqual([]);
+    db.exec('DROP TRIGGER fail_source_cleanup');
+    expect(await catalog.changeTrash(request, actor)).toMatchObject({ state: 'committed' });
+    expect(catalog.get(a).relatedIds).toEqual([]);
+    expect(catalog.history({ sourceId: a }).sources[0]?.relatedIds).toEqual([b]);
+    // A pre-existing dangling identity can be explicitly removed without creating a replacement.
+    db.prepare("UPDATE sources SET value=json_set(value,'$.relatedIds',json(?)) WHERE id=?").run(
+      JSON.stringify([b, randomUUID()]),
+      a,
+    );
+    const legacy = catalog.get(a);
+    expect(catalog.update({ ...legacy, sourceId: a, relatedIds: [] }).relatedIds).toEqual([]);
+  } finally {
+    db.close();
+    await catalog.close();
+  }
+});
+
 test('an attachment read finishing after source trash rejects its late bytes', async () => {
   const { catalog, root } = await setup();
   const read = MaterialFiles.prototype.read;

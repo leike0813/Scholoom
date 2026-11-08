@@ -47,6 +47,7 @@ import {
   readLibrarySelection,
 } from './library-state';
 import { ReadingSection } from './ReadingSection';
+import { RelatedItemsSection } from './RelatedItemsSection';
 import { SavedSearchNavigation } from './SavedSearchNavigation';
 import { TrashSection } from './TrashSection';
 import { useLibraryRead as useRead } from './useLibraryRead';
@@ -179,6 +180,9 @@ function LibraryContents({
   const [collectionOffsets, setCollectionOffsets] = useState<number[]>([0]);
   const collectionOffset = collectionOffsets.at(-1) ?? 0;
   const [offsets, setOffsets] = useState<number[]>(navigation.offsets);
+  const [locatedId, setLocatedId] = useState('');
+  const [listRound, setListRound] = useState(0);
+  const locateToken = useRef(0);
   const offset = offsets.at(-1) ?? 0;
   const [applied, setApplied] = useState<CatalogQuery | undefined>(() =>
     readCatalogQuery(draftKey(scope, 'applied-search')),
@@ -235,18 +239,20 @@ function LibraryContents({
   }, [scope, searchName]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Library changes invalidate applied-query pagination.
   useEffect(() => {
-    if (applied) setOffsets([0]);
+    if (applied && !locatedId) setOffsets([0]);
   }, [revision, applied]);
 
-  const rangeKey = draftKey(
-    scope,
-    'range',
-    activeQuery,
-    collectionFilter,
-    tagFilter,
-    String(offset),
-    applied ? JSON.stringify(applied) : '',
-  );
+  const rangeKey = locatedId
+    ? draftKey(scope, 'related-location', locatedId)
+    : draftKey(
+        scope,
+        'range',
+        activeQuery,
+        collectionFilter,
+        tagFilter,
+        String(offset),
+        applied ? JSON.stringify(applied) : '',
+      );
   const selection = useMemo(() => new CatalogSelection(readLibrarySelection(rangeKey)), [rangeKey]);
   const selected = useSyncExternalStore(selection.subscribe, selection.getSnapshot);
   const selectedId = selected.primaryId ?? '';
@@ -312,7 +318,11 @@ function LibraryContents({
   const currentEdit = useRef({ id: editId, snapshot: editSnapshot });
   currentEdit.current = { id: editId, snapshot: editSnapshot };
   const currentSelection = useRef(selectedId);
+  const currentRange = useRef(rangeKey);
+  if (currentSelection.current !== selectedId || currentRange.current !== rangeKey)
+    locateToken.current++;
   currentSelection.current = selectedId;
+  currentRange.current = rangeKey;
   useEffect(
     () =>
       subscribeDraft(metadataDraft(selectedId), () => {
@@ -397,6 +407,8 @@ function LibraryContents({
   const applyDefinition = (value: CatalogQuery) => {
     try {
       checkCatalogQuery(value);
+      locateToken.current++;
+      setLocatedId('');
       searchEdit.current++;
       setApplied(structuredClone(value));
       setSearchDraft(value);
@@ -526,33 +538,57 @@ function LibraryContents({
   };
 
   const listRead = useRead<LibraryOutputs['library.list'] & { libraryRevision?: number }>(
-    `list:${readable}:${offset}:${activeQuery}:${collectionFilter}:${tagFilter}:${applied ? `${revision}:${JSON.stringify(applied)}` : ''}`,
+    `list:${readable}:${listRound}:${locatedId}:${offset}:${activeQuery}:${collectionFilter}:${tagFilter}:${applied ? `${revision}:${JSON.stringify(applied)}` : ''}`,
     readable
       ? () =>
-          applied
-            ? client.call('library.search', {
-                libraryId: status.value.id,
-                definition: applied,
-                offset,
-                limit: PAGE,
-                ...(offset > 0 && queryRevision.current !== undefined
-                  ? { observedLibraryRevision: queryRevision.current }
-                  : {}),
-              })
-            : client.call('library.list', {
-                offset,
-                limit: PAGE,
-                ...(activeQuery ? { query: activeQuery } : {}),
-                ...(collectionFilter ? { collectionId: collectionFilter } : {}),
-                ...(tagFilter.trim() ? { tag: tagFilter.trim() } : {}),
-              })
+          locatedId
+            ? (async () => {
+                if ((await client.call('library.status', {})).id !== status.value.id)
+                  throw new Error('文献库已变化，请重新核查来源。');
+                const source = await client.call('library.get', { sourceId: locatedId });
+                if ((await client.call('library.status', {})).id !== status.value.id)
+                  throw new Error('文献库已变化，请重新核查来源。');
+                return { sources: [source] };
+              })()
+            : applied
+              ? (async () => {
+                  let observed = queryRevision.current;
+                  if (offset > 0 && observed === undefined) {
+                    const current = await client.call('library.status', {});
+                    if (current.id !== status.value.id)
+                      throw new Error('文献库已变化，请重新核查来源。');
+                    observed = current.revision;
+                  }
+                  return client.call('library.search', {
+                    libraryId: status.value.id,
+                    definition: applied,
+                    offset,
+                    limit: PAGE,
+                    ...(offset > 0 && observed !== undefined
+                      ? { observedLibraryRevision: observed }
+                      : {}),
+                  });
+                })()
+              : client.call('library.list', {
+                  offset,
+                  limit: PAGE,
+                  ...(activeQuery ? { query: activeQuery } : {}),
+                  ...(collectionFilter ? { collectionId: collectionFilter } : {}),
+                  ...(tagFilter.trim() ? { tag: tagFilter.trim() } : {}),
+                })
       : undefined,
     revision,
   );
   if (listRead.value?.libraryRevision !== undefined)
     queryRevision.current = listRead.value.libraryRevision;
   const sources =
-    readable && (applied || activeQuery === query.trim()) ? (listRead.value?.sources ?? []) : [];
+    readable && (locatedId || applied || activeQuery === query.trim())
+      ? (listRead.value?.sources ?? [])
+      : [];
+  useEffect(() => {
+    if (locatedId && sources.some((source) => source.id === locatedId))
+      selection.select(locatedId, {}, [locatedId]);
+  }, [locatedId, sources, selection]);
   const catalogSelection = useMemo<CatalogSelectionSnapshot>(
     () => ({
       libraryId: status.value.id,
@@ -597,6 +633,7 @@ function LibraryContents({
     if (
       !readable ||
       fulltextMode ||
+      locatedId ||
       !listRead.value ||
       (!applied && query.trim() !== activeQuery) ||
       catalogSelection.items.length !== selected.selectedIds.length
@@ -613,12 +650,13 @@ function LibraryContents({
     selected.selectedIds.length,
     contributeSelection,
     fulltextMode,
+    locatedId,
   ]);
   useEffect(() => () => contributeSelection('library'), [contributeSelection]);
   useEffect(() => {
-    if (!readable || (listRead.value && (applied || activeQuery === query.trim())))
+    if (!readable || (listRead.value && (locatedId || applied || activeQuery === query.trim())))
       selection.reconcile(sources.map((source) => source.id));
-  }, [readable, listRead.value, applied, activeQuery, query, selection, sources]);
+  }, [readable, listRead.value, locatedId, applied, activeQuery, query, selection, sources]);
   const visibleSelectedId = sources.some((source) => source.id === selectedId) ? selectedId : '';
 
   const detailRead = useRead(
@@ -735,12 +773,18 @@ function LibraryContents({
     metadataDraft,
   ]);
 
-  const relatedCandidates = [
-    ...sources.map((source) => ({ id: source.id, title: source.metadata.title })),
-    ...(detail?.relatedIds ?? [])
-      .filter((id) => !sources.some((source) => source.id === id))
-      .map((id, index) => ({ id, title: `题名未读取（第 ${index + 1} 项）` })),
-  ].filter((candidate) => candidate.id !== detail?.id);
+  const navigateRelated = async (sourceId: string) => {
+    const token = ++locateToken.current;
+    const origin = selectedId;
+    if ((await client.call('library.status', {})).id !== status.value.id)
+      throw new Error('文献库已变化，请重新核查来源。');
+    await client.call('library.get', { sourceId });
+    if ((await client.call('library.status', {})).id !== status.value.id)
+      throw new Error('文献库已变化，请重新核查来源。');
+    if (!mounted.current || token !== locateToken.current || currentSelection.current !== origin)
+      return;
+    setLocatedId(sourceId);
+  };
 
   const run = async (action: () => Promise<unknown>) => {
     setError('');
@@ -952,7 +996,7 @@ function LibraryContents({
       ) : null}
       <div className="library-catalog-view" hidden={fulltextMode}>
         <LibraryToolbar
-          structured={!!applied}
+          structured={!!applied || !!locatedId}
           query={query}
           onQueryChange={(value) => {
             setQuery(value);
@@ -969,10 +1013,13 @@ function LibraryContents({
             setTagFilter(value);
             setOffsets([0]);
           }}
-          currentPage={offsets.length}
-          hasNext={listRead.value?.nextOffset !== undefined}
-          onPrevious={() => setOffsets((current) => current.slice(0, -1))}
+          currentPage={locatedId ? 1 : offsets.length}
+          hasNext={!locatedId && listRead.value?.nextOffset !== undefined}
+          onPrevious={() => {
+            if (!locatedId) setOffsets((current) => current.slice(0, -1));
+          }}
           onNext={() => {
+            if (locatedId) return;
             const next = listRead.value?.nextOffset;
             if (next !== undefined) setOffsets((current) => [...current, next]);
           }}
@@ -1652,6 +1699,8 @@ function LibraryContents({
               revision={revision}
               selectedId={collectionFilter}
               onSelect={(id) => {
+                locateToken.current++;
+                setLocatedId('');
                 searchEdit.current++;
                 setApplied(undefined);
                 setSaved(undefined);
@@ -1676,6 +1725,23 @@ function LibraryContents({
             ) : null}
           </div>
           <div className="library-list-pane">
+            {locatedId ? (
+              <section className="ui-actions" aria-label="相关文献定位">
+                <span>单条定位：{sources[0]?.metadata.title ?? '正在读取…'}</span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    locateToken.current++;
+                    queryRevision.current = undefined;
+                    setListRound((value) => value + 1);
+                    setLocatedId('');
+                  }}
+                >
+                  返回原列表
+                </button>
+              </section>
+            ) : null}
             <CatalogItemList
               entries={sources}
               selection={selection}
@@ -1785,22 +1851,21 @@ function LibraryContents({
                             </label>
                           ))}
                         </fieldset>
-                        <fieldset id="section-related">
-                          <legend>关联版本</legend>
-                          {relatedCandidates.map((candidate) => (
-                            <label key={candidate.id}>
-                              <input
-                                type="checkbox"
-                                checked={chosenRelated.includes(candidate.id)}
-                                onChange={() => {
-                                  setChosenRelated((current) => toggled(current, candidate.id));
-                                  setDirty(true);
-                                }}
-                              />
-                              关联版本 {candidate.title}
-                            </label>
-                          ))}
-                        </fieldset>
+                        <RelatedItemsSection
+                          key={`${status.value.id}:${detail.id}`}
+                          client={client}
+                          libraryId={status.value.id}
+                          source={detail}
+                          chosenIds={editId === detail.id ? chosenRelated : detail.relatedIds}
+                          revision={revision}
+                          readable={readable}
+                          writable={writable}
+                          onChange={(ids) => {
+                            setChosenRelated(ids);
+                            setDirty(true);
+                          }}
+                          onNavigate={navigateRelated}
+                        />
                         <div className="file-view-controls">
                           <button
                             type="button"
