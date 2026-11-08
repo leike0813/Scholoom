@@ -250,10 +250,24 @@ test('structured ranges retain the applied definition and enforce bounded condit
   const catalog = { ...selection(100), range };
   expect(isCatalogSelection(catalog)).toBe(true);
   expect(isWorkbenchContextSnapshot(snapshot(catalog))).toBe(true);
+  for (const value of [false, true]) {
+    const unfiled = {
+      ...definition,
+      where: { field: 'collectionId' as const, operator: 'exists' as const, value },
+    };
+    const scoped = { ...catalog, range: { ...range, definition: unfiled } };
+    expect(() => checkCatalogQuery(unfiled)).not.toThrow();
+    expect(isCatalogSelection(scoped)).toBe(true);
+    expect(isWorkbenchContextSnapshot(snapshot(scoped))).toBe(true);
+  }
   for (const invalid of [
     { ...definition, where: { ...condition, field: 'body' } },
     { ...definition, where: { field: 'issuedYear', operator: 'contains', value: '2024' } },
     { ...definition, where: { field: 'author', operator: 'exists', value: 'yes' } },
+    {
+      ...definition,
+      where: { field: 'collectionId', operator: 'exists', value: 'false' },
+    },
     { ...definition, where: { kind: 'all', conditions: [] } },
     { ...definition, where: { ...condition, kind: 'all', conditions: [condition] } },
     { ...definition, where: { ...condition, value: '  ' } },

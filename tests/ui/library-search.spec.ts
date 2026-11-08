@@ -101,7 +101,7 @@ test('structured search and saved definitions survive real product edits, lost r
       contentType: 'application/json',
     });
     await expect(rows.first()).toHaveAccessibleName(`查看题录 ${prefix}-00`);
-    await rows.first().click();
+    await expect(rows.first()).toHaveAttribute('aria-selected', 'true');
     await expect
       .poll(() => publications.at(-1)?.catalogSelection?.range)
       .toMatchObject({

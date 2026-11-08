@@ -514,6 +514,28 @@ test('invalid or oversized definitions are refused as a whole', async () => {
   }
 });
 
+test('collection existence queries preserve unknown membership diagnostics', async () => {
+  const { profile, catalog } = await openCatalog('unknown-membership');
+  try {
+    await ingest(catalog, [{ title: 'Unknown collection source' }]);
+    const source = firstOf(catalog.list({ limit: 1 }).sources);
+    const database = new Database(join(profile, 'library', 'library.sqlite'));
+    try {
+      database
+        .prepare('UPDATE sources SET value=? WHERE id=?')
+        .run(JSON.stringify({ ...source, collectionIds: [randomUUID()] }), source.id);
+    } finally {
+      database.close();
+    }
+    for (const value of [false, true])
+      expect(() => search(catalog, leaf('collectionId', 'exists', value))).toThrow(
+        expect.objectContaining({ code: 'notFound' }),
+      );
+  } finally {
+    await catalog.close();
+  }
+});
+
 test('read and write permissions gate searching and saved search changes', async () => {
   const { root, catalog } = await openCatalog('permissions');
   try {
@@ -778,7 +800,7 @@ test('a restored copy keeps the backup definition under a new identity and refus
   }
 });
 
-test('a real v8 library upgrades to v10 and keeps its pre-migration copy', async () => {
+test('a real v8 library upgrades and keeps its pre-migration copy', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-search-protection-v8-'));
   const profile = join(root, 'profile');
   const libraryId = 'synthetic-v8-library';
@@ -935,7 +957,7 @@ test('a real v8 library upgrades to v10 and keeps its pre-migration copy', async
     await reopened.close();
 
     for (const [filename, version] of [
-      ['library.sqlite', 12],
+      ['library.sqlite', 13],
       ['before-migration-v8.sqlite', 8],
     ] as const) {
       const check = new Database(join(profile, 'library', filename), {

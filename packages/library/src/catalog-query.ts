@@ -12,7 +12,7 @@ import {
   validateLibrarySearch,
 } from '@scholoom/protocol/library';
 import { and, asc, desc, eq, or, type SQL, sql } from 'drizzle-orm';
-import { readCollection, visibleCollectionIds } from './collection-state.js';
+import { activeCollection, readCollection, visibleCollectionIds } from './collection-state.js';
 import type { LibraryStore } from './record-receipts.js';
 import * as tables from './schema.js';
 
@@ -62,7 +62,8 @@ export class CatalogQuery {
       const condition = pending.pop();
       if (!condition) continue;
       if ('conditions' in condition && condition.conditions) pending.push(...condition.conditions);
-      else if (condition.field === 'collectionId') readCollection(this.db, String(condition.value));
+      else if (condition.field === 'collectionId' && condition.operator === 'has')
+        readCollection(this.db, String(condition.value));
     }
   }
   private predicate(condition: CatalogCondition): SQL {
@@ -75,6 +76,12 @@ export class CatalogQuery {
     const { field, operator, value: needle } = condition;
     if (!field || !operator || needle === undefined)
       throw new OperationError('invalidRequest', '查询条件不完整。');
+    if (field === 'collectionId' && operator === 'exists') {
+      const membership = sql`EXISTS (SELECT 1 FROM json_each(${value}, '$.collectionIds') AS membership WHERE scholoom_search_check() AND ${activeCollection(sql`membership.value`)})`;
+      const missing = sql`EXISTS (SELECT 1 FROM json_each(${value}, '$.collectionIds') AS membership WHERE scholoom_search_check() AND NOT EXISTS (SELECT 1 FROM collections WHERE id = membership.value))`;
+      // Keep unknown members in either page so the existing projection reports the damaged record.
+      return sql`(${missing} OR (${needle ? membership : sql`NOT ${membership}`}))`;
+    }
     if (field === 'collectionId' || field === 'tag') {
       const path = field === 'collectionId' ? '$.collectionIds' : '$.tags';
       return sql`EXISTS (SELECT 1 FROM json_each(json_extract(${value},${path})) WHERE scholoom_search_check() AND value = ${needle})`;

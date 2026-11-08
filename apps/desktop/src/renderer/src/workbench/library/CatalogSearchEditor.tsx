@@ -72,7 +72,8 @@ const operatorsFor = (field: Field): Operator[] => {
         field,
         catalogSearchOperators
           .filter(({ value }) => accepts(field, value, sampleValue(field, value)))
-          .map(({ value }) => value),
+          .map(({ value }) => value)
+          .sort((a, b) => Number(b === 'has') - Number(a === 'has')),
       ]),
     ) as Partial<Record<Field, Operator[]>>;
   }
@@ -151,8 +152,8 @@ function ConditionValue({
           disabled={disabled}
           onChange={(event) => onChange(event.target.value === 'true')}
         >
-          <option value="true">有可用值</option>
-          <option value="false">没有可用值</option>
+          <option value="true">{field.kind === 'collection' ? '有活动集合' : '有可用值'}</option>
+          <option value="false">{field.kind === 'collection' ? '无活动集合' : '没有可用值'}</option>
         </select>
       </label>
     );

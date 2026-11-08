@@ -15,6 +15,7 @@ const definition: CatalogQuery = {
   where: {
     kind: 'all',
     conditions: [
+      { field: 'collectionId', operator: 'exists', value: false },
       { field: 'author', operator: 'contains', value: '机构甲' },
       { field: 'issuedYear', operator: 'gte', value: 2022 },
     ],
@@ -94,6 +95,17 @@ test('human read searches the catalog while an Agent without send cannot exfiltr
     const page = await writer.call('library.search', { libraryId, definition, limit: 5 });
     expect(page.scope).toBe('catalog');
     expect(page.sources.map((source) => source.metadata.title)).toEqual([title]);
+    const unknownCollection = {
+      version: 1 as const,
+      where: {
+        field: 'collectionId' as const,
+        operator: 'has' as const,
+        value: randomUUID(),
+      },
+    };
+    await expect(
+      writer.call('library.search', { libraryId, definition: unknownCollection }),
+    ).rejects.toMatchObject({ code: 'notFound' });
 
     const session = await writer.call('session.create', { projectId: 'application' });
     const scope = { projectId: 'application', sessionId: session.id };

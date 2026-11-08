@@ -14,7 +14,9 @@ interface NavigationProps {
   writable: boolean;
   revision: number;
   selectedId: string;
+  currentView: 'all' | 'collection' | 'unfiled' | 'other';
   onSelect: (id: string) => void;
+  onUnfiled: () => void;
 }
 
 interface TreeProps extends NavigationProps {
@@ -65,7 +67,11 @@ function CollectionBranch({ collection, ...props }: TreeProps & { collection: Li
         <button
           type="button"
           className="btn btn-sm"
-          aria-current={props.selectedId === collection.id ? 'page' : undefined}
+          aria-current={
+            props.currentView === 'collection' && props.selectedId === collection.id
+              ? 'page'
+              : undefined
+          }
           onClick={() => props.onSelect(collection.id)}
         >
           {collection.name}
@@ -236,10 +242,19 @@ export function CollectionNavigation(props: NavigationProps) {
           <button
             type="button"
             className="btn"
-            aria-current={!props.selectedId ? 'page' : undefined}
+            aria-current={props.currentView === 'all' ? 'page' : undefined}
             onClick={() => props.onSelect('')}
           >
             全部题录
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-current={props.currentView === 'unfiled' ? 'page' : undefined}
+            disabled={!props.enabled || !props.readable}
+            onClick={props.onUnfiled}
+          >
+            未分类题录
           </button>
           <CollectionLevel
             {...props}

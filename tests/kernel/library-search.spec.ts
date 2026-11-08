@@ -5,6 +5,90 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { LiteratureCatalog } from '../../packages/library/dist/node.js';
 
+test('unfiled collection conditions filter before paging and retain explicit membership checks', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-unfiled-query-'));
+  const catalog = new LiteratureCatalog(root, () => {});
+  try {
+    await catalog.initialize();
+    catalog.grant({ read: true, write: true, send: false, autoBackup: false });
+    const libraryId = catalog.status().id;
+    const collection = catalog.saveCollection({ name: 'Filed papers' });
+    const child = catalog.saveCollection({ name: 'Child', parentId: collection.id });
+    const titles = Array.from({ length: 32 }, (_, i) => `Unfiled-${String(i).padStart(2, '0')}`);
+    const batch = catalog.ingest({
+      batchId: randomUUID(),
+      origin: 'unfiled-query',
+      version: 'unspecified',
+      json: JSON.stringify(titles.map((title) => ({ title }))),
+    });
+    await expect.poll(() => catalog.batch({ batchId: batch.id }).batch.state).toBe('completed');
+    const sources = catalog.list({ limit: 100 }).sources;
+    for (const [index, target] of [collection, child].entries()) {
+      const source = sources.find((item) => item.metadata.title === titles[index]);
+      if (!source) throw new Error('Missing classified sample');
+      catalog.update({
+        sourceId: source.id,
+        revision: source.revision,
+        metadata: source.metadata,
+        tags: source.tags,
+        relatedIds: source.relatedIds,
+        collectionIds: [target.id],
+      });
+    }
+    const definition = {
+      version: 1 as const,
+      where: { field: 'collectionId' as const, operator: 'exists' as const, value: false },
+      sort: { field: 'title' as const, direction: 'asc' as const },
+    };
+    const first = catalog.search({ libraryId, definition, limit: 25 });
+    expect(first.sources.map((source) => source.metadata.title)).toEqual(titles.slice(2, 27));
+    if (first.nextOffset === undefined) throw new Error('Missing second page');
+    const next = catalog.search({
+      libraryId,
+      definition,
+      offset: first.nextOffset,
+      observedLibraryRevision: first.libraryRevision,
+      limit: 25,
+    });
+    expect(next.sources.map((source) => source.metadata.title)).toEqual(titles.slice(27));
+    expect(next.nextOffset).toBeUndefined();
+    expect(
+      catalog
+        .search({
+          libraryId,
+          definition: { ...definition, where: { ...definition.where, value: true } },
+        })
+        .sources.map((source) => source.metadata.title),
+    ).toEqual(titles.slice(0, 2));
+    expect(() =>
+      catalog.search({
+        libraryId,
+        definition: {
+          version: 1,
+          where: { field: 'collectionId', operator: 'has', value: randomUUID() },
+        },
+      }),
+    ).toThrow(expect.objectContaining({ code: 'notFound' }));
+    const trashed = sources.find((source) => source.metadata.title === titles[31]);
+    if (!trashed) throw new Error('Missing trash sample');
+    await catalog.changeTrash(
+      {
+        libraryId,
+        requestId: randomUUID(),
+        target: { kind: 'source', id: trashed.id },
+        expectedRevision: trashed.revision,
+        action: 'trash',
+      },
+      { kind: 'human', id: 'unfiled-query-test' },
+    );
+    expect(
+      catalog.search({ libraryId, definition, limit: 100 }).sources.map((source) => source.id),
+    ).not.toContain(trashed.id);
+  } finally {
+    await catalog.close();
+  }
+});
+
 test('structured catalog conditions filter authors and years before paging', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-search-'));
   const catalog = new LiteratureCatalog(root, () => {});

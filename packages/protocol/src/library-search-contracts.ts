@@ -26,7 +26,9 @@ const field = <
   ]);
 const fieldRules = [
   field(['title', 'doi', 'author'], ['contains', 'equals'], term),
-  field(['title', 'doi', 'author', 'type', 'issuedYear'], ['exists'], { type: 'boolean' }),
+  field(['title', 'doi', 'author', 'type', 'issuedYear', 'collectionId'], ['exists'], {
+    type: 'boolean',
+  }),
   field(['type', 'version'], ['equals'], id),
   field(['issuedYear'], ['equals', 'gte', 'lte'], { type: 'integer', minimum: 1, maximum: 9999 }),
   field(['collectionId'], ['has'], id),

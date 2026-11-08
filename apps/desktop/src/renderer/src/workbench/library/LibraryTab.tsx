@@ -53,6 +53,10 @@ import { TrashSection } from './TrashSection';
 import { useLibraryRead as useRead } from './useLibraryRead';
 
 const PAGE = 25;
+const UNFILED_QUERY: CatalogQuery = {
+  version: 1,
+  where: { field: 'collectionId', operator: 'exists', value: false },
+};
 /** 与协议 library.ingest.json 的上限一致；按字节核对多字节文本。 */
 const IMPORT_LIMIT = 262144;
 const BATCH_STATE: Record<LibraryBatch['state'], string> = {
@@ -207,6 +211,7 @@ function LibraryContents({
   const [pendingSearch, setPendingSearch] = useState<PendingSearch>();
   const [searchBusy, setSearchBusy] = useState(false);
   const [confirmDeleteSearch, setConfirmDeleteSearch] = useState(false);
+  const [confirmUnfiled, setConfirmUnfiled] = useState(false);
   const queryRevision = useRef<number | undefined>(undefined);
   useEffect(() => {
     try {
@@ -418,6 +423,16 @@ function LibraryContents({
     } catch (e) {
       setSearchError(messageOf(e));
     }
+  };
+  const applyUnfiled = () => {
+    setConfirmUnfiled(false);
+    setSaved(undefined);
+    setQuery('');
+    setActiveQuery('');
+    setCollectionFilter('');
+    setTagFilter('');
+    setAdvancedOpen(false);
+    applyDefinition(UNFILED_QUERY);
   };
   const openSaved = async (id: string) => {
     searchEdit.current++;
@@ -1165,6 +1180,15 @@ function LibraryContents({
               </button>
             ) : null}
           </div>
+          {confirmUnfiled ? (
+            <ConfirmAction
+              description="应用未分类预设将替换尚未应用的查询条件。"
+              confirmLabel="应用未分类预设"
+              busy={false}
+              onConfirm={applyUnfiled}
+              onCancel={() => setConfirmUnfiled(false)}
+            />
+          ) : null}
           <div hidden={!advancedOpen}>
             <p className="empty-hint">仅查询题录字段及登记状态，不检索正文。</p>
             <CatalogSearchEditor
@@ -1698,7 +1722,29 @@ function LibraryContents({
               enabled={readable}
               revision={revision}
               selectedId={collectionFilter}
+              currentView={
+                locatedId
+                  ? 'other'
+                  : applied
+                    ? applied.where?.field === 'collectionId' &&
+                      applied.where.operator === 'exists' &&
+                      applied.where.value === false &&
+                      !applied.quickText
+                      ? 'unfiled'
+                      : 'other'
+                    : collectionFilter
+                      ? 'collection'
+                      : 'all'
+              }
+              onUnfiled={() => {
+                const baseline = applied ?? { version: 1 };
+                if (JSON.stringify(searchDraft) !== JSON.stringify(baseline)) {
+                  setAdvancedOpen(true);
+                  setConfirmUnfiled(true);
+                } else applyUnfiled();
+              }}
               onSelect={(id) => {
+                setConfirmUnfiled(false);
                 locateToken.current++;
                 setLocatedId('');
                 searchEdit.current++;

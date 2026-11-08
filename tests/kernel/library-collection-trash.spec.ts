@@ -304,6 +304,180 @@ test('collection deletion facts and saved search identity survive restart and in
   }
 });
 
+test('saved unfiled search follows collection restore and purge while hidden material survives', async () => {
+  const { catalog, root, parent, other, libraryId } = await fixture();
+  let reopened: LiteratureCatalog | undefined;
+  try {
+    const batch = catalog.ingest({
+      batchId: randomUUID(),
+      json: JSON.stringify([
+        { title: 'No collection' },
+        { title: 'Hidden only' },
+        { title: 'Mixed membership' },
+      ]),
+      version: 'published',
+      origin: 'unfiled-lifecycle',
+    });
+    await expect.poll(() => catalog.batch({ batchId: batch.id }).batch.state).toBe('completed');
+    const sourceByTitle = (activeCatalog: LiteratureCatalog, title: string) => {
+      const source = activeCatalog
+        .list({ limit: 100 })
+        .sources.find((item) => item.metadata.title === title);
+      if (!source) throw new Error(`Missing fixture source: ${title}`);
+      return source;
+    };
+    const hiddenOnly = sourceByTitle(catalog, 'Hidden only');
+    const mixed = sourceByTitle(catalog, 'Mixed membership');
+    catalog.update({
+      sourceId: hiddenOnly.id,
+      revision: hiddenOnly.revision,
+      metadata: hiddenOnly.metadata,
+      tags: hiddenOnly.tags,
+      relatedIds: hiddenOnly.relatedIds,
+      collectionIds: [parent.id],
+    });
+    catalog.update({
+      sourceId: mixed.id,
+      revision: mixed.revision,
+      metadata: mixed.metadata,
+      tags: mixed.tags,
+      relatedIds: mixed.relatedIds,
+      collectionIds: [parent.id, other.id],
+    });
+
+    const attachmentPath = join(root, 'hidden-only.txt');
+    await writeFile(attachmentPath, 'Hidden collection material');
+    const imported = catalog.importFiles({
+      batchId: randomUUID(),
+      paths: [attachmentPath],
+      sourceId: hiddenOnly.id,
+      storage: 'managed',
+      purpose: 'body',
+      origin: 'fixture',
+      version: 'published',
+    });
+    await expect.poll(() => catalog.batch({ batchId: imported.id }).batch.state).toBe('completed');
+    const attachment = (await catalog.attachments({ sourceId: hiddenOnly.id })).attachments[0];
+    if (!attachment) throw new Error('Missing hidden source attachment');
+
+    const definition = (value: boolean) => ({
+      version: 1 as const,
+      where: { field: 'collectionId' as const, operator: 'exists' as const, value },
+      sort: { field: 'title' as const, direction: 'asc' as const },
+    });
+    const titles = (activeCatalog: LiteratureCatalog, value: boolean) =>
+      new Set(
+        activeCatalog
+          .search({ libraryId, definition: definition(value), limit: 100 })
+          .sources.map((source) => source.metadata.title),
+      );
+    const request = (
+      activeCatalog: LiteratureCatalog,
+      action: 'trash' | 'restore' | 'purge',
+      revision: number,
+    ): LibraryInputs['library.changeTrash'] => ({
+      libraryId,
+      requestId: randomUUID(),
+      target: { kind: 'collection', id: parent.id },
+      action,
+      expectedRevision: revision,
+      expectedLibraryRevision: activeCatalog.status().revision,
+    });
+    const hasParent = {
+      version: 1 as const,
+      where: { field: 'collectionId' as const, operator: 'has' as const, value: parent.id },
+    };
+
+    expect(titles(catalog, false)).toEqual(new Set(['No collection']));
+    expect(titles(catalog, true)).toEqual(
+      new Set(['Hidden only', 'Mixed membership', 'Shared paper']),
+    );
+    expect(
+      new Set(
+        catalog
+          .search({ libraryId, definition: hasParent })
+          .sources.map((row) => row.metadata.title),
+      ),
+    ).toEqual(new Set(['Hidden only', 'Mixed membership']));
+    expect(() =>
+      catalog.search({
+        libraryId,
+        definition: { ...hasParent, where: { ...hasParent.where, value: randomUUID() } },
+      }),
+    ).toThrow(expect.objectContaining({ code: 'notFound' }));
+
+    expect(await catalog.changeTrash(request(catalog, 'trash', 1), actor)).toMatchObject({
+      state: 'committed',
+      record: { revision: 2 },
+    });
+    expect(titles(catalog, false)).toEqual(new Set(['No collection', 'Hidden only']));
+    expect(titles(catalog, true)).toEqual(new Set(['Mixed membership', 'Shared paper']));
+    expect(catalog.get(hiddenOnly.id).collectionIds).toEqual([]);
+    expect(() => catalog.search({ libraryId, definition: hasParent })).toThrow(
+      expect.objectContaining({ code: 'objectDeleted' }),
+    );
+    expect((await catalog.readAttachment({ attachmentId: attachment.id })).base64).toBe(
+      Buffer.from('Hidden collection material').toString('base64'),
+    );
+
+    const searchId = randomUUID();
+    expect(
+      catalog.saveSearch(
+        {
+          libraryId,
+          requestId: randomUUID(),
+          searchId,
+          expectedRevision: 0,
+          name: 'Unfiled records',
+          definition: definition(false),
+        },
+        actor,
+      ),
+    ).toMatchObject({ state: 'committed', revision: 1 });
+    await catalog.close();
+    const restarted = new LiteratureCatalog(root, () => {});
+    reopened = restarted;
+    await restarted.initialize();
+    restarted.grant({ read: true, write: true, send: false, autoBackup: false });
+    const saved = restarted.savedSearch({ libraryId, searchId });
+    expect(saved.definition).toEqual(definition(false));
+    const savedTitles = () =>
+      new Set(
+        restarted
+          .search({ libraryId, definition: saved.definition, limit: 100 })
+          .sources.map((source) => source.metadata.title),
+      );
+    expect(savedTitles()).toEqual(new Set(['No collection', 'Hidden only']));
+
+    expect(await restarted.changeTrash(request(restarted, 'restore', 2), actor)).toMatchObject({
+      state: 'committed',
+      record: { revision: 3 },
+    });
+    expect(savedTitles()).toEqual(new Set(['No collection']));
+    expect(restarted.get(hiddenOnly.id).collectionIds).toEqual([parent.id]);
+    expect((await restarted.readAttachment({ attachmentId: attachment.id })).base64).toBe(
+      Buffer.from('Hidden collection material').toString('base64'),
+    );
+
+    expect(await restarted.changeTrash(request(restarted, 'trash', 3), actor)).toMatchObject({
+      state: 'committed',
+      record: { revision: 4 },
+    });
+    expect(await restarted.changeTrash(request(restarted, 'purge', 4), actor)).toMatchObject({
+      state: 'committed',
+      record: { state: 'purged' },
+    });
+    expect(savedTitles()).toEqual(new Set(['No collection', 'Hidden only']));
+    expect(restarted.get(hiddenOnly.id).collectionIds).toEqual([]);
+    expect((await restarted.readAttachment({ attachmentId: attachment.id })).base64).toBe(
+      Buffer.from('Hidden collection material').toString('base64'),
+    );
+  } finally {
+    await reopened?.close();
+    await catalog.close();
+  }
+});
+
 test('restoration protects trashed ancestors and explicit item trash includes previously trashed subcollections', async () => {
   const { catalog, parent, child, sourceId, libraryId, input } = await fixture();
   try {
