@@ -11,7 +11,7 @@ import { draftKey, readDraft, subscribeDraft, writeDraft } from '../drafts';
 const PAGE = 25;
 const NAME_LIMIT = 512;
 
-type Changes = { name: string; purpose: string; sourceId: string };
+type Changes = { name: string; purpose: string; sourceId: string | null };
 
 type Pending = {
   requestId: string;
@@ -28,11 +28,11 @@ type Draft = {
   expectedRevision: number;
   name: string;
   purpose: string;
-  sourceId: string;
+  sourceId: string | null;
   /** 所选目标题录题名。 */
-  sourceTitle: string;
+  sourceTitle: string | null;
   /** 当前所属题录题名。 */
-  parentTitle: string;
+  parentTitle: string | null;
   pending?: Pending | undefined;
   error?: string | undefined;
   notice?: string | undefined;
@@ -53,7 +53,9 @@ const readStored = (key: string, libraryId: string, attachmentId: string): Draft
       Number.isInteger(value.expectedRevision) &&
       typeof value.name === 'string' &&
       typeof value.purpose === 'string' &&
-      typeof value.sourceId === 'string'
+      (value.sourceId === null || typeof value.sourceId === 'string') &&
+      (value.sourceTitle === null || typeof value.sourceTitle === 'string') &&
+      (value.parentTitle === null || typeof value.parentTitle === 'string')
     )
       return value;
   } catch {
@@ -151,26 +153,27 @@ export function AttachmentDetailsEditor({
         name: attachmentName,
         purpose: attachmentPurpose,
         sourceId: attachmentSourceId,
-        sourceTitle: '',
-        parentTitle: '',
+        sourceTitle: attachmentSourceId === null ? null : '',
+        parentTitle: attachmentSourceId === null ? null : '',
       };
       draftRef.current = fresh;
       setDraft(fresh);
     }
-    // 只读取当前所属题录题名，不扫描全库。
+    // 只读取当前所属题录题名，不扫描全库；独立附件没有父项可读。
     let active = true;
-    void client.call('library.get', { sourceId: attachmentSourceId }).then(
-      (source) => {
-        const current = draftRef.current;
-        if (!active || !current) return;
-        const next = { ...current, parentTitle: source.metadata.title };
-        draftRef.current = next;
-        setDraft(next);
-      },
-      () => {
-        /* 题名未读取时仍可编辑，保存只提交身份与显示信息。 */
-      },
-    );
+    if (attachmentSourceId !== null)
+      void client.call('library.get', { sourceId: attachmentSourceId }).then(
+        (source) => {
+          const current = draftRef.current;
+          if (!active || !current) return;
+          const next = { ...current, parentTitle: source.metadata.title };
+          draftRef.current = next;
+          setDraft(next);
+        },
+        () => {
+          /* 题名未读取时仍可编辑，保存只提交身份与显示信息。 */
+        },
+      );
     return () => {
       active = false;
       unsubscribe();
@@ -248,9 +251,11 @@ export function AttachmentDetailsEditor({
     if (!stored || stored.pending?.requestId !== request.requestId) return;
     if (receipt.state === 'committed') {
       const moved = request.changes.sourceId !== attachmentSourceId;
-      const title = stored.sourceTitle;
+      const title = stored.sourceTitle || '所选题录';
       const notice = moved
-        ? `已移到《${title || '所选题录'}》。`
+        ? request.changes.sourceId === null
+          ? '已设为独立附件，原附件身份与文件保留。'
+          : `已挂接到《${title}》，原附件身份与文件保留。`
         : receipt.status === 'unchanged'
           ? '信息与库中一致，未作改动。'
           : '信息已保存。';
@@ -367,9 +372,16 @@ export function AttachmentDetailsEditor({
   };
 
   const pending = draft?.pending;
-  const targetTitle = draft?.sourceTitle || draft?.parentTitle || '当前所属文献';
-  const placement = `当前所属：《${draft?.parentTitle || '题名未读取'}》 · 目标：《${targetTitle}》`;
-  const summary = `将保存：显示名称《${draft?.name.trim() ?? ''}》 · 用途《${draft?.purpose.trim() ?? ''}》 · 所属文献《${targetTitle}》`;
+  const currentTitle =
+    draft?.parentTitle === null ? '独立附件' : draft?.parentTitle || '归属未读取';
+  const targetTitle =
+    draft?.sourceId === null
+      ? '独立附件'
+      : draft?.sourceTitle || (draft?.sourceId === attachmentSourceId ? currentTitle : '目标题录');
+  const placement = `当前归属：${currentTitle} · 目标：${targetTitle}`;
+  const summary = `将保存：显示名称《${draft?.name.trim() ?? ''}》 · 用途《${draft?.purpose.trim() ?? ''}》 · ${
+    draft?.sourceId === null ? '保存为独立附件' : `所属文献《${targetTitle}》`
+  }`;
   return (
     <fieldset className="ui-form">
       <legend>附件信息</legend>
@@ -394,6 +406,17 @@ export function AttachmentDetailsEditor({
       </label>
       {libraryId ? null : <p className="empty-hint">正在读取库身份…</p>}
       <p className="empty-hint">{placement}</p>
+      <div className="file-view-controls">
+        <button
+          type="button"
+          className="btn"
+          aria-pressed={draft?.sourceId === null}
+          disabled={!draft}
+          onClick={() => update({ sourceId: null, sourceTitle: null })}
+        >
+          设为独立附件
+        </button>
+      </div>
       <label>
         查找目标文献
         <input

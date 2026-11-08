@@ -172,7 +172,7 @@ function ConvertToNote({
         .filter(Boolean)
         .join(' · '),
       content: '',
-      sourceId: record.sourceId,
+      ...(record.sourceId ? { sourceId: record.sourceId } : {}),
       recordId: record.id,
       recordRevision: record.revision,
     };

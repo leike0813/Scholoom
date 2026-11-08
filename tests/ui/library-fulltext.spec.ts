@@ -32,9 +32,9 @@ test('fulltext attaches real materials to the shared draft while drafts and unkn
     const libraryId = (await client.call('library.status', {})).id;
     const title = `正文样本-${randomUUID().slice(0, 8)}`;
     const keyword = `中文${title}`;
-    const previousReady = (
+    const previousCoverage = (
       await client.call('library.fulltextStatus', { libraryId, kinds: ['note', 'attachment'] })
-    ).coverage.counts.ready;
+    ).coverage.counts;
     for (let i = 0; i < 27; i++)
       await client.call('library.createNote', {
         libraryId,
@@ -102,7 +102,7 @@ test('fulltext attaches real materials to the shared draft while drafts and unkn
           ).coverage.counts.ready,
         { timeout: 45000 },
       )
-      .toBe(previousReady + 31);
+      .toBe(previousCoverage.ready + previousCoverage.pending + 31);
     await releaseRpcGate(uiPage, true, 'outcomeUnknown');
     await panel
       .getByRole('button', { name: /^核查(正文准备结果|索引任务)$/ })

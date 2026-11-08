@@ -168,6 +168,7 @@ function ProjectTaskDetail({
             ? { source: 'project', projectId, fileId: target.fileId }
             : {
                 source: 'library',
+                ...(target.libraryId ? { libraryId: target.libraryId } : {}),
                 attachmentId: target.attachmentId,
                 materialVersionId: target.materialVersionId,
               },

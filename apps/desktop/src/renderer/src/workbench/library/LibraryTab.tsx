@@ -23,7 +23,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { AttachmentImport } from '../AttachmentsPanel';
+import { AttachmentImport, AttachmentsPanel } from '../AttachmentsPanel';
 import { useContextContribution } from '../context-contributions';
 import { workbenchInstanceId } from '../context-drafts';
 import { draftKey, readDraft, subscribeDraft, writeDraft } from '../drafts';
@@ -254,6 +254,7 @@ function LibraryContents({
   const managementId = useId();
   const management = useRef<HTMLDivElement>(null);
   const [managementOpen, setManagementOpen] = useState(false);
+  const [independentAttachmentsOpen, setIndependentAttachmentsOpen] = useState(false);
   const titleInput = useRef<HTMLInputElement>(null);
   const [editId, setEditId] = useState('');
   const [editRevision, setEditRevision] = useState(0);
@@ -1036,6 +1037,26 @@ function LibraryContents({
             tick={revision}
             onOpenNote={onOpenNote}
           />
+        </details>
+
+        <details
+          className="library-management"
+          onToggle={(event) => setIndependentAttachmentsOpen(event.currentTarget.open)}
+        >
+          <summary>独立附件</summary>
+          {independentAttachmentsOpen && !fulltextMode ? (
+            <AttachmentsPanel
+              client={client}
+              libraryId={status.value.id}
+              enabled={enabled}
+              readable={readable}
+              writable={writable}
+              sourceId={null}
+              tick={revision}
+              onBatch={applyBatch}
+              onOpenResource={onOpenResource}
+            />
+          ) : null}
         </details>
 
         {batch ? (

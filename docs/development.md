@@ -320,7 +320,11 @@ useStatusBarItem('reading', {
 
 ## 本地文献库
 
-正文检索使用`library.searchFulltext`，与只查题录的`library.search`分开。传`libraryId`和`definition:{version:1,text,kinds:['note','attachment'],sourceIds?}`；text为1—200码点字面片段，NFC／小写比较，默认25、最多100组，每组最多3段。按题录归组，独立笔记单列；同版本页／章节／笔记basis和原始摘录保留，返回前实际核材料，不用旧索引代替失效正文。后续页携带原`nextCursor`，库或索引revision变化需重查。英文长词沿FTS5 trigram候选，中文短词有界扫描，SQL阶段250ms协作预算，超限`resourceLimit`需缩小范围；不承诺原生硬中断。
+独立附件使用原文件摄取入口的显式`sourceId:null`创建，`library.attachments({sourceId:null})`按页浏览，可带`collectionId`缩小范围；省略导入父关系继续保留文件名候选语义。`library.editAttachment`的`changes.sourceId`传题录身份挂接、传null脱离，复用信息修订及原请求核查。挂接把独立附件活动集合并入目标题录；脱离只复制原父活动集合，不复制父标签。旧候选、附件及材料版本、阅读记录形成时来源保持；独立时形成的记录保留null。库v12→v13迁移保升级前副本并保旧对象，正文与源级分析模型不因关系整理而改变。
+
+新库附件ResourceRef携`libraryId`，共同取材和报告读前读后核对原库。历史无库身份的引用仍可解析并保留，但实际取用返回`instanceMismatch`要求核查来源；不绑定当前库，独立恢复副本也不能认领原引用。当前附件查询返回实际库身份供新引用使用。定向验证见`library-standalone-attachments.spec.ts`、原附件／资源／迁移组及`tests/fixtures/library-attachment-details/playwright.config.ts`；本片实际范围沿[交付](../openspec/changes/archive/2026-11-08-add-standalone-library-attachments/delivery.md)。
+
+正文检索使用`library.searchFulltext`，与只查题录的`library.search`分开。传`libraryId`和`definition:{version:1,text,kinds:['note','attachment'],sourceIds?}`；text为1—200码点字面片段，NFC／小写比较，默认25、最多100组，每组最多3段。按题录归组，独立笔记及独立附件各自单列；同版本页／章节／笔记basis和原始摘录保留，返回前实际核材料，不用旧索引代替失效正文。后续页携带原`nextCursor`，库或索引revision变化需重查。英文长词沿FTS5 trigram候选，中文短词有界扫描，SQL阶段250ms协作预算，超限`resourceLimit`需缩小范围；不承诺原生硬中断。
 
 `library.prepareFulltext`以稳定requestId、mode=`refresh/rebuild`及kinds／可选sourceIds明确准备，read/write均需授权；每库一个活动任务。`fulltextJob`只读核查原请求及逐项分页，`cancelFulltext`受理取消，实际解析退出确认后才终止。`fulltextStatus`有界读取覆盖和失败；ready表示记录时版本已完整提取，pending/stale/partial/noText/unsupported/failed分别表达，非命中原文件不会每次全库核验。Agent复查原项目、原库read/send及运行有效性，模型最终准入和重启保原库身份。
 

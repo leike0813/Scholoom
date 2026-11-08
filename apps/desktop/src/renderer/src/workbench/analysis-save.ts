@@ -84,6 +84,8 @@ export function createAnalysisSavePort(
       });
       if (attachment.materialVersionId !== original.ref.materialVersionId)
         throw new Error('原文版本已变化，请核查原材料。');
+      if (attachment.sourceId === null)
+        throw new Error('请先将附件挂接到题录，再保存题录分析成果。');
       const source = await client.call('library.get', { sourceId: attachment.sourceId });
       if ((await client.call('library.status', {})).id !== graph.libraryId)
         throw new Error('文献库已变化，请重新核查。');

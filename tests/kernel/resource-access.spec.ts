@@ -221,8 +221,10 @@ for (const revocation of ['library-send', 'target-instance'] as const) {
       const entry = (await app.call('library.batch', { batchId: batch.id })).entries[0];
       assert(entry?.attachmentId);
       const attachment = await app.call('library.attachment', { attachmentId: entry.attachmentId });
+      assert(attachment.libraryId);
       const ref = {
         source: 'library' as const,
+        libraryId: attachment.libraryId,
         attachmentId: attachment.id,
         materialVersionId: attachment.materialVersionId,
       };
@@ -611,9 +613,31 @@ test('common resources preserve ownership, text offsets, conditional saves and l
     const receipt = (await app.call('library.batch', { batchId: batch.id })).entries[0];
     assert(receipt?.attachmentId);
     const attachment = await app.call('library.attachment', { attachmentId: receipt.attachmentId });
+    const libraryId = (await app.call('library.status', {})).id;
+    expect(attachment.libraryId).toBe(libraryId);
+    await expect(
+      app.call('resources.describe', {
+        locator: {
+          source: 'library',
+          attachmentId: attachment.id,
+          materialVersionId: attachment.materialVersionId,
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'instanceMismatch' });
+    await expect(
+      app.call('resources.describe', {
+        locator: {
+          source: 'library',
+          libraryId: randomUUID(),
+          attachmentId: attachment.id,
+          materialVersionId: attachment.materialVersionId,
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'instanceMismatch' });
     const library = await app.call('resources.describe', {
       locator: {
         source: 'library',
+        libraryId,
         attachmentId: attachment.id,
         materialVersionId: attachment.materialVersionId,
       },
@@ -682,6 +706,7 @@ for (const source of ['project', 'library'] as const) {
         return app.call('resources.describe', {
           locator: {
             source,
+            libraryId: (await app.call('library.status', {})).id,
             attachmentId: attachment.id,
             materialVersionId: attachment.materialVersionId,
           },
@@ -800,9 +825,11 @@ for (const invalidation of ['change', 'revoke', 'cancel'] as const) {
       const entry = (await app.call('library.batch', { batchId: batch.id })).entries[0];
       assert(entry?.attachmentId);
       const attachment = await app.call('library.attachment', { attachmentId: entry.attachmentId });
+      assert(attachment.libraryId);
       const resource = await app.call('resources.describe', {
         locator: {
           source: 'library',
+          libraryId: attachment.libraryId,
           attachmentId: attachment.id,
           materialVersionId: attachment.materialVersionId,
         },
@@ -812,7 +839,10 @@ for (const invalidation of ['change', 'revoke', 'cancel'] as const) {
         () => ({
           project: {} as ResourceProjectPort,
           library: {
-            'library.readAttachment': async (input) => {
+            'library.status': () => app.call('library.status', {}),
+            'library.readAttachment': async (
+              input: Parameters<ResourceLibraryPort['library.readAttachment']>[0],
+            ) => {
               const value = await app.call('library.readAttachment', input);
               if (input.limit !== 1 && (input.offset ?? 0) === 0) {
                 entered();
@@ -820,7 +850,7 @@ for (const invalidation of ['change', 'revoke', 'cancel'] as const) {
               }
               return value;
             },
-          } as ResourceLibraryPort,
+          } as unknown as ResourceLibraryPort,
         }),
         {
           run: async () => {
@@ -899,9 +929,11 @@ test('project and library PDF, EPUB and HTML share parsing payloads and bounded 
       const attachment = await app.call('library.attachment', {
         attachmentId: receipt.attachmentId,
       });
+      assert(attachment.libraryId);
       const library = await app.call('resources.describe', {
         locator: {
           source: 'library',
+          libraryId: attachment.libraryId,
           attachmentId: attachment.id,
           materialVersionId: attachment.materialVersionId,
         },
@@ -1008,6 +1040,7 @@ test('renaming a library attachment keeps its original format, bytes and documen
       const attachment = await app.call('library.attachment', {
         attachmentId: receipt.attachmentId,
       });
+      assert(attachment.libraryId);
       expect(attachment).toMatchObject({ name: fixture.name, originalName: fixture.name });
       let revision = attachment.metadataRevision;
 
@@ -1032,6 +1065,7 @@ test('renaming a library attachment keeps its original format, bytes and documen
         const resource = await app.call('resources.describe', {
           locator: {
             source: 'library',
+            libraryId: attachment.libraryId,
             attachmentId: attachment.id,
             materialVersionId: attachment.materialVersionId,
           },

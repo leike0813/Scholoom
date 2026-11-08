@@ -35,7 +35,7 @@ import {
 } from '@scholoom/protocol/library';
 import type { ProjectMaterial, ProjectMaterialPort } from '@scholoom/protocol/projects';
 import Database from 'better-sqlite3';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { LibraryAnalyses } from './analysis.js';
@@ -59,7 +59,7 @@ import { SavedSearches } from './saved-searches.js';
 import * as tables from './schema.js';
 import { LibraryTrash } from './trash.js';
 
-type FileItem = { path: string; id: string; materialVersionId: string; sourceId: string };
+type FileItem = { path: string; id: string; materialVersionId: string; sourceId: string | null };
 type FormatMethod = 'editor.bibliographyConvert' | 'editor.references';
 type FormatPort = { [M in FormatMethod]: (input: EditorInputs[M]) => Promise<EditorOutputs[M]> };
 
@@ -165,6 +165,28 @@ export class LiteratureCatalog {
     material: (id) => this.material(id),
     source: (id) => this.source(id),
     reparent: (id, sourceId) => this.fulltext.reparent(id, sourceId),
+    attachCollections: (sourceId, ids) => {
+      const row = this.db
+        .select()
+        .from(tables.sources)
+        .where(eq(tables.sources.id, sourceId))
+        .get();
+      if (!row) throw new OperationError('notFound', '目标题录不存在。');
+      const before = row.value;
+      const collectionIds = [...new Set([...before.collectionIds, ...ids])];
+      if (collectionIds.length === before.collectionIds.length) return;
+      if (!Number.isSafeInteger(before.revision + 1))
+        throw new OperationError('resourceLimit', '题录修订达到上限。');
+      const after = {
+        ...before,
+        collectionIds,
+        revision: before.revision + 1,
+        updatedAt: timestamp(),
+      };
+      this.validateSource(after);
+      this.remember(before);
+      this.writeSource(after);
+    },
     advance: () => this.putMeta('revision', String(this.status().revision + 1)),
     notify: () => {
       this.dirty = true;
@@ -248,6 +270,11 @@ export class LiteratureCatalog {
         const evidence = input.provenance.original;
         const before = this.material(evidence.ref.attachmentId);
         const check = () => {
+          if (
+            evidence.ref.libraryId !== undefined &&
+            evidence.ref.libraryId !== input.provenance.libraryId
+          )
+            throw new OperationError('instanceMismatch', '原文引用与分析来源库不符。');
           const current = this.material(evidence.ref.attachmentId);
           if (
             current.value.sourceId !== input.sourceId ||
@@ -267,6 +294,11 @@ export class LiteratureCatalog {
       },
       sourceStatus: async (provenance) => {
         if (provenance.libraryId !== this.status().id) return { state: 'differentLibrary' };
+        if (
+          provenance.original.ref.libraryId !== undefined &&
+          provenance.original.ref.libraryId !== provenance.libraryId
+        )
+          return { state: 'differentLibrary' };
         try {
           const material = this.material(provenance.original.ref.attachmentId);
           if (
@@ -324,8 +356,8 @@ export class LiteratureCatalog {
       database.pragma('busy_timeout = 1000');
       if (database.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('corrupt');
       const version = Number(database.pragma('user_version', { simple: true }));
-      if (version > 12) throw new Error('newer schema');
-      if (version < 12) {
+      if (version > 13) throw new Error('newer schema');
+      if (version < 13) {
         if (stats)
           await database.backup(
             join(
@@ -336,7 +368,7 @@ export class LiteratureCatalog {
         migrate(drizzle(database), {
           migrationsFolder: fileURLToPath(new URL('./migrations/', import.meta.url)),
         });
-        database.pragma('user_version = 12');
+        database.pragma('user_version = 13');
       }
       this.database = database;
       this.store = drizzle(database, { schema: tables });
@@ -1093,7 +1125,7 @@ export class LiteratureCatalog {
           path,
           id: randomUUID(),
           materialVersionId: randomUUID(),
-          sourceId: input.sourceId ?? randomUUID(),
+          sourceId: input.sourceId === null ? null : (input.sourceId ?? randomUUID()),
         }),
       ),
     );
@@ -1161,7 +1193,7 @@ export class LiteratureCatalog {
       .where(eq(tables.attachments.id, id))
       .get();
     if (!row) throw new OperationError('notFound', '附件不存在。');
-    this.source(row.sourceId);
+    if (row.sourceId !== null) this.source(row.sourceId);
     return this.localMaterial(row.value);
   }
   private localMaterial(record: StoredMaterial): StoredMaterial {
@@ -1169,18 +1201,26 @@ export class LiteratureCatalog {
       ? { ...record, path: join(this.materials.directory, record.value.id) }
       : record;
   }
+  private publicAttachment(value: LibraryOutputs['library.attachment']) {
+    return {
+      ...value,
+      libraryId: this.status().id,
+      collectionIds: visibleCollectionIds(this.db, value.collectionIds ?? []),
+    };
+  }
   async attachment(attachmentId: string): Promise<LibraryOutputs['library.attachment']> {
     this.check('read');
     const result = await this.materials.status(this.material(attachmentId));
     this.check('read');
     this.material(attachmentId);
-    return result;
+    return this.publicAttachment(result);
   }
   async attachments(
     input: LibraryInputs['library.attachments'],
   ): Promise<LibraryOutputs['library.attachments']> {
     this.check('read');
-    this.source(input.sourceId);
+    if (input.sourceId !== null) this.source(input.sourceId);
+    if (input.collectionId) readCollection(this.db, input.collectionId);
     const offset = input.offset ?? 0,
       limit = input.limit ?? 25;
     if (
@@ -1195,7 +1235,15 @@ export class LiteratureCatalog {
       .select()
       .from(tables.attachments)
       .where(
-        and(eq(tables.attachments.sourceId, input.sourceId), eq(tables.attachments.active, true)),
+        and(
+          input.sourceId === null
+            ? isNull(tables.attachments.sourceId)
+            : eq(tables.attachments.sourceId, input.sourceId),
+          eq(tables.attachments.active, true),
+          input.collectionId
+            ? sql`EXISTS (SELECT 1 FROM json_each(json_extract(${tables.attachments.value}, '$.value.collectionIds')) WHERE value = ${input.collectionId})`
+            : undefined,
+        ),
       )
       .orderBy(asc(tables.attachments.id))
       .limit(limit + 1)
@@ -1205,9 +1253,12 @@ export class LiteratureCatalog {
       rows.slice(0, limit).map((row) => this.materials.status(this.localMaterial(row.value))),
     );
     this.check('read');
-    this.source(input.sourceId);
+    if (input.sourceId !== null) this.source(input.sourceId);
     for (const attachment of attachments) this.material(attachment.id);
-    return { attachments, ...(rows.length > limit ? { nextOffset: offset + limit } : {}) };
+    return {
+      attachments: attachments.map((value) => this.publicAttachment(value)),
+      ...(rows.length > limit ? { nextOffset: offset + limit } : {}),
+    };
   }
   async readAttachment(
     input: LibraryInputs['library.readAttachment'],
@@ -1548,7 +1599,9 @@ export class LiteratureCatalog {
       const now = timestamp();
       const record: ReadingRecord = {
         id: input.recordId,
-        sourceId: current?.value.sourceId ?? this.material(input.attachmentId).value.sourceId,
+        sourceId: current
+          ? current.value.sourceId
+          : this.material(input.attachmentId).value.sourceId,
         attachmentId: input.attachmentId,
         materialVersionId: input.materialVersionId,
         kind: input.kind,
@@ -1904,6 +1957,8 @@ export class LiteratureCatalog {
         name: basename(path),
         originalName: basename(path),
         metadataRevision: 1,
+        collectionIds: item.sourceId === null ? (input.collectionIds ?? []) : [],
+        tags: [],
         purpose: input.purpose.trim(),
         storage,
         byteLength: content.byteLength,
@@ -1917,31 +1972,36 @@ export class LiteratureCatalog {
     input: LibraryInputs['library.importFiles'] | LibraryInputs['library.importProjectFiles'],
     batch: LibraryBatch,
   ): LibraryEntry {
-    this.trashStore.assertActive({ kind: 'source', id: item.sourceId });
+    this.validateCollections(input.collectionIds ?? []);
+    if (item.sourceId !== null) this.trashStore.assertActive({ kind: 'source', id: item.sourceId });
     if (input.sourceId) this.source(input.sourceId);
     else if (
+      item.sourceId !== null &&
       !this.db.select().from(tables.sources).where(eq(tables.sources.id, item.sourceId)).get()
     ) {
       this.ingestOne({ title: record.value.name }, batch, input.collectionIds ?? [], item.sourceId);
     }
-    const existing = this.db
-      .select()
-      .from(tables.attachments)
-      .where(
-        and(
-          eq(tables.attachments.sourceId, item.sourceId),
-          eq(tables.attachments.purpose, record.value.purpose),
-          eq(tables.attachments.storage, record.value.storage),
-          eq(tables.attachments.hash, record.hash),
-          eq(tables.attachments.active, true),
-        ),
-      )
-      .get();
+    const existing =
+      item.sourceId === null
+        ? undefined
+        : this.db
+            .select()
+            .from(tables.attachments)
+            .where(
+              and(
+                eq(tables.attachments.sourceId, item.sourceId),
+                eq(tables.attachments.purpose, record.value.purpose),
+                eq(tables.attachments.storage, record.value.storage),
+                eq(tables.attachments.hash, record.hash),
+                eq(tables.attachments.active, true),
+              ),
+            )
+            .get();
     if (existing)
       return {
         index: 0,
         state: 'reused',
-        sourceId: item.sourceId,
+        ...(item.sourceId ? { sourceId: item.sourceId } : {}),
         attachmentId: existing.id,
         conflicts: [],
       };
@@ -1959,7 +2019,7 @@ export class LiteratureCatalog {
     return {
       index: 0,
       state: 'created',
-      sourceId: item.sourceId,
+      ...(item.sourceId ? { sourceId: item.sourceId } : {}),
       attachmentId: item.id,
       conflicts: [],
     };

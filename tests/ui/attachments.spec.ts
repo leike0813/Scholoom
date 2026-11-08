@@ -44,6 +44,169 @@ const callsOf = (page: Page): Promise<Call[]> =>
     return recorded ?? [];
   });
 
+test('独立附件导入、批注、挂接与脱离保持原材料', async ({ uiPage }, info) => {
+  test.setTimeout(180000);
+  const client = createKernelClient(
+    await runningKernel(process.env.SCHOOLOOM_UI_DATA_DIR as string),
+  );
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-standalone-ui-'));
+  const suffix = randomUUID().slice(0, 8);
+  const name = `独立材料-${suffix}.html`;
+  const parentTitle = `挂接目标-${suffix}`;
+  try {
+    await writeFile(join(root, name), `<p>独立观察 ${suffix}</p>`);
+    await client.connect();
+    await recordCalls(uiPage);
+    await installRpcGate(uiPage);
+    const panel = await openLibrary(uiPage, client);
+    const libraryId = (await client.call('library.status', {})).id;
+    const batch = await client.call('library.ingest', {
+      batchId: randomUUID(),
+      json: JSON.stringify({ title: parentTitle }),
+      version: 'unspecified',
+      origin: 'fixture',
+    });
+    await expect
+      .poll(async () => (await client.call('library.batch', { batchId: batch.id })).batch.state)
+      .toBe('completed');
+    const parentId = (await client.call('library.batch', { batchId: batch.id })).entries[0]
+      ?.sourceId;
+    if (!parentId) throw new Error('Missing parent fixture');
+    const independent = panel
+      .locator('details')
+      .filter({ has: uiPage.locator('summary', { hasText: /^独立附件$/ }) });
+    await independent.locator(':scope > summary').click();
+    await independent.getByText('添加本地附件', { exact: true }).click();
+    await importMaterials(
+      independent,
+      '导入独立附件',
+      [join(root, name)],
+      '正文',
+      '托管副本（复制入库）',
+    );
+    const row = independent
+      .getByRole('listitem')
+      .filter({ has: uiPage.getByRole('button', { name: `编辑信息 ${name}`, exact: true }) });
+    await expect(row).toBeVisible();
+    expect((await client.call('library.list', { query: name })).sources).toHaveLength(0);
+    const before = (await client.call('library.attachments', { sourceId: null })).attachments.find(
+      (v) => v.name === name,
+    );
+    if (!before) throw new Error('Missing imported attachment');
+    await row.getByRole('button', { name: `打开 网页 ${name}`, exact: true }).click();
+    await expect(uiPage.getByText(`独立观察 ${suffix}`, { exact: true })).toBeVisible();
+    await uiPage.getByRole('tab', { name: /^文献库/ }).click();
+    if (!(await independent.evaluate((element) => (element as HTMLDetailsElement).open)))
+      await independent.locator(':scope > summary').click();
+    await row.getByRole('button', { name: `阅读记录 ${name}`, exact: true }).click();
+    const records = row.getByRole('region', { name: '阅读记录', exact: true });
+    await records
+      .getByRole('textbox', { name: '新文献笔记', exact: true })
+      .fill(`独立时批注 ${suffix}`);
+    await records.getByRole('button', { name: '保存文献笔记', exact: true }).click();
+    await expect
+      .poll(
+        async () =>
+          (
+            await client.call('library.readingRecords', {
+              attachmentId: before.id,
+              materialVersionId: before.materialVersionId,
+            })
+          ).records.length,
+      )
+      .toBe(1);
+    await row.getByRole('button', { name: `编辑信息 ${name}`, exact: true }).click();
+    const edit = row.getByRole('group', { name: '附件信息', exact: true });
+    await edit.getByRole('textbox', { name: '查找目标文献', exact: true }).fill(parentTitle);
+    await edit.getByRole('button', { name: '查找目标文献', exact: true }).click();
+    await edit.getByRole('button', { name: `选择目标文献 ${parentTitle}`, exact: true }).click();
+    await edit.getByRole('button', { name: '保存附件信息', exact: true }).click();
+    await expect
+      .poll(
+        async () => (await client.call('library.attachment', { attachmentId: before.id })).sourceId,
+      )
+      .toBe(parentId);
+    await independent.locator(':scope > summary').click();
+    const detail = await selectSource(uiPage, panel, parentTitle);
+    await detail.getByRole('button', { name: `编辑信息 ${name}`, exact: true }).click();
+    const detach = detail.getByRole('group', { name: '附件信息', exact: true });
+    await detach.getByRole('button', { name: '设为独立附件', exact: true }).click();
+    await detach.getByRole('button', { name: '保存附件信息', exact: true }).click();
+    await expect
+      .poll(
+        async () => (await client.call('library.attachment', { attachmentId: before.id })).sourceId,
+      )
+      .toBeNull();
+    expect(await client.call('library.attachment', { attachmentId: before.id })).toMatchObject({
+      libraryId,
+      materialVersionId: before.materialVersionId,
+    });
+    const saved = await client.call('library.readingRecords', {
+      attachmentId: before.id,
+      materialVersionId: before.materialVersionId,
+    });
+    expect(saved.records[0]).toMatchObject({ sourceId: null, body: `独立时批注 ${suffix}` });
+    await expect(uiPage.getByRole('textbox', { name: '研究指令' })).toHaveValue(DRAFT);
+    await independent.locator(':scope > summary').click();
+    await row.getByRole('button', { name: `编辑信息 ${name}`, exact: true }).click();
+    const standaloneEditor = row.getByRole('group', { name: '附件信息', exact: true });
+    await standaloneEditor.getByRole('textbox', { name: '用途', exact: true }).fill('补充材料');
+    await armRpcGate(uiPage, 'library.editAttachment', '', true);
+    await standaloneEditor.getByRole('button', { name: '保存附件信息', exact: true }).click();
+    await releaseRpcGate(uiPage, true, 'outcomeUnknown');
+    await expect(
+      standaloneEditor.getByRole('button', { name: '核查保存', exact: true }),
+    ).toBeVisible();
+    const attempted = (await callsOf(uiPage))
+      .filter((call) => call.method === 'library.editAttachment')
+      .at(-1);
+    expect(attempted?.params.changes).toMatchObject({ sourceId: null });
+    await uiPage.reload();
+    await expect(uiPage.getByRole('status', { name: '连接状态' })).toContainText('已连接');
+    await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
+    await independent.locator(':scope > summary').click();
+    await row.getByRole('button', { name: `编辑信息 ${name}`, exact: true }).click();
+    await standaloneEditor.getByRole('button', { name: '核查保存', exact: true }).click();
+    await expect(
+      standaloneEditor.getByRole('button', { name: '保存附件信息', exact: true }),
+    ).toBeEnabled();
+    const checked = (await callsOf(uiPage)).filter(
+      (call) => call.method === 'library.attachmentEditResult',
+    );
+    expect(checked[0]?.params.requestId).toBe(attempted?.params.requestId);
+    expect(
+      (await callsOf(uiPage)).filter((call) => call.method === 'library.editAttachment'),
+    ).toHaveLength(0);
+    const setTheme = async (theme: string) => {
+      for (
+        let i = 0;
+        i < 3 && (await uiPage.locator('html').getAttribute('data-theme')) !== theme;
+        i++
+      )
+        await uiPage.getByRole('button', { name: '切换主题', exact: true }).click();
+      await expect(uiPage.locator('html')).toHaveAttribute('data-theme', theme);
+    };
+    await setTheme('light');
+    await uiPage.screenshot({ path: info.outputPath('standalone-attachments-light.png') });
+    await setTheme('dark');
+    await uiPage.screenshot({ path: info.outputPath('standalone-attachments-dark.png') });
+    await uiPage.setViewportSize({ width: 960, height: 700 });
+    await standaloneEditor.getByRole('button', { name: '设为独立附件', exact: true }).focus();
+    await uiPage.keyboard.press('Enter');
+    await expect(
+      standaloneEditor.getByRole('button', { name: '设为独立附件', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await uiPage.screenshot({ path: info.outputPath('standalone-attachments-narrow-dark.png') });
+    await setTheme('light');
+    await standaloneEditor
+      .getByRole('button', { name: '保存附件信息', exact: true })
+      .scrollIntoViewIfNeeded();
+    await uiPage.screenshot({ path: info.outputPath('standalone-attachments-narrow-light.png') });
+  } finally {
+    client.dispose();
+  }
+});
+
 const formOf = (scope: Locator, summary: string): Locator =>
   scope.locator('details', { hasText: summary });
 
@@ -439,7 +602,7 @@ test('人工更正附件名称、用途并移父，原会话与指令保持', as
     await uiPage.getByRole('button', { name: '展开左区', exact: true }).click();
     await editor.getByRole('button', { name: '保存附件信息', exact: true }).click();
 
-    await expect(detail.getByRole('status', { name: '附件信息结果' })).toContainText('已移到');
+    await expect(detail.getByRole('status', { name: '附件信息结果' })).toContainText(targetName);
     await expect(detail.getByRole('listitem')).toHaveCount(0);
 
     const moved = (await client.call('library.attachments', { sourceId: target.id })).attachments;

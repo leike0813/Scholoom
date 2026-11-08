@@ -199,7 +199,10 @@ test('attachment information moves atomically while the original material and re
       await copy.initialize();
       copy.grant({ read: true, write: true, send: false, autoBackup: false });
       expect(copy.status().id).not.toBe(input.libraryId);
-      expect(await copy.attachment(before.id)).toMatchObject(current);
+      expect(await copy.attachment(before.id)).toMatchObject({
+        ...current,
+        libraryId: copy.status().id,
+      });
       expect(() =>
         copy.attachmentEditResult({ libraryId: copy.status().id, requestId: input.requestId }),
       ).toThrow();

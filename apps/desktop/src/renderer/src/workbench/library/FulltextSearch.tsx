@@ -17,6 +17,7 @@ import {
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useContextContribution } from '../context-contributions';
 import { draftKey, readDraft, writeDraft } from '../drafts';
+import { sameResourceRef } from '../resource-controller';
 import './fulltext-search.css';
 
 const PAGE = 25;
@@ -90,14 +91,6 @@ const positionText = (position: FulltextHit['position']) =>
     : position.kind === 'document'
       ? `文档章节 · 第 ${position.offset}–${position.end} 字符`
       : '笔记正文';
-
-const sameRef = (left: ContextItem['ref'], right: FulltextHit['ref']) =>
-  left.source === 'library' && right.source === 'library'
-    ? left.attachmentId === right.attachmentId && left.materialVersionId === right.materialVersionId
-    : left.source === 'note' &&
-      right.source === 'note' &&
-      left.libraryId === right.libraryId &&
-      left.noteId === right.noteId;
 
 const readForm = (key: string): Form | undefined => {
   try {
@@ -544,12 +537,14 @@ function FulltextSearchSession({
         if (!onOpenNote) throw new Error('当前未配置笔记打开操作。');
         await onOpenNote(current.note, libraryId);
       } else if (hit.ref.source === 'library') {
+        if (hit.ref.libraryId !== libraryId) throw new Error('命中来源不属于当前文献库。');
         const current = await client.call('library.attachment', {
           attachmentId: hit.ref.attachmentId,
         });
         if (!mounted.current || token !== openToken.current || search !== searchToken.current)
           return;
         if (
+          current.libraryId !== hit.ref.libraryId ||
           current.id !== hit.ref.attachmentId ||
           current.materialVersionId !== hit.ref.materialVersionId
         )
@@ -586,7 +581,7 @@ function FulltextSearchSession({
         ? !!onOpenResource
         : false;
   const attached = (hit: FulltextHit) =>
-    context.items.some((item) => item.basis === hit.basis && sameRef(item.ref, hit.ref));
+    context.items.some((item) => item.basis === hit.basis && sameResourceRef(item.ref, hit.ref));
   const attach = (hit: FulltextHit) => {
     if (!context.available) return;
     const item: ContextItem = {

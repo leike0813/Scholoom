@@ -110,6 +110,7 @@ export class TaskGraphs {
           ? { source: 'project' as const, projectId: task.projectId, fileId: link.target.fileId }
           : {
               source: 'library' as const,
+              ...(link.target.libraryId ? { libraryId: link.target.libraryId } : {}),
               attachmentId: link.target.attachmentId,
               materialVersionId: link.target.materialVersionId,
             };

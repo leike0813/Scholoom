@@ -16,7 +16,7 @@ import {
 import { and, asc, desc, eq, gt, ne, sql } from 'drizzle-orm';
 import type { LibraryAnalyses } from './analysis.js';
 import { readCollection } from './collection-state.js';
-import type { MaterialFiles } from './material-files.js';
+import type { MaterialFiles, StoredMaterial } from './material-files.js';
 import type { LibraryNotes } from './notes.js';
 import { type LibraryStore, requestFingerprint } from './record-receipts.js';
 import * as tables from './schema.js';
@@ -256,6 +256,50 @@ export class LibraryTrash {
       ];
     });
     const changedIds = new Set(records.map((row) => row.collection.id));
+    const attachmentMembers = this.db
+      .all<{
+        id: string;
+        value: string;
+        active: number;
+      }>(sql`SELECT id, value, active FROM attachments
+      WHERE EXISTS (SELECT 1 FROM json_each(json_extract(attachments.value, '$.value.collectionIds'))
+        WHERE value IN (SELECT value FROM json_each(${JSON.stringify([...ids])}))) LIMIT 1001`)
+      .map((row) => ({ ...row, value: JSON.parse(row.value) as StoredMaterial }));
+    if (members.length + attachmentMembers.length > 1000)
+      throw new OperationError('resourceLimit', '集合成员超过本次1000项预算。');
+    const attachmentChanges = attachmentMembers.flatMap((member) => {
+      const before = member.value;
+      const trash =
+        action === 'trash' &&
+        input.deleteItems === true &&
+        member.active === 1 &&
+        before.value.sourceId === null;
+      if (!(before.value.collectionIds ?? []).some((id) => changedIds.has(id)) && !trash) return [];
+      const deletion = this.record({ kind: 'attachment', id: member.id });
+      if (deletion?.state === 'purging' || deletion?.state === 'purged')
+        throw new OperationError('objectDeleted', '附件成员正在永久清理。');
+      const metadataRevision = before.value.metadataRevision + 1;
+      if (!Number.isSafeInteger(metadataRevision))
+        throw new OperationError('resourceLimit', '附件信息修订达到上限。');
+      return [
+        {
+          ...member,
+          trash,
+          deletion,
+          value: {
+            ...before,
+            value: {
+              ...before.value,
+              metadataRevision,
+              collectionIds:
+                action === 'purge'
+                  ? (before.value.collectionIds ?? []).filter((id) => !ids.has(id))
+                  : (before.value.collectionIds ?? []),
+            },
+          },
+        },
+      ];
+    });
     const changes = members.flatMap((member) => {
       if (
         !member.value.collectionIds.some((id) => changedIds.has(id)) &&
@@ -284,6 +328,23 @@ export class LibraryTrash {
         },
       ];
     });
+    for (const member of attachmentChanges) {
+      this.db
+        .update(tables.attachments)
+        .set({ value: member.value, active: member.trash ? false : member.active === 1 })
+        .where(eq(tables.attachments.id, member.id))
+        .run();
+      if (member.trash)
+        this.remember({
+          target: { kind: 'attachment', id: member.id },
+          title: member.value.value.name.slice(0, 512),
+          revision: (member.deletion?.revision ?? 0) + 1,
+          state: 'trashed',
+          actor,
+          occurredAt,
+          requestId: input.requestId,
+        });
+    }
     for (const { collection, record } of records) {
       if (action === 'purge')
         this.db.delete(tables.collections).where(eq(tables.collections.id, collection.id)).run();
@@ -589,7 +650,7 @@ export class LibraryTrash {
             : undefined;
         if (!source && !attachment && !note && !analysis)
           throw new OperationError('notFound', '目标不存在且无可恢复对象。');
-        if (attachment) this.assertActive({ kind: 'source', id: attachment.sourceId });
+        if (attachment?.sourceId) this.assertActive({ kind: 'source', id: attachment.sourceId });
         if (note?.sourceId) this.assertActive({ kind: 'source', id: note.sourceId });
         if (analysis) this.assertActive({ kind: 'source', id: analysis.sourceId });
         const revision = analysis
@@ -620,6 +681,7 @@ export class LibraryTrash {
         if (
           active &&
           attachment &&
+          attachment.sourceId !== null &&
           this.db
             .select()
             .from(tables.attachments)
@@ -642,7 +704,7 @@ export class LibraryTrash {
           throw new OperationError('resourceLimit', '分析回收修订达到上限。');
         const record: TrashRecord = {
           target,
-          ...(attachment ? { sourceId: attachment.sourceId } : {}),
+          ...(attachment?.sourceId ? { sourceId: attachment.sourceId } : {}),
           ...(note?.sourceId ? { sourceId: note.sourceId } : {}),
           ...(analysis ? { sourceId: analysis.sourceId } : {}),
           title: (
@@ -820,7 +882,7 @@ export class LibraryTrash {
               this.remember({
                 ...record,
                 target: { kind: 'attachment', id: row.id },
-                sourceId: row.sourceId,
+                ...(row.sourceId ? { sourceId: row.sourceId } : {}),
                 title: row.value.value.name.slice(0, 512),
                 revision: (this.record({ kind: 'attachment', id: row.id })?.revision ?? 0) + 1,
                 state: 'purged',

@@ -204,6 +204,8 @@ export class KernelApplication extends ManualApplication {
           source: async (original, context) => {
             if (original.ref.source !== 'library')
               throw new OperationError('invalidRequest', '分析需要库原文。');
+            if (!original.ref.libraryId || original.ref.libraryId !== this.library.status().id)
+              throw new OperationError('instanceMismatch', '分析原文缺少可核对的来源库。');
             const attachment = await this.modulePort(
               context,
               context.role === 'execution' ? 'harness' : 'research',
@@ -214,6 +216,11 @@ export class KernelApplication extends ManualApplication {
               attachment.state !== 'available'
             )
               throw new OperationError('contentChanged', '分析原文身份或版本已变化。');
+            if (attachment.sourceId === null)
+              throw new OperationError(
+                'invalidRequest',
+                '请先将原文附件挂接到题录，再保存题录分析成果。',
+              );
             return attachment.sourceId;
           },
           publish: (input, context, check) => this.acceptVerifiedAnalysis(input, context, check),

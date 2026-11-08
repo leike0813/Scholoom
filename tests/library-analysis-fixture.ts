@@ -25,6 +25,7 @@ export function analysisInput(
   const original: AcceptAnalysis['provenance']['original'] = {
     ref: {
       source: 'library',
+      libraryId,
       attachmentId: attachment.id,
       materialVersionId: attachment.materialVersionId,
     },

@@ -37,7 +37,7 @@ export const libraryAttachmentDetailOperations = {
             {
               name: { type: 'string', minLength: 1, maxLength: 512, pattern: '\\S' },
               purpose: id,
-              sourceId: id,
+              sourceId: { anyOf: [id, { type: 'null' }] },
             },
             [],
           ),

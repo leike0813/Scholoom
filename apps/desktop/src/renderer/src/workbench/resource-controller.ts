@@ -66,6 +66,7 @@ export function sameResourceRef(left: ResourceRef, right: ResourceRef): boolean 
   if (left.source === 'library')
     return (
       right.source === 'library' &&
+      left.libraryId === right.libraryId &&
       left.attachmentId === right.attachmentId &&
       left.materialVersionId === right.materialVersionId
     );
@@ -85,7 +86,7 @@ export function resourceKey(target: ResourceTarget): string {
     ? `${ref.projectId}:${ref.fileId ?? ref.path}`
     : ref.source === 'render'
       ? `render:${ref.projectId}:${ref.outputId}`
-      : `reader:${ref.attachmentId}:${ref.materialVersionId}`;
+      : `reader:${ref.libraryId ?? 'unresolved'}:${ref.attachmentId}:${ref.materialVersionId}`;
 }
 export function projectTarget(target: ResourceTarget): FileTarget | undefined {
   const ref = target.locator;
@@ -111,6 +112,7 @@ export function attachmentResource(attachment: LibraryAttachment): ResourceTarge
   return {
     locator: {
       source: 'library',
+      ...(attachment.libraryId ? { libraryId: attachment.libraryId } : {}),
       attachmentId: attachment.id,
       materialVersionId: attachment.materialVersionId,
     },

@@ -18,7 +18,7 @@ export const sourceKey = ({ ref }: ResourceEvidence): string =>
     : ref.source === 'note'
       ? `note:${ref.libraryId}:${ref.noteId}`
       : ref.source === 'library'
-        ? `library:${ref.attachmentId}:${ref.materialVersionId}`
+        ? `library:${ref.libraryId ?? 'unresolved'}:${ref.attachmentId}:${ref.materialVersionId}`
         : ref.source === 'project'
           ? `project:${ref.projectId}:${ref.fileId}`
           : `render:${ref.projectId}:${ref.outputId}`;

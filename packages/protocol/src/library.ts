@@ -340,7 +340,7 @@ export const readingRecordSchema = object(
   {
     ...readingFields,
     id,
-    sourceId: id,
+    sourceId: { anyOf: [id, { type: 'null' }] },
     createdBy: readingAuthorSchema,
     updatedBy: readingAuthorSchema,
     createdAt: text,
@@ -456,7 +456,10 @@ export const readingSchemas = {
 export const libraryAttachmentSchema = object(
   {
     id,
-    sourceId: id,
+    sourceId: { anyOf: [id, { type: 'null' }] },
+    libraryId: id,
+    collectionIds: strings,
+    tags: strings,
     materialVersionId: id,
     name: text,
     originalName: text,
@@ -485,7 +488,7 @@ export const libraryAttachmentSchema = object(
 
 export const fileImportOptions = {
   batchId: id,
-  sourceId: id,
+  sourceId: { anyOf: [id, { type: 'null' }] },
   purpose: id,
   storage: { enum: ['managed', 'linked'] },
   version: id,
@@ -559,7 +562,10 @@ export const librarySchemas = {
   },
   'library.attachments': {
     semantics: { effect: 'read', returns: 'result', waitMs: 5000 },
-    params: object({ ...libraryPage, sourceId: id }, ['sourceId']),
+    params: object(
+      { ...libraryPage, sourceId: { anyOf: [id, { type: 'null' }] }, collectionId: id },
+      ['sourceId'],
+    ),
     result: object({ attachments: array(libraryAttachmentSchema), nextOffset: count }, [
       'attachments',
     ]),

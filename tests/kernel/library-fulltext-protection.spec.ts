@@ -60,8 +60,9 @@ async function importLinked(
     origin: 'fulltext-protection',
   });
   await expect.poll(() => catalog.batch({ batchId: batch.id }).batch.state).toBe('completed');
-  const attachment = (await catalog.attachments({ sourceId })).attachments[0];
-  if (!attachment) throw new Error('missing fixture attachment');
+  const attachmentId = catalog.batch({ batchId: batch.id }).entries[0]?.attachmentId;
+  if (!attachmentId) throw new Error('missing fixture attachment');
+  const attachment = await catalog.attachment(attachmentId);
   return { path, attachment };
 }
 

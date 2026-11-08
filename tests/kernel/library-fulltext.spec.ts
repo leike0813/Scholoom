@@ -246,7 +246,7 @@ test('backup excludes derived external text and original tasks, restart retains 
     ).toHaveLength(1);
     const db = new Database(join(reopened.directory, 'library.sqlite'), { readonly: true });
     try {
-      expect(db.pragma('user_version', { simple: true })).toBe(12);
+      expect(db.pragma('user_version', { simple: true })).toBe(13);
     } finally {
       db.close();
     }

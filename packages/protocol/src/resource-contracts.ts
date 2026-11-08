@@ -12,7 +12,7 @@ const projectRef = object({ source: { const: 'project' }, projectId: id, fileId:
   'fileId',
 ]);
 export const libraryRef = object(
-  { source: { const: 'library' }, attachmentId: id, materialVersionId: id },
+  { source: { const: 'library' }, libraryId: id, attachmentId: id, materialVersionId: id },
   ['source', 'attachmentId', 'materialVersionId'],
 );
 export const noteRef = object({ source: { const: 'note' }, libraryId: id, noteId: id }, [

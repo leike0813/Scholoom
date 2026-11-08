@@ -529,6 +529,7 @@ test('task graphs derive current project and library evidence from the real entr
     const library = await f.app.call('resources.describe', {
       locator: {
         source: 'library',
+        libraryId: (await f.app.call('library.status', {})).id,
         attachmentId: attachment.id,
         materialVersionId: attachment.materialVersionId,
       },
@@ -545,6 +546,7 @@ test('task graphs derive current project and library evidence from the real entr
             role: 'source',
             target: {
               kind: 'library-material',
+              libraryId: (await f.app.call('library.status', {})).id,
               attachmentId: attachment.id,
               materialVersionId: attachment.materialVersionId,
             },

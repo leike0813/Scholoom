@@ -235,6 +235,7 @@ for (const sourceKind of ['library', 'analysis'] as const) {
           const attachment = await domain.writer.call('library.attachment', {
             attachmentId: domain.source.ref.attachmentId,
           });
+          assert(attachment.sourceId);
           const input = analysisInput(catalog.status().id, attachment.sourceId, attachment);
           expect(
             await catalog.acceptAnalysis(

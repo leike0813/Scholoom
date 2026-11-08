@@ -63,7 +63,9 @@ const currentSQL = `SELECT 'note:'||n.id AS key, 'note' AS kind, n.id AS objectI
   FROM notes n LEFT JOIN sources s ON s.id=n.sourceId WHERE n.active=1 AND (n.sourceId IS NULL OR s.active=1)
   UNION ALL SELECT 'attachment:'||a.id,'attachment',a.id,a.sourceId,
   json_extract(a.value,'$.value.materialVersionId'),json_extract(a.value,'$.value.name'),json_extract(a.value,'$.value.originalName'),
-  'source:'||a.sourceId,json_extract(s.value,'$.metadata.title') FROM attachments a JOIN sources s ON s.id=a.sourceId WHERE a.active=1 AND s.active=1`;
+  CASE WHEN a.sourceId IS NULL THEN 'attachment:'||a.id ELSE 'source:'||a.sourceId END,
+  coalesce(json_extract(s.value,'$.metadata.title'),json_extract(a.value,'$.value.name'))
+  FROM attachments a LEFT JOIN sources s ON s.id=a.sourceId WHERE a.active=1 AND (a.sourceId IS NULL OR s.active=1)`;
 const live = `WITH current AS (${currentSQL})`;
 const fold = (value: string) => value.normalize('NFC').toLowerCase();
 const now = () => new Date().toISOString();
@@ -587,16 +589,16 @@ export class LibraryFulltext {
       await setImmediate();
     }
   }
-  reparent(id: string, sourceId: string) {
+  reparent(id: string, sourceId: string | null) {
     const key = `attachment:${id}`;
     this.db
       .prepare('UPDATE fulltext_fragments SET groupKey=? WHERE documentKey=?')
-      .run(`source:${sourceId}`, key);
+      .run(sourceId === null ? key : `source:${sourceId}`, key);
     this.db
       .prepare(
-        "UPDATE fulltext_documents SET sourceId=?,value=json_set(value,'$.sourceId',?) WHERE key=?",
+        "UPDATE fulltext_documents SET sourceId=?,value=CASE WHEN ? IS NULL THEN json_remove(value,'$.sourceId') ELSE json_set(value,'$.sourceId',?) END WHERE key=?",
       )
-      .run(sourceId, sourceId, key);
+      .run(sourceId, sourceId, sourceId, key);
   }
   discard(kind: 'source' | 'attachment' | 'note' | 'analysis', id: string) {
     const keys =
@@ -807,9 +809,9 @@ export class LibraryFulltext {
       this.store.access(input.libraryId);
       const rows = this.db
         .prepare(
-          `${live} SELECT f.id,f.documentKey,f.quote,f.position FROM fulltext_fragments f JOIN fulltext_documents d ON d.key=f.documentKey JOIN current c ON c.kind=d.kind AND c.objectId=d.objectId AND c.basis=d.basis WHERE ${where} AND ${group.sourceId ? 'c.sourceId=?' : "c.kind='note' AND c.objectId=?"} AND f.groupKey=? AND instr(f.folded,?)>0 ORDER BY c.kind,c.objectId,f.id LIMIT 3`,
+          `${live} SELECT f.id,f.documentKey,f.quote,f.position FROM fulltext_fragments f JOIN fulltext_documents d ON d.key=f.documentKey JOIN current c ON c.kind=d.kind AND c.objectId=d.objectId AND c.basis=d.basis WHERE ${where} AND ${group.sourceId ? 'c.sourceId=?' : 'c.key=?'} AND f.groupKey=? AND instr(f.folded,?)>0 ORDER BY c.kind,c.objectId,f.id LIMIT 3`,
         )
-        .all(...args, group.sourceId ?? group.key.slice(5), group.key, needle) as Fragment[];
+        .all(...args, group.sourceId ?? group.key, group.key, needle) as Fragment[];
       const hits: FulltextHit[] = [];
       for (const row of rows) {
         const item = this.current(row.documentKey);
@@ -868,7 +870,12 @@ export class LibraryFulltext {
             ref:
               item.kind === 'note'
                 ? { source: 'note', libraryId: input.libraryId, noteId: item.objectId }
-                : { source: 'library', attachmentId: item.objectId, materialVersionId: item.basis },
+                : {
+                    source: 'library',
+                    libraryId: input.libraryId,
+                    attachmentId: item.objectId,
+                    materialVersionId: item.basis,
+                  },
           });
         } catch (error) {
           const info = failure(error);

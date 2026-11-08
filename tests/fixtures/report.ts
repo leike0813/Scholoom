@@ -30,6 +30,7 @@ export async function reportFixture(app: ManualApplication, root: string) {
   const source = await app.call('resources.describe', {
     locator: {
       source: 'library',
+      libraryId: (await app.call('library.status', {})).id,
       attachmentId: attachment.id,
       materialVersionId: attachment.materialVersionId,
     },

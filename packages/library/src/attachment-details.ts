@@ -4,9 +4,11 @@ import {
   type AttachmentEditReceipt,
   type LibraryInputs,
   type LibraryOutputs,
+  type LibrarySource,
   validateLibrary,
 } from '@scholoom/protocol/library';
 import { and, eq, ne } from 'drizzle-orm';
+import { visibleCollectionIds } from './collection-state.js';
 import type { StoredMaterial } from './material-files.js';
 import { type LibraryStore, RecordReceipts } from './record-receipts.js';
 import * as tables from './schema.js';
@@ -16,8 +18,9 @@ type Store = {
   database(): LibraryStore;
   access(libraryId: string, write?: boolean): void;
   material(id: string): StoredMaterial;
-  source(id: string): unknown;
-  reparent(id: string, sourceId: string): void;
+  source(id: string): LibrarySource;
+  reparent(id: string, sourceId: string | null): void;
+  attachCollections(sourceId: string, ids: string[]): void;
   advance(): void;
   notify(): void;
 };
@@ -72,21 +75,24 @@ export class AttachmentEditor {
         if (changes.name === '' || changes.purpose === '')
           throw new OperationError('invalidRequest', '名称和用途不能为空。');
         const after = { ...before.value, ...changes };
-        this.store.source(after.sourceId);
-        const collision = this.db
-          .select({ id: tables.attachments.id })
-          .from(tables.attachments)
-          .where(
-            and(
-              ne(tables.attachments.id, input.attachmentId),
-              eq(tables.attachments.active, true),
-              eq(tables.attachments.sourceId, after.sourceId),
-              eq(tables.attachments.purpose, after.purpose),
-              eq(tables.attachments.storage, after.storage),
-              eq(tables.attachments.hash, before.hash),
-            ),
-          )
-          .get();
+        if (after.sourceId !== null) this.store.source(after.sourceId);
+        const collision =
+          after.sourceId === null
+            ? undefined
+            : this.db
+                .select({ id: tables.attachments.id })
+                .from(tables.attachments)
+                .where(
+                  and(
+                    ne(tables.attachments.id, input.attachmentId),
+                    eq(tables.attachments.active, true),
+                    eq(tables.attachments.sourceId, after.sourceId),
+                    eq(tables.attachments.purpose, after.purpose),
+                    eq(tables.attachments.storage, after.storage),
+                    eq(tables.attachments.hash, before.hash),
+                  ),
+                )
+                .get();
         if (collision)
           throw new OperationError('contentChanged', '目标题录已有相同用途及内容的附件。');
         const changed =
@@ -97,6 +103,20 @@ export class AttachmentEditor {
           if (!Number.isSafeInteger(after.metadataRevision + 1))
             throw new OperationError('resourceLimit', '附件信息修订达到上限。');
           after.metadataRevision++;
+          if (after.sourceId !== before.value.sourceId) {
+            const memberships = visibleCollectionIds(this.db, before.value.collectionIds ?? []);
+            if (after.sourceId === null) {
+              after.collectionIds = visibleCollectionIds(
+                this.db,
+                this.store.source(before.value.sourceId as string).collectionIds,
+              );
+            } else if (before.value.sourceId === null) {
+              this.store.attachCollections(after.sourceId, memberships);
+              after.collectionIds = (before.value.collectionIds ?? []).filter(
+                (id) => !memberships.includes(id),
+              );
+            }
+          }
           this.db
             .update(tables.attachments)
             .set({

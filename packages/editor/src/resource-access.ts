@@ -32,6 +32,18 @@ export class ResourceAccess {
     private readonly ports: ResourcePortFactory,
     private readonly parser: ResourceParser,
   ) {}
+  private async libraryIdentity(ports: ResourcePorts, ref: ResourceLocator) {
+    if (ref.source !== 'library') return;
+    if (!ref.libraryId)
+      throw new OperationError(
+        'instanceMismatch',
+        '历史材料缺少来源库依据，请核查原库并重新选择材料。',
+      );
+    const status = await ports.library['library.status']({});
+    if (status.id !== ref.libraryId)
+      throw new OperationError('instanceMismatch', '材料引用属于另一文献库。');
+    if (!status.read) throw new OperationError('permissionDenied', '文献库读取未授权。');
+  }
 
   private renderPort(ports: ResourcePorts) {
     if (ports.target) throw new OperationError('permissionDenied', '产物不开放跨项目读取。');
@@ -112,6 +124,7 @@ export class ResourceAccess {
     options: { requireReadable?: boolean } = {},
   ): Promise<ResourceDescriptor> {
     const ports = this.ports(context);
+    await this.libraryIdentity(ports, locator);
     if (locator.source === 'analysis') {
       const manifest = await this.analysisLocation(ports, locator);
       let readable = true,
@@ -199,6 +212,7 @@ export class ResourceAccess {
       unavailableReason = error instanceof Error ? error.message : '附件材料当前不可读。';
     }
     const status = await ports.library['library.status']({});
+    await this.libraryIdentity(ports, locator);
     if (!status.read) throw new OperationError('permissionDenied', '文献库读取未授权。');
     return {
       ref: locator,
@@ -215,6 +229,7 @@ export class ResourceAccess {
     };
   }
   private async verify(ports: ResourcePorts, ref: ResourceRef, basis: string) {
+    await this.libraryIdentity(ports, ref);
     if (ref.source === 'analysis') {
       const manifest = await this.analysisLocation(ports, ref);
       if (manifest.basis !== basis) throw changed();

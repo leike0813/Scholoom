@@ -173,7 +173,7 @@ export const attachments = sqliteTable(
   'attachments',
   {
     id: text().primaryKey(),
-    sourceId: text().notNull(),
+    sourceId: text(),
     purpose: text().notNull(),
     storage: text().notNull(),
     hash: text().notNull(),

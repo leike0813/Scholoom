@@ -51,8 +51,14 @@ export async function taskGraphIntegration(root: string, modelEndpoint?: string)
       ?.attachmentId;
     assert(attachmentId);
     const attachment = await app.call('library.attachment', { attachmentId });
+    assert(attachment.libraryId);
     const library = await app.call('resources.describe', {
-      locator: { source: 'library', attachmentId, materialVersionId: attachment.materialVersionId },
+      locator: {
+        source: 'library',
+        libraryId: attachment.libraryId,
+        attachmentId,
+        materialVersionId: attachment.materialVersionId,
+      },
     });
     assert(library.ref.source === 'library');
     const metadata: TaskMetadata = {
@@ -78,6 +84,7 @@ export async function taskGraphIntegration(root: string, modelEndpoint?: string)
           note: '库来源',
           target: {
             kind: 'library-material',
+            libraryId: attachment.libraryId,
             attachmentId,
             materialVersionId: library.ref.materialVersionId,
           },

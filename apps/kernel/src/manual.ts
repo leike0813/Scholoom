@@ -1305,11 +1305,23 @@ export class ManualApplication {
     write: boolean,
     action: () => Promise<T>,
   ): Promise<T> {
-    if (context.role !== 'execution' && context.principal.kind !== 'agent') return action();
+    const confirmLibrary = () => {
+      if (ref.source !== 'library') return;
+      if (!ref.libraryId || this.library.status().id !== ref.libraryId)
+        throw new OperationError('instanceMismatch', '材料引用缺少可核对的原库身份，请核查来源。');
+      this.library.check('read');
+    };
+    confirmLibrary();
+    if (context.role !== 'execution' && context.principal.kind !== 'agent') {
+      const result = await action();
+      confirmLibrary();
+      return result;
+    }
     const check = this.resourceAuthorization(context, ref, write);
     check();
     const result = await this.projects.withAccess(context, action, check);
     check();
+    confirmLibrary();
     if (!this.isInstructionAdmission(context)) this.resourceUsed(context, ref);
     return result;
   }

@@ -44,6 +44,7 @@ async function setup(client: KernelClient, root: string) {
   const source = await client.call('resources.describe', {
     locator: {
       source: 'library',
+      libraryId: (await client.call('library.status', {})).id,
       attachmentId: attachment.id,
       materialVersionId: attachment.materialVersionId,
     },

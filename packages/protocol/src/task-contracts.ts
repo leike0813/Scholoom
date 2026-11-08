@@ -25,11 +25,15 @@ export const taskLinkSchema = object(
     target: {
       anyOf: [
         object({ kind: { const: 'project-file' }, fileId: id }, ['kind', 'fileId']),
-        object({ kind: { const: 'library-material' }, attachmentId: id, materialVersionId: id }, [
-          'kind',
-          'attachmentId',
-          'materialVersionId',
-        ]),
+        object(
+          {
+            kind: { const: 'library-material' },
+            libraryId: id,
+            attachmentId: id,
+            materialVersionId: id,
+          },
+          ['kind', 'attachmentId', 'materialVersionId'],
+        ),
         object({ kind: { const: 'library-source' }, libraryId: id, sourceId: id }, [
           'kind',
           'libraryId',

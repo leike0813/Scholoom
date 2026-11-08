@@ -85,6 +85,7 @@ export function NoteSourcePanel({
     try {
       const locator = {
         source: 'library' as const,
+        libraryId: noteRef.libraryId,
         attachmentId: origin.attachmentId,
         materialVersionId: origin.materialVersionId,
       };

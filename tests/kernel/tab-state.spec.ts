@@ -38,6 +38,27 @@ const library = (
 
 const empty: WorkbenchTabState = { groups: [], activeGroupId: null };
 
+test('attachment tabs keep original, restored and unresolved library identities separate', () => {
+  const legacy = {
+    source: 'library' as const,
+    attachmentId: 'same-attachment',
+    materialVersionId: 'same-version',
+  };
+  const original = { ...legacy, libraryId: 'original' };
+  const restored = { ...legacy, libraryId: 'restored' };
+  const refs = [legacy, original, restored];
+  let state = empty;
+  const keys = new Set<string>();
+  for (const ref of refs) {
+    const target: ResourceTarget = { locator: ref, name: 'paper.pdf', openMode: 'permanent' };
+    keys.add(resourceKey(target));
+    state = openResourceTab(state, target);
+  }
+  expect(keys.size).toBe(3);
+  expect(state.groups.flatMap((group) => group.tabs)).toHaveLength(3);
+  expect(sameResourceRef(original, restored)).toBe(false);
+});
+
 const analysisRef: Extract<ResourceRef, { source: 'analysis' }> = {
   source: 'analysis',
   libraryId: 'library',
@@ -173,10 +194,10 @@ test('library identity includes material version and format chooses reader or te
   const reopened = openResourceTab(first, library('attachment', 'v1', 'paper.pdf'));
   const nextVersion = openResourceTab(reopened, library('attachment', 'v2', 'paper.pdf'));
   const text = openResourceTab(nextVersion, library('notes', 'v1', 'notes.md'));
-  expect(text.groups[0]?.tabs.map(({ id, kind }) => [id, kind])).toEqual([
-    ['reader:attachment:v1', 'reader'],
-    ['reader:attachment:v2', 'reader'],
-    ['reader:notes:v1', 'editor'],
+  expect(text.groups[0]?.tabs.map(({ resource, kind }) => [resource?.locator, kind])).toEqual([
+    [library('attachment', 'v1', 'paper.pdf').locator, 'reader'],
+    [library('attachment', 'v2', 'paper.pdf').locator, 'reader'],
+    [library('notes', 'v1', 'notes.md').locator, 'editor'],
   ]);
   const renamed = openResourceTab(empty, {
     ...library('attachment', 'v1', 'Renamed.pdf'),

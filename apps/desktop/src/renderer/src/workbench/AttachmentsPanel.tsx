@@ -20,6 +20,8 @@ const ATTACHMENT_STATE: Record<LibraryAttachment['state'], { label: string; pill
 };
 const READER_LABEL = { pdf: 'PDF', epub: 'EPUB', html: '网页', image: '图片' } as const;
 const MANAGE_HINT = '每行一份本机绝对路径，最多 100 份；按文件名建立待核对题录，外链只登记原位置。';
+const INDEPENDENT_HINT =
+  '每行一份本机绝对路径，最多 100 份；导入为独立附件，不创建题录，外链只登记原位置。';
 const ATTACH_HINT = '每行一份本机绝对路径，最多 100 份；附件加入当前题录，外链只登记原位置。';
 
 const messageOf = (error: unknown) =>
@@ -37,7 +39,7 @@ const bytesOfBase64 = (value: string): Uint8Array<ArrayBuffer> => {
 };
 
 /**
- * 本机路径摄取表单：不指定题录时按文件名建立待核对候选，指定题录时为其添加附件。
+ * 本机路径摄取表单：省略题录时兼容按文件名建立候选，传 null 时导入独立附件，指定题录时为其添加附件。
  * 批次回执交给调用方接入既有批次结果区。
  */
 export function AttachmentImport({
@@ -51,7 +53,7 @@ export function AttachmentImport({
   client: KernelClient;
   enabled: boolean;
   writable: boolean;
-  sourceId?: string;
+  sourceId?: string | null;
   onBatch: (batch: LibraryBatch) => void;
   onError?: (message: string) => void;
 }) {
@@ -59,10 +61,12 @@ export function AttachmentImport({
   const [purpose, setPurpose] = useState<string>(PURPOSES[0]);
   const [storage, setStorage] = useState<'managed' | 'linked'>('managed');
   const [version, setVersion] = useState('unspecified');
+  const [independentImport, setIndependentImport] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const latestPaths = useRef(paths);
   latestPaths.current = paths;
+  const targetSourceId = sourceId === undefined ? (independentImport ? null : undefined) : sourceId;
 
   const submit = () => {
     const submitted = paths;
@@ -79,7 +83,7 @@ export function AttachmentImport({
         storage,
         version: version.trim() || 'unspecified',
         origin: 'workbench-files',
-        ...(sourceId ? { sourceId } : {}),
+        ...(targetSourceId !== undefined ? { sourceId: targetSourceId } : {}),
       });
       onBatch(batch);
       // 迟到回执只清空未再编辑的输入，等待期间的新输入保留。
@@ -132,6 +136,19 @@ export function AttachmentImport({
           <option value="linked">外链原件（只登记位置）</option>
         </select>
       </label>
+      {sourceId === undefined ? (
+        <label>
+          导入方式
+          <select
+            aria-label="导入方式"
+            value={independentImport ? 'independent' : 'candidate'}
+            onChange={(event) => setIndependentImport(event.target.value === 'independent')}
+          >
+            <option value="candidate">待核对题录</option>
+            <option value="independent">独立附件</option>
+          </select>
+        </label>
+      ) : null}
       {sourceId ? null : (
         <label>
           版本标签
@@ -142,14 +159,14 @@ export function AttachmentImport({
           />
         </label>
       )}
-      <p>{sourceId ? ATTACH_HINT : MANAGE_HINT}</p>
+      <p>{targetSourceId === null ? INDEPENDENT_HINT : sourceId ? ATTACH_HINT : MANAGE_HINT}</p>
       <button
         type="button"
         className="btn"
         disabled={!enabled || !writable || busy || !paths.trim()}
         onClick={submit}
       >
-        {sourceId ? '添加附件' : '导入文件批次'}
+        {targetSourceId === null ? '导入独立附件' : sourceId ? '添加附件' : '导入文件批次'}
       </button>
     </>
   );
@@ -175,12 +192,12 @@ export function AttachmentsPanel({
   enabled: boolean;
   readable: boolean;
   writable: boolean;
-  sourceId: string;
+  sourceId: string | null;
   tick: number;
   onBatch: (batch: LibraryBatch) => void;
   onOpenResource?: ((material: LibraryAttachment) => void) | undefined;
 }) {
-  const [paging, setPaging] = useState<{ sourceId: string; offsets: number[] }>({
+  const [paging, setPaging] = useState<{ sourceId: string | null; offsets: number[] }>({
     sourceId,
     offsets: [0],
   });
@@ -197,8 +214,11 @@ export function AttachmentsPanel({
   const [rowError, setRowError] = useState<{ id: string; message: string }>();
   const [targets, setTargets] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState('');
-  const [notice, setNotice] = useState<{ sourceId: string; message: string }>();
-  const [recordsTarget, setRecordsTarget] = useState<{ sourceId: string; attachmentId: string }>();
+  const [notice, setNotice] = useState<{ sourceId: string | null; message: string }>();
+  const [recordsTarget, setRecordsTarget] = useState<{
+    sourceId: string | null;
+    attachmentId: string;
+  }>();
   const urlRef = useRef('');
   const shownSource = useRef(sourceId);
   shownSource.current = sourceId;
@@ -311,7 +331,9 @@ export function AttachmentsPanel({
       {current ? null : (
         <p className="empty-hint">{readable ? '正在读取附件…' : '需先授权库读取。'}</p>
       )}
-      {current && !attachments.length ? <p className="empty-hint">该题录还没有附件</p> : null}
+      {current && !attachments.length ? (
+        <p className="empty-hint">{sourceId === null ? '还没有独立附件' : '该题录还没有附件'}</p>
+      ) : null}
       <ul>
         {attachments.map((attachment) => {
           // 阅读格式按导入原文件名判断，显示与下载名仍用可编辑显示名。
