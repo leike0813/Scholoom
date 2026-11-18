@@ -216,6 +216,8 @@
       ],
       "provides": [
         "project.checkRead",
+        "project.creationReceipt",
+        "project.editEvidence",
         "project.material",
         "project.readTarget",
         "files.changes",
@@ -376,6 +378,8 @@
         "library.removeReadingRecord",
         "projects.list",
         "project.artifacts",
+        "project.creationReceipt",
+        "project.editEvidence",
         "project.linkArtifact",
         "files.resolve",
         "files.operation",
@@ -447,6 +451,7 @@
         "research.startGraph",
         "files.edit",
         "project.artifacts",
+        "project.editEvidence",
         "resources.read"
       ]
     },

@@ -1,10 +1,218 @@
-# 公共基础之后的七线并行开发计划
+# 多线并行开发计划
+
+## 当前：科研工作流六线规划（2026-11-08）
+
+本轮依据 [18:30 进度报告](../../artifacts/development-progress-2026-11-08_18-30-55.md)及 zotero-agents／ResearchSpec 源包调查，将工作重心转为实际科研流程。六个 Orca 子工作树均从 `dev@62adea2d10c6eba10ebb24123248ea35fde4a01f` 创建，父工作树为本工作区；工作树和详细规划已建立，随后按用户指令派发首轮六个 Codex 会话，范围见下节。
+
+采用“详细路线文档＋有序候选 change”。各线文档列源依据、切片任务、接口归属、文件范围、验收、阻塞及下一步；候选名称不代表正式 change 已创建或达到 apply-ready。领域决定继续以原票／正式 specs 为准，实施时按 scholoom-dev 完成 apply.requires，实际执行后才写 delivery。
+
+| 路线／工作树 | 详细规划 | 本阶段主交付 |
+| --- | --- | --- |
+| A · research-reading | [翻译与精读](/home/joshua/orca/workspaces/Scholoom/research-reading/.scratch/domain-development/research-reading-plan.md) | 翻译保真转换→产品翻译→有真实上下文的精读 |
+| B · research-framing | [定位与章节](/home/joshua/orca/workspaces/Scholoom/research-framing/.scratch/domain-development/research-framing-plan.md) | 研究意图与取材→定位计划→引言／相关工作 |
+| C · research-review-response | [外审与修订答复](/home/joshua/orca/workspaces/Scholoom/research-review-response/.scratch/domain-development/research-review-response-plan.md) | 评论覆盖与计划→修订回合→答复及接续 |
+| D · research-writing-quality | [文风与独立审阅](/home/joshua/orca/workspaces/Scholoom/research-writing-quality/.scratch/domain-development/research-writing-quality-plan.md) | 显式审阅→受控修订→独立证据检查；advisor 后置 |
+| E · research-topic-synthesis | [主题与证据](/home/joshua/orca/workspaces/Scholoom/research-topic-synthesis/.scratch/domain-development/research-topic-synthesis-plan.md) | 库主题契约→真实主题综合→A／B 上下文消费 |
+| F · research-workflow-foundation | [共同接入与验收](/home/joshua/orca/workspaces/Scholoom/research-workflow-foundation/.scratch/domain-development/research-workflow-foundation-plan.md) | 核对已有机制→仅补真实缺口→共享接入与平台验证 |
+
+分支分别为 `leike0813/<工作树名>`。技能目录不受 Git 跟踪：六树已补跑 `openspec init --tools codex,claude,pi,oh-my-pi`、`mattpack init --tools codex,claude,pi,oh-my-pi --skills wayfinder --yes`，并向四种工具的技能目录补入主工作区存在而目标缺失的技能包（含 skill-to-graph）。未覆盖已有包；未运行 hook 中的 pnpm install，项目依赖和引用子模块不据此视为就绪。
+
+### 推进顺序与整合责任
+
+1. 六线可同时做首片 investigation。F0 先核首片共用接缝，E1 先定主题／来源权威，A1 核子包版本和许可，B1／C1／D1 分别收敛本线真实输入与保存契约。
+2. 公共缺口只阻塞其实际消费者。B1/B2 使用已有真实材料，不等 A/E；C 和 D 可独立交付。共享 protocol、harness 回调、kernel 装配、图索引和公共 UI 的增量由 F 协调顺序接入，业务语义仍由所属线维护。
+3. A2 依赖 A1 及必要接缝；A3 依赖实际翻译／上下文提供者，缺服务不能假装无数据。E2 后才能接 B3；E3 与 A3/B3 联调，完整自动维护不列本阶段承诺。
+4. B 负责“材料→定位→章节→D 检查”的整合，C 负责“稿件＋外审→修订→答复→新会话接续”；F 负责公共平台和既有图回归。各线同时承担模块独立验收、真实接线与科研结果核查，不能都推给 F。
+5. 源版本、许可、Python 保真转换与 TS 生产改编分别记录。AGPL／独立子包授权和 ResearchSpec 各家族许可需按实际包核查；ARS CC BY-NC 不作为默认内置。源示例或测试定义不替代实际成功验收。
+
+后续提交、合并与工作树同步按实际 Git 授权执行。本轮各树规划文件是接续入口；技能在忽略目录，交接时须保留工作树或重新初始化。下文为历次分工与交付历史，其中“注册集合为空”等旧状态不适用于当前基线。
+
+### 首轮任务交接（2026-11-08）
+
+用户指定 Codex、`gpt-6.1-sol`、思考强度 `high`，六树各启动一个会话。A1/B1/C1/D1/E1 负责首片 investigation 与 OpenSpec 规划，F0 核查共同接缝及必要公共增量。各线止于 apply.requires 及依赖齐备；未闭合事实保留明确阻塞，不写虚假 delivery，不进入业务实施、依赖安装、真实模型验收或 Git 提交。
+
+通过 `orca-ide agent launch` 交接，六份启动回执均为 `prompt.outcome=handed-to-terminal`，工作树状态设为 in-progress。以下是接收任务的句柄，工作树 ID 均为 `6b89db0b-5ef9-4aba-baa3-464cb0cc9ac3::/home/joshua/orca/workspaces/Scholoom/<工作树名>`。这是派发证据，不是任务完成或科研验收证据；未建立监督 Run/Task/Dispatch。
+
+| 首轮／工作树 | 接收会话句柄 |
+| --- | --- |
+| A1 · research-reading | `term_8cb161a5-bbf5-4127-a3ea-deb97dba0ca4` |
+| B1 · research-framing | `term_d3b99ddc-1ea7-49e5-bae5-9f3bca4f7b6c` |
+| C1 · research-review-response | `term_56d52263-d4cc-4241-837e-ee0b337fb599` |
+| D1 · research-writing-quality | `term_9e5be95e-0335-4da4-ac9b-ddbf51c52a4d` |
+| E1 · research-topic-synthesis | `term_69bdfc65-5655-4670-8dfc-9747a7fbfa38` |
+| F0 · research-workflow-foundation | `term_cc0ff58b-bc85-4870-b799-327f39b5809d` |
+
+任务成果回到各树自己的路线文档或对应 change 工件。主工作区与源仓库不在子会话写入范围；跨线需求写明接口与所有者，公共代码留待实施接入。
+
+### 首轮查收与监督开发（2026-11-09）
+
+用户要求查收并继续监督本阶段开发，业务实施已获授权；依赖安装、源包权利依据、Git提交／合并及真实科研模型验收仍按实际授权处理。协调者复核六份首片工件及各会话收尾：B/E/F有tasks；A/C/D保留明确阻塞，没有用文件齐备冒充apply-ready。六份change结构校验通过不代表业务验收。
+
+监督Run为 `run_a878a4c9ef88`，协调句柄 `term_8c2cac98-4e68-48de-80dc-095dcff56f44`。复用上表六个Codex会话，启动前屏幕均为GPT-6.1-Sol high且已结束首轮，监督回执均确认turn_started。
+
+| 路线 | 当前有界任务 | Task／Dispatch |
+| --- | --- | --- |
+| F | 共同角色保存实施、D/E共享接口收敛 | `task_c6d522c02512`／`ctx_0f83b4fdc775` |
+| B | 稿件定位独立schema／图逻辑／测试，等待F实际保存模块 | `task_548a5e54b15d`／`ctx_76d600013a5f` |
+| E | 主题契约、仓储、迁移及保护；库领域唯一写者 | `task_18cd6ae06af0`／`ctx_98104020bbd1` |
+| D | MIT文档解析与只读审阅独立模块；共享可信接线待F | `task_3a135820faff`／`ctx_9cf57c7c5280` |
+| A | 许可及源行为矛盾收敛、可实施切片；授权未明前不复制源字节 | `task_046d9a997337`／`ctx_95c45ded29e2` |
+| C | 授权证据与原生实施边界；授权未明前不复制源字节 | `task_6550cb81a8e3`／`ctx_bc25f97fd5ad` |
+
+具体实施结果归各change的tasks／delivery；本节仅记录监督入口和写集责任。公共文件增量按F收敛后转交实际消费者，不以依赖尚未合入阻塞可独立模块，也不复制保存状态机规避依赖。
+
+监督中已将E的窄共享写集明确为library.ts主题操作导出／聚合、library-trash.ts主题回收及backup exclusions；E独占0013_topics/v14，F不并行编辑这两处。D的固定文档执行及可信原指令接缝由F核对后再分配。A2生产允许无工具翻译节点＋宿主保存、无替换映射沿已核译文、未知占位符失败／等待及逐格式真实声明；这是生产实施选择，不改A1源保真契约。
+
+F调用pnpm类型／测试入口触发了未获授权的自动依赖安装，随后报告并停止使用该入口。协调者核到semver／tslib锁差异，要求仅用apply_patch逆转本轮锁变化、保留安装现场；F回报锁已恢复干净。后续使用本树已有工具的直接入口验证，实际依赖树偏差、根因与验证范围进入F的同一delivery，不能据此声称原锁环境可复现。其余树已收到避免自动安装入口的提醒，依赖安装授权仍待用户答复。
+
+监督续接：F公共保存有界Task已结清，原综合9项恢复回归通过，A独立静态复核未发现新增缺陷；整个change的dev／B整合尚未完成。公共helper已作为新文件转入B，B负责消费验收。F随后复用原会话执行 `task_469b0b181787`／`ctx_26d419af6f95`，仅补齐 `connect-manuscript-document-runtime-ports` 的实施前工件，E稳定后再安排资源接线。
+
+A/C的许可前置仍未解决，已分别完成来源行为探针和原生合成验收夹具。空闲会话转为独立审查：A复核F后执行E数据保护审查 `task_12d4ce6c0c27`／`ctx_3d62b5013050`；C完成D审查 `task_128a8250ba23`／`ctx_f3d9a5d6e25f`。D的多行引文定位、孤立UTF16代理项和runner初始化失败包络三项问题已交原写者修复；B的真实读取正文未传入后续定位节点、E的附件证据可错绑题录身份也已交原写者处理，修复及验证事实由所属change维护。审查结束的会话已调用release，Orca按既有外部终端保留，不代表新任务仍在运行。
+
+D独立模块已结清接收，实际证据见其同change delivery：10项纯模块、7项Python、3项局部Graph通过，原三项审查问题经C复核关闭；正常整包类型／可信宿主及产品接线未通过本轮验收。B的11项局部Graph已报通过，C正在独立复核 `task_850c35e7db77`／`ctx_cab028a3fdef`。B/D源码映射检查均遇到未修改的harness execution-driver.ts:407诊断，保留未通过，不修改公共文件来掩盖环境差异。
+
+E领域源码已提供冻结清单，14项主题及26项分析／回收／迁移回归日志已核；附件错绑P1修复经A复核关闭，最终已补异步移父并分清归属与版本诊断。补查现有版本断言时，全文重启用例失败；相同临时环境的未改基线源码也复现，尚不能判断产品与环境根因，留待F正常构建复验，不据40项通过宣称E完整接收。后续共享接线仍按E稳定文件清单保全接入，不以Git提交／合并作为本轮已授权操作。
+
+后续有界派发继续使用原Codex／gpt-6.1-sol／high：F的D接缝规划已完成apply-ready（没有实施或delivery），转入 `task_a73a5c2f7f4b`／`ctx_8090b851e2f1` 接收E稳定源码、正常构建复验及主题后端路由；ResourceRef／renderer完整接入另片推进。F接源前正常产物的全文重启1/1通过，接源后结果仍待验，E原failed／部分完成结论不回写。
+
+E原领域任务已结清failed／部分完成，随后 `task_240674dbf45c`／`ctx_6654fff54a3f` 仅补测试及交付记录，生产源码冻结；两种正文条件和回收恢复窗口2项定向通过，已通知F保全接入测试增量。B独立审查新增的prior派生意图残留与容量等待绕过均交原写者修复，最新15项局部测试日志已核，C正用 `task_300507bde071`／`ctx_971d24836a8f` 复核两项修复。所有结清终端均按Orca规则复用或release，未将等待许可的A/C迁入任务伪称完成。
+
+本轮监督收尾：17个Dispatch均已结清，消息已处理并ack，reclaimable为空，既有终端按external_terminal保留。B最终15项局部Graph及2项最终定向用例通过，原独立审查问题和当前决定过滤回归均已修复，协调者核最终代码及日志后接收有界模块；完整B1仍缺真实FileEdit／生产注册／双宿主。E补验Task成功，原领域Task仍保留failed／部分完成历史。F接收E后最终8项RPC、15项主题加全文、2项补验及55项既有回归通过，12包标准构建、类型、生成一致性和架构通过；A独立授权审查无新增确定缺陷，最后迟到撤权增量已实跑。E缓存环境的全文失败未在F接源前后正常构建复现，不据此伪造其具体环境根因。
+
+当前结果以各树同change的delivery为准：B `add-manuscript-framing-plan`、D `add-explicit-manuscript-style-review`、F `extend-research-workflow-runtime-ports`；E原领域及补验在E树，最新后端接入在F树 `add-library-topic-evidence-contracts`，任务5/10。下一片依次收敛E资源端口／原库绑定／双宿主、B生产注册与真实保存、D固定文档提供者及已ready运行时接缝。A/C源包权利依据、正常依赖准备及真实模型授权仍待用户答复；没有提交、合并、切换分支或宣称本阶段整体交付。F先前未授权自动安装现场及原锁不可复现限制继续沿原delivery披露，六树根依赖声明与锁文件最终无差异。
+
+### 2026-11-09：依赖与作者授权确认
+
+用户针对两项待答问题明确回复：依赖“授权按现有锁文件安装”；literature-translator 与 revision-master“这两个技能都是我写的，当然可以”。据此允许六树执行 `pnpm install --frozen-lockfile`，不升级依赖、不修改锁文件；用户确认其作者身份并允许这两部分在Scholoom中复制、改编和分发，A/C此前对应的来源权利阻塞解除。来源记录保留准确版本及本次作者授权依据，不伪造上游许可证或擅自替作者选择新的公开许可。其他独立第三方素材仍沿其自身来源说明处理。
+
+协调者负责六树安装及锁文件前后核对；A/C复用原模型会话更新所属change授权事实和实施前工件。A已有源行为矛盾属于独立技术问题，不随许可解除而自动消失。此次确认没有扩大Git提交／合并、真实模型或真实用户数据操作权限。安装日志入口：`/home/joshua/.cache/scholoom-frozen-install-AZu8dN/`。
+
+六树 `pnpm install --frozen-lockfile` 均退出0，安装前后锁文件字节相同，结果见日志根 `results.json`。本树依赖的TypeScript 7.0.2、LangGraph导出及better-sqlite3内存读写六树全部通过。A/B/C/D/E因尚未构建kernel而出现dist/cli.js缺失的bin提示，需正常构建后准备入口；安装不等于整包构建通过。F按锁重新对齐了依赖，但不追认早先未授权安装，也不把旧环境测试自动当作新安装环境复验。
+
+本轮A授权与实施入口收敛为 `task_5250270b101d`／`ctx_7c582fda45c7`，C授权及apply前工件补齐为 `task_7fa628742bfe`／`ctx_d3d254fb6eda`；两任务均复用已确认Codex／gpt-6.1-sol／high会话，仅更新授权事实及规划，不抢公共生产写集。后续各线可直接使用本树已安装依赖，不再以未授权安装阻塞既定构建和测试。
+
+本轮两任务已结清。A已在四份规划记录作者授权并关闭B1，strict／schema校验通过；完整A1仍因B2–B4源行为冲突缺tasks，另需Python图运行依赖准备，不冒称ready。C已关闭L1，`add-review-response-planning` 的apply实际ready，13项有序任务均未执行；首片为来源素材与领域独立成果，Graph保存前同步F真实helper。两线均未复制源运行代码或预写delivery。当前授权已足够支持随后迁入，不再要求用户重复确认作者权利。
+
+### 2026-11-09：继续监督开发
+
+沿用同一监督Run及六个Codex／gpt-6.1-sol／high会话，六份派发均已确认turn_started。依赖和作者许可沿上节授权，不再作为等待项。本轮写集与停止点如下；成果仍写所属change，不以派发表示交付。
+
+| 路线 | 本轮切片及唯一写集边界 | Dispatch |
+| --- | --- | --- |
+| A | 固定翻译源包与授权来源保全；源保真未决不冒充生产图ready | `ctx_cabe8350f57f` |
+| B | 定位图真实保存／恢复验收；获本树图索引的定位注册窄增量 | `ctx_7bd9773d75ae` |
+| C | 审稿回复tasks第1组领域规则、来源与独立测试 | `ctx_65fcb46f8625` |
+| D | 固定文档prepare/result提供者，消费F唯一协议，不写公共装配 | `ctx_35acd45a66e4` |
+| E | 主题后端接纳／断线恢复独立审查与针对性验收；F源码只读 | `ctx_0e68e4ceadfa` |
+| F | 固定文档最小protocol及类型传播，先冻结交D消费；不并写图索引 | `ctx_eae605d5aa43` |
+
+主题ResourceRef／UI接入及文档可信来源／宿主装配继续保留后续任务，不用替身或schema通过代替真实产品验收。
+
+本轮实际成果分别归所属change：A的`preserve-literature-translator-source-snapshot`完成22文件固定源保全及搬移核对，原转换仍blocked；B完成窄注册及真实worker／ProjectStore／FileEdit保存恢复切片，最终21项通过；C完成审稿回复领域第1组，12项通过；D完成固定文档provider，最终同源协议下19项受管进程／回执测试、原10项纯模块与7项Python回归通过；E新增观察端断连／应用与SQLite重开样本1项及既有RPC8项通过；F完成文档协议1.1，16项契约测试通过。具体命令、日志与替身范围见各树同change delivery，不将有界成果算作整条路线交付。
+
+A复用为D独审`ctx_fb4f405ba553`，E复用为B独审`ctx_b9a53485c828`。B真实worker暴露的等待通道缺项及独审发现的明确保存失败恢复自循环均已修复；D的退出事实、输入错误分类、长诊断边界三项经独审关闭。协调者对C指出的重复来源统计与可编辑JSON决定顺序问题已修复并补领域入口回归。B的构建包装再次触发锁重解析，已仅撤自产差异并冻结重装后直接拓扑构建；协调者最终核六树锁字节均与原锁相同，没有追认隐式改锁。
+
+接续优先次序：F接D真实提供者并落实原用户消费／checkpoint来源及首次受理防重；B补保存中取消、任务CAS与自然对话／双宿主；C在已交领域模块上同步F保存helper并实现Graph等待；E继续主题资源／产品接线及真实Graph接纳；A在固定快照上收敛源保真冲突后推进最小fast转换。A的Python运行依赖、真实科研模型与跨平台范围仍未准备／未验；Git提交、合并与dev接入均未执行。
+
+本轮六项开发／验收及两项独审均已结清成功；Run累计27个Dispatch均已结清，无活动任务、未处理消息或reclaimable终端。原外部终端按Orca release回执保留，六树文件保持供接续；这不表示后台仍在开发。
+
+### 2026-11-09：接续可信输入、等待与取消
+
+核对上一轮27个Dispatch全部结清、inbox为空后，沿同一Run及原Codex／gpt-6.1-sol／high终端派发下一波；六份均观察到turn_started。不重做安装或上轮已绿验证，不提交／合并。
+
+| 线 | 本轮有界任务与写集 | Dispatch |
+| --- | --- | --- |
+| A | A2生产文本翻译图规划至apply.requires齐备；固定快照只读，A1源保真未决保持 | `ctx_cffedd9f3b4d` |
+| B | 定位图真实保存中取消、容量边界及确证修复；不扩任务导航／UI | `ctx_b75c16c2cd6b` |
+| C | 精确接收F冻结role-save；实施语言／覆盖等待第2组，局部图验收 | `ctx_aefe3225eca8` |
+| D | 实际文档provider与单份源资源的构建／搬移验证及准确交接；不写宿主装配 | `ctx_53690f9fe004` |
+| E | 主题共同资源3.3的实际调用者、唯一权威、文件写集与实施顺序；本轮仅规划 | `ctx_33c3345fdf79` |
+| F | 文档运行时1.2／1.3：真实消费来源、同事务受理及首次占用／只读恢复；提供者替身不关闭装配 | `ctx_9a9cb1c940a6` |
+
+F独占公共harness／kernel文档admission，D仅按本树包资源真实缺口提供最小分发增量；C消费保存模块不得分叉。实际成果、日志与未验范围仍写各change的tasks／delivery。本轮所有派发结清前不称监督完成。
+
+D的4行构建资源分发及真实provider搬移验证已接收，完整15文件bundle随research包交付，宿主来源仍为替身。B新增取消／容量4例及默认路径1例通过，无业务图改动；原角色与历史保护已核，但不代表文件发布临界区取消或整体3.1完成。两者准确日志及边界沿本树delivery。
+
+D接续独审F来源／首次占用（`ctx_b5ee6e68a181`），B接续独审C语言／覆盖等待（`ctx_8e337b84c821`）；只读目标树，修复归实现者，最终核稳定源码与日志。C获准本树ResearchContent固定四节点入口及build-resources窄复制，与D分发增量由后续接入者逐项合并。
+
+A的`connect-literature-translation-workflow`规划已核收，ready 0/8、无delivery；生产fast首片复用现有editor位置parser，解析共同写集可另派A独占、F审接，不新增Python依赖或research→editor耦合。A1源保真未决不被此方案替代。
+
+E完成3.3a后台资源／原库最终使用、3.3b消费者、3.3c双宿主的分片规划；随后`ctx_daf24112eebe`修正既有TrashActions类型标签和LibraryTab备份topic缺项分支，生产+7/-2。当前schema及原分支局部类型、合成缺项静态渲染通过；E完整protocol因生成映射／TS7056、desktop因缺构建声明等失败，准确边界沿delivery，不称全树通过。下一接入者只取窄diff，并在同步实际后端后复验；完整3.3未完成。
+
+F真实instruction测试暴露通用materials最少一项阻挡粘贴正文，已授权通用容器允许空数组、GraphFactory增加同步validateInput并在resolve受理前调用；原analysis/synthesis继续复用各自必要材料规则，不在公共schema硬编码图ID。此必要窄差异及异步核验并发窗口纳入D独审，后续B/C/A登记也需消费同一受理检查。
+
+C第2组与B独审已结清：最终25项（13图＋12领域）通过，6/13完成。分析先保存、保留有效约束、已消费确认中断接续、混合约束明确替换四项确证问题均已修复并有红绿证据；实际资源构建读取、定向类型及架构通过。初次整包编译的editor提供者缺项失败仍记录。真实部分为factory／LangGraph／F helper，资源端口及consumer为替身，MemorySaver内重建driver不作真实进程／磁盘恢复声明；第3组工作板与第4组产品整合继续未完成。
+
+F的1.2／1.3及D独审已核收，当前3/8完成。最终16文件清单由独审逐项核对，原消费／完整checkpoint来源、同事务受理、首次占用与只读恢复均有实际内核证据；新增await的并发窗口已修正，Standards／Spec无遗留确定缺陷。13个受理场景按11＋2分组通过，原context 17项、库身份3例、完整switch-agent 1项及cancel／close／release 3项均有最终通过日志；保留首次失败，不称同一次全绿。切换测试仅依实际8.466秒启动诊断，将首请求轮询改为30秒有界窗口。D provider仍为替身，真实runner、材料全文读取及业务图未装配。
+
+下一批按已明确的接缝推进：F先接D可搬移provider及资源／配置，再做真实宿主装配；C进入第3组工作板；A可独占抽取现有Markdown位置解析并实现fast首片，F审共同接口；E先3.3a后台资源与最终使用授权，再消费者及双宿主；B继续任务CAS及产品接线。共同build-resources增量逐项合入，A/B/C登记复用validateInput，不复制材料规则。接入前分别核本树实际源码与构建产物，保全现有未提交成果；本轮未提交、合并或归档。
+
+本轮9项派发（六线推进、两项独审及E窄修复）全部结清；Run累计36项无活动派发、无待回收资源，最终inbox为空。原终端按external_terminal保留，未停止其他执行。六树锁文件SHA256仍统一为`0136703ef72a26c59d543fa45b788ea107b0eb9d39d64cc5e3d39694884d4220`。下一批上述任务已明确但尚未派发；完整阶段开发未完成。
+
+### 2026-11-09：提供者接收与业务接续
+
+用户确认继续后，沿原Run及已核模型的Codex／gpt-6.1-sol／high终端派发五项，全部input_accepted／turn_started。本轮不换基线或提交合并；原依赖与源码授权继续有效。
+
+| 线 | 本轮独占范围与停止点 | Dispatch |
+| --- | --- | --- |
+| A | 翻译1.1纯位置parser及2.1文本计划／校验；editor三文件共同写集明确交A，暂不做Graph／保存 | `ctx_1ee7eb9512f1` |
+| B | 定位3.2真实任务导航／CAS，保持三角色与任务状态；不扩取消临界区或UI | `ctx_9e2df513f9aa` |
+| C | 审稿3.1工作板及计划接受等待，继续真实factory及明确端口替身；不扩prior／产品注册 | `ctx_dd8ff88fffcb` |
+| E | 主题3.3a后台资源与原库最终使用授权；逐项接F已冻结公共前置，再独占设计表内共享差异 | `ctx_3ff262cbc879` |
+| F | 文档2.1接收D真实provider／15文件bundle及本树构建验证；暂不写manual／application／harness／protocol | `ctx_85610c50afe4` |
+
+D接续只读独审E的3.3a（`ctx_cfc6810fd2d6`），先核契约和调用链，再核冻结差异及最终日志，修复归E。E接收范围已明确只含主题必要前置，不带F完整文档bundle；冻结接收后基线，向F交本片topic窄差异。F宿主装配等E本片共享增量稳定后再顺序安排，E不写F树或借其dist。A与E分别拥有位置解析和资源读取，未来共享出口增量逐项接入；共同事实不因跨树接收而分叉。实际结果继续由各change的tasks／delivery维护。
+
+本轮F2.1已接收：23个源文件含15资源bundle与D一致，两个窄出口及构建／fs声明落本树；提供者19项、领域／搬移11项、Python7项及相关构建／类型／架构通过，当前4/8，真实宿主装配仍未完成。C3.1已接收局部交付：工作板保存后经普通消息真实等待，31项模块测试通过，当前7/13；资源及consumer仍替身，保存恢复与产品入口未验。对应精确清单及日志沿各delivery。
+
+F结清后接续只读独审A（`ctx_ffb106f5a6de`）；C结清后接续只读独审B任务导航（`ctx_7bae7d7929d2`）。D继续独审E，已指出人工读取最外层返回前的同步核查窗口，E以真实回收反例修复。B已复现并修复CAS冲突后沿旧确认／过程队列重复等待，原权限及三角色核查保持；最终结论待对应独审及稳定日志，不提前关闭整体change。
+
+B3.2及C独审已结清：生产图新增一条deliver恢复路由，真实CAS冲突与提交后丢回执两例通过（1.6m），任务原正文／状态／历史快照与三角色字节／修改历史保持，前者只补一次导航、后者重开后task save为0。相关12包构建／类型／架构通过，进度7/13；独审两轴无遗留确定缺陷，动态撤权组合及3.1／4.x保持未验。A独审发现已核批次到产物的接口组合、容器内段落分批及容量诊断问题，已交A在本片修复，不能据先前9项通过提前签收。
+
+E3.3a及D独审已结清：本树拓扑构建、desktop／tools类型、生成一致性与架构通过，以及59项共享资源回归和增强后的真实worker单例通过。人工外层读取后回收的迟到窗口已修；原库绑定、最终send撤销与重启无新材料的受理拒绝均有实际证据。独审核最终16唯一文件及两阶段差异，当前两轴无遗留确定缺陷。完整3.3保持未勾、4/10；F尚未接回本片，后续仅取相对received快照的13文件implementation差异并保留F文档机制，五文件前置不重复同步。
+
+A1.1／2.1及F最终独审已核收：纯parser沿原remark配置提取，预览行为保持；翻译文本计划与四项候选模块12项通过，当前2/8。三项P2（已核块组合、容器段落分批、含数字锁定术语绕过）及一项容量诊断P3均有红绿闭合，最终两轴无遗留确定缺陷。源码v3六文件及日志对应，Graph／模型／保存／登记尚未接入，A1源保真阻塞仍不因A2通过而关闭。
+
+下一批先由F顺序接E的主题资源窄增量并验证与已有文档来源机制组合，再继续文档3.1／3.2真实宿主与worker装配；A接已有role-save后实施2.2翻译图，C接3.2保存未知核查与3.3 prior材料接续，B推进剩余保存边界及产品入口，E推进3.3b/c实际资源打开与双宿主。以上尚未派发；本轮独立模块通过不代表dev已整合或科研质量验收完成。
+
+本轮八项派发（五项实施／接收、三项独审）全部结清，Run累计44项无活动派发、无待回收资源，最终inbox为空；原外部终端保留。六树锁文件与上轮同一SHA256，主树仅更新本计划，用户artifacts未动，未提交／合并或归档。
+
+### 2026-11-09：真实运行时、保存与资源界面
+
+用户再次确认继续，沿同一Run及原Codex／gpt-6.1-sol／high终端派发六项，均已观察input_accepted／turn_started。四项实施与两项独审并行，保全WIP和原基线，不提交／合并。
+
+| 线 | 本轮有界任务与所有权 | Dispatch |
+| --- | --- | --- |
+| F | 先逐项接E3.3a十三文件实现差异，保原文档机制并验证；再实施文档3.1／3.2宿主配置、两固定worker回调和真实提供者组合，D业务图未接部分如实保留 | `ctx_59eec94e29ef` |
+| A | 精确接F稳定role-save完成1.2，实施2.2翻译StateGraph及局部consumer验收；不扩四项真实保存或产品注册 | `ctx_b69e1e62e1e2` |
+| C | 3.2真实process/report保存、未知核查、并发／取消／重开及可选任务导航；测试专属registry挂本图，不注册半片产品图 | `ctx_0b83cd0b0920` |
+| E | 3.3b/c共同renderer资源打开与Browser／真实Electron；后台冻结、只读真实库角色，必要后台修复先协调写者 | `ctx_38daf06c731d` |
+| B | 只读独审C本片持久化／未知／确认依据与最终日志，修复归C | `ctx_6f73ebe037ff` |
+| D | 只读独审F接回及运行时装配，保E原库授权与F可信来源；D提供者源码保持冻结 | `ctx_0a1d7c5ef207` |
+
+F独占本树共享宿主接线，E不并写后台；A只接已稳定helper，C不分叉helper或扩大公共RPC。使用既有依赖、本树实际拓扑构建和隔离受控测试；静态产品测试server沿既有授权，开发服务器／真实模型／真实用户数据仍未授权。跨树接收先核实际差异，最终验收不以替身通过关闭真实组合。具体命令、首次失败和未验范围仍写所属change的tasks／delivery。
+
+本轮监督核定：C3.2沿现有控制端 `artifacts.reconcile` 补缺失关系，图须再取得原保存及实际关联的只读证明；不以夹具调用成功、相同正文或 FileEdit 来源替代关联事实。公共只读接缝由F协调，C继续自身真实夹具与业务图，不另建恢复服务。A2.2的未知模型结果（含无法证明未外发的预算错误）保留pending及已确认批次，普通继续不重调；候选形成后仍等待真实保存，不能提前投影完成。
+
+本轮F已接收：E后台13项及两处既有展示前置精确补齐，文档3.1真实装配完成，当前5/8；59项资源、14项文档控制场景（分组通过）及3项原注册图回归有实跑证据。D独审发现的回执落盘后材料变化窗口已修复，父核28项冻结清单与源码一致。完整3.2／4组仍缺D业务factory、成果及产品验证；C只读保存证明接口尚未实施。详细首次失败、43条风格警告、替身和平台边界沿F同change的delivery及D的f-runtime-assembly-review维护，不以控制校准图替代业务交付。
+
+本轮C真实保存独立部分已接收，仍为7/13：实际worker／SQLite／FileEdit、创建未知原请求核查、人工竞争、任务导航及取消重开有证据；更新未知核到原编辑后继续等待公共关联证明。B独审的TaskRef错绑可覆盖原入口问题已在写前修复，真实T/X拒绝样本核正文／历史不变、0模型。40项首片、修复后34项相关回归及最后测试单项分别记录，不相加冒称最终全矩阵。最终12项源码／依赖清单由父核同，细节沿C的delivery与B的c-persistence-review。
+
+本轮E的3.3b/c有界界面片已接收，完整3.3仍未勾、当前4/10：12项实施清单与冻结字节一致，父核共同资源接线、隔离seed、双宿主测试及浅深色截图；Browser与真实Electron分别1/1通过，原修订／三角色／同名隔离／只读／草稿／撤权回收迟到均有产品路径证据。父另读证据核两宿主各1次受控HTTP、bootstrap身份同原内核、childClosed且exit0、kernel stopped。旧后台13项不变；F尚未接本轮UI组合。首次Electron包入口探测误触发包内准备脚本，实际下载无法确认，此偏差及首败修复沿E的delivery披露，不据本片声称冷安装可复现。
+
+本轮A的1.2／2.2已接收，当前4/8：精确接F helper并交实际翻译StateGraph，候选终点仍waiting、results为空。初版23项局部回归通过后，父派原生gpt-6.1-sol/high做两轴独审；Standards无确证问题，Spec两项（全局语境可能带入别批正文、QA未保存修正理由）已修复并复核关闭。v2以闭合语境标签／本批相关术语及有界问题历史处理，28项通过；原子模型未知仍不重调。真实资源提供者／模型／四角色保存／产品登记／OS恢复未验，A1源保真阻塞独立保留。
+
+下一批以已交接口为前置：F先提供绑定当前执行的只读保存／关联证明，C再补3.2未知等待恢复；F另按E精确12文件差异接入UI并核组合。D据已交真实文档端口推进自身业务factory、成果保存和同源注册，A推进四角色真实保存及冷恢复。各片仍需独占写集和独立验收，不将本轮局部完成直接登记为产品可用；提交／合并与真实科研模型继续沿实际授权边界。
+
+本轮六项Dispatch全部结清；Run累计50项无未结任务，最终消息已ack、收件为空，六个既有终端按external_terminal保留。主树及六树HEAD仍62adea2，锁文件摘要均为0136703e…4220，diff-check通过；没有提交／合并或把各树成果接入dev。上述下一批只是已明确的接续顺序，尚未另派新Task。
+
+## 历史：七线安排
 
 规划日期：2026-10-25。依据[七域安排 #10](issues/10-parallel-design-and-delivery.md#answer)与[共同工程分工 #09](issues/09-shared-engineering-responsibility.md#answer)。本文组织下一轮工作树、交付边界、依赖和整合任务；领域行为以所属决议及正式规格为准，实施任务和实际结果进入各 OpenSpec 的 tasks／delivery。
 
 三条旧公共基础工作树与后续七条领域工作树均已回收。七线曾从 `e3d58fc` 创建，使用 Codex、`gpt-6.1-sol`、推理强度 `high`，实际范围与结果见所属 OpenSpec 的 tasks／delivery；安装、Git 操作及真实数据授权分别沿用户实际指令，不从规划或验收推定。以下保留各轮分工与接收历史，当前状态以本节收尾说明为准。
 
-## 当前：主工作区批量整理交付（2026-11-07）
+## 历史：主工作区批量整理交付（2026-11-07）
 
 用户明确“那就实现吧”后，[add-library-batch-organization-workbench](../../openspec/changes/archive/2026-11-07-add-library-batch-organization-workbench/proposal.md)已完成当前页多选的集合成员／标签增减、预览、原请求核查及本次撤销重做，复用既有组织权威。新增双宿主16项、原集合／选择／草稿回归10项通过，具体证据、独立审查及模拟边界见同一[delivery](../../openspec/changes/archive/2026-11-07-add-library-batch-organization-workbench/delivery.md)，进度沿[tasks](../../openspec/changes/archive/2026-11-07-add-library-batch-organization-workbench/tasks.md)。七树保持回收，已归档并提交；全搜索结果整理和新Agent工具不在本片。
 

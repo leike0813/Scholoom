@@ -47,6 +47,10 @@ export type AgentConsumer = {
 };
 export type GraphFactory = {
   definition: GraphDefinition;
+  /** Pure domain input checks run in both host admission and worker construction. */
+  validateInput?(selection: Extract<GraphExecution, { kind: 'registered' }>): void;
+  /** Leave this run's pending links to the explicit host reconciliation control. */
+  artifactReconciliation?: 'explicit';
   resume?(
     wait: GraphWait,
     messages: readonly (InstructionContext & { id: string; text: string })[],
@@ -95,6 +99,12 @@ export class ExecutionGraphs {
       throw new OperationError('protocolIncompatible', '所选图版本与当前装配不符。');
     if (!registration.valid(selection.config))
       throw new OperationError('invalidRequest', '图配置不符合登记的 schema。');
+    registration.factory.validateInput?.(selection);
     return registration.factory;
+  }
+
+  usesExplicitArtifactReconciliation(graph: Pick<GraphDefinition, 'graphId' | 'version'>): boolean {
+    const factory = this.graphs.get(graph.graphId)?.get(graph.version)?.factory;
+    return !factory || factory.artifactReconciliation === 'explicit';
   }
 }

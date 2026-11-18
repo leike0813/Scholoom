@@ -452,6 +452,26 @@ export class ManualApplication {
         this.checkProjectScope(projectId, context);
         return this.projects.get(projectId).artifacts(sessionId, item);
       },
+      'project.creationReceipt': (input, context) => {
+        if (context.role !== 'execution' || context.targetRead || !context.runId)
+          throw new OperationError('permissionDenied', '创建回执仅限所属执行核查。');
+        this.checkProjectScope(input.projectId, context);
+        this.checkFileHistoryContext(context);
+        return this.resourceCreation(input, context, true);
+      },
+      'project.editEvidence': ({ projectId, fileId, editId }, context) => {
+        if (context.targetRead)
+          throw new OperationError('permissionDenied', '目标项目不开放修改证明。');
+        this.checkProjectScope(projectId, context);
+        this.checkFileHistoryContext(context);
+        const { id, origin, afterEvidence } = this.projects.get(projectId).edit(fileId, editId);
+        return {
+          id,
+          fileId,
+          ...(origin ? { origin } : {}),
+          ...(afterEvidence ? { afterEvidence } : {}),
+        };
+      },
       'project.linkArtifact': ({ projectId, sessionId, artifact }, context) => {
         this.checkProjectScope(projectId, context);
         this.projects.get(projectId).linkArtifact(sessionId, artifact);
@@ -1251,14 +1271,21 @@ export class ManualApplication {
   private async resourceCreation(
     input: ResourceCreationInputs['resources.creation'],
     context: CallContext,
+    receiptOnly = false,
   ): Promise<ResourceCreationOutputs['resources.creation']> {
-    const row = await this.projects
-      .get(input.projectId)
-      .creations.query(
-        input.operationId,
-        context.principal.kind === 'human' ? undefined : this.creationOwner(context),
-      );
+    const project = this.projects.get(input.projectId);
+    project.check('read');
+    const owner = context.principal.kind === 'human' ? undefined : this.creationOwner(context);
+    const row = receiptOnly
+      ? project.creations.find(input.operationId, owner)
+      : await project.creations.query(input.operationId, owner);
+    if (!row) throw new OperationError('notFound', '创建收据不存在。');
     const creation = row.details.creation;
+    if (
+      receiptOnly &&
+      (!creation || creation.sessionId !== context.sessionId || creation.runId !== context.runId)
+    )
+      throw new OperationError('permissionDenied', '创建回执不属于本次执行。');
     if (row.value.state !== 'complete' || !creation?.edit.fileId)
       return { operationId: input.operationId, state: 'unknown' };
     const { edit, resourceBasis } = creation;
@@ -1279,12 +1306,9 @@ export class ManualApplication {
         render: /\.(md|markdown|qmd|tex)$/i.test(edit.path),
       },
     };
-    const result = await this.createdResource(
-      context,
-      resource,
-      creation,
-      `create-${input.operationId}`,
-    );
+    const result = receiptOnly
+      ? undefined
+      : await this.createdResource(context, resource, creation, `create-${input.operationId}`);
     return {
       ...result,
       resource: {

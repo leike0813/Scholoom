@@ -545,6 +545,12 @@ pnpm kernel cancel --project PROJECT_ID --session SESSION_ID
 
 `pnpm test:kernel` 使用外部 HTTP 模型夹具，内部图、工具、文件和数据库均为真实实现。真实模型验收需显式运行 `SCHOOLOOM_LIVE_MODEL_TEST=1 pnpm test:kernel tests/kernel/minimax-live.spec.ts`，只使用隔离合成样本；默认测试不会使用真实 Key。该验证检查接线及可判定结果，不代表完整科研质量验收。
 
+源码图可通过 `apps/kernel/src/research-graphs/role-save.ts` 的 `saveGraphRole(context, intent)` 保存项目成果。调用图先持久化候选和原创建身份或更新依据，再由自己的任务调用共同资源接口。图负责维护保存队列、核查未知效果和判断是否可交付。
+
+已登记图使用内部 `resources.verifySave` 按原 FileEdit 及修改后依据核查本次执行的保存和关联，也可按原 operationId 读回持久创建回执。同一 run 在恢复后仍可核查。该查询只读取修改元数据与真实关联。图继续负责完整读回并核对冻结候选。声明 `artifactReconciliation: 'explicit'` 的图通过控制端 `artifacts.reconcile` 补齐原关联后继续。共同契约见[角色保存证明](../openspec/changes/verify-graph-role-save/specs/research-capabilities/spec.md)。
+
+`scholoom.review-response-planning@1` 经共同注册从自然对话选择。Agent 绑定当前稿件、原始意见、语言候选和过程／报告目标，用户通过普通消息确认语言、完整覆盖和计划。批准只接受规划。新会话可将上一次可核实的过程文件作为 `prior`，同时把它及当前原始材料纳入受理材料，用新目标保存接续结果。旧操作效果不明时先沿原会话核查，处理完成后再继续。保存及关联核查沿 `resources.verifySave`；执行状态与成果读回经 `research.graphCalls` 区分。定向入口为 `tests/kernel/review-response-persistence.spec.ts`。
+
 本机日常启动：
 
 ```sh

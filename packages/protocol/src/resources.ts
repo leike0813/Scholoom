@@ -13,6 +13,7 @@ import type {
 import { reportSnapshotSchema, reportVersionSchema } from './report-contracts.js';
 import { reportViewOperations } from './report-view-contracts.js';
 import {
+  resourceCreationLookupSchema,
   resourceCreationResultSchema,
   resourceDescriptorSchema,
   type resourceEvidenceSchema,
@@ -36,7 +37,7 @@ export const resourceCreationOperations = {
     semantics: { effect: 'write', returns: 'result', waitMs: 5000 },
   },
   'resources.creation': {
-    params: object({ projectId: id, operationId: id }, ['projectId', 'operationId']),
+    params: resourceCreationLookupSchema,
     result: resourceCreationResultSchema,
     semantics: { effect: 'read', returns: 'result', waitMs: 5000 },
   },

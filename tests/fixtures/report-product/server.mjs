@@ -61,7 +61,11 @@ const configureBootstrap = () =>
       },
     },
   });
-if (process.env.SCHOOLOOM_REPORT_PRODUCT_SCENARIO === 'search-synthesis') {
+if (
+  ['search-synthesis', 'review-response-planning'].includes(
+    process.env.SCHOOLOOM_REPORT_PRODUCT_SCENARIO,
+  )
+) {
   // This scenario starts its model kernel before opening either product host.
   let bootstrap;
   middleware.push(async (request, _response, next) => {

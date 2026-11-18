@@ -5,6 +5,20 @@ import { isResearchMethod, type ResearchMethod } from '@scholoom/protocol/resear
 const directory = new URL('./builtin/material-analysis/', import.meta.url);
 
 export class ResearchContent {
+  async reviewResponseNode(
+    node: 'intake' | 'manuscript-analysis' | 'comment-atomization' | 'workboard-planning',
+  ): Promise<string> {
+    if (
+      !['intake', 'manuscript-analysis', 'comment-atomization', 'workboard-planning'].includes(node)
+    )
+      throw new OperationError('invalidRequest', '未知的评审规划节点资源。');
+    try {
+      return await readFile(new URL(`./review-response/${node}.md`, import.meta.url), 'utf8');
+    } catch {
+      throw new OperationError('unavailable', '评审规划节点资源未分发或不可读。');
+    }
+  }
+
   async discover(): Promise<ResearchMethod[]> {
     const value: unknown = JSON.parse(
       await readFile(new URL('capability.yaml', directory), 'utf8'),

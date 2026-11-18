@@ -6,11 +6,10 @@ import {
 } from './library-analysis-contracts.js';
 import { array, flag, id, object, text } from './schema.js';
 
-const projectRef = object({ source: { const: 'project' }, projectId: id, fileId: id }, [
-  'source',
-  'projectId',
-  'fileId',
-]);
+export const projectResourceRefSchema = object(
+  { source: { const: 'project' }, projectId: id, fileId: id },
+  ['source', 'projectId', 'fileId'],
+);
 export const libraryRef = object(
   { source: { const: 'library' }, libraryId: id, attachmentId: id, materialVersionId: id },
   ['source', 'attachmentId', 'materialVersionId'],
@@ -37,14 +36,14 @@ const analysisRef = object(
 );
 export const renderInputSchema = object(
   {
-    ref: projectRef,
+    ref: projectResourceRefSchema,
     basis: id,
     dependencies: array(object({ path: id, basis: text }, ['path', 'basis'])),
   },
   ['ref', 'basis', 'dependencies'],
 );
 export const resourceRefSchema = {
-  anyOf: [projectRef, libraryRef, renderRef, noteRef, analysisRef],
+  anyOf: [projectResourceRefSchema, libraryRef, renderRef, noteRef, analysisRef],
 } as const;
 export const resourceEvidenceSchema = object({ ref: resourceRefSchema, basis: id, role: id }, [
   'ref',
@@ -52,8 +51,8 @@ export const resourceEvidenceSchema = object({ ref: resourceRefSchema, basis: id
 ]);
 export const resourceLocatorSchema = {
   anyOf: [
-    object({ ...projectRef.properties, path: id }, ['source', 'projectId', 'fileId']),
-    object({ ...projectRef.properties, path: id }, ['source', 'projectId', 'path']),
+    object({ ...projectResourceRefSchema.properties, path: id }, ['source', 'projectId', 'fileId']),
+    object({ ...projectResourceRefSchema.properties, path: id }, ['source', 'projectId', 'path']),
     libraryRef,
     noteRef,
     renderRef,
@@ -83,13 +82,17 @@ export const resourceAssociationSchema = object(
   { operationId: id, state: { enum: ['confirmed', 'pending', 'unknown'] } },
   ['operationId', 'state'],
 );
+export const resourceCreationLookupSchema = object({ projectId: id, operationId: id }, [
+  'projectId',
+  'operationId',
+]);
 export const resourceSaveResultSchema = object(
   { resource: resourceDescriptorSchema, association: resourceAssociationSchema, editId: id },
   ['resource'],
 );
 const createdResource = {
   ...resourceDescriptorSchema,
-  properties: { ...resourceDescriptorSchema.properties, ref: projectRef },
+  properties: { ...resourceDescriptorSchema.properties, ref: projectResourceRefSchema },
 } as const;
 export const resourceCreationResultSchema = {
   anyOf: [

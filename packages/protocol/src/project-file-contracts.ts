@@ -1,4 +1,8 @@
-import { resourceEvidenceSchema } from './resource-contracts.js';
+import {
+  resourceCreationLookupSchema,
+  resourceCreationResultSchema,
+  resourceEvidenceSchema,
+} from './resource-contracts.js';
 import { array, content, flag, id, object, ok, page, project, text } from './schema.js';
 export const fileReferenceSchema = object({ path: id, fileId: id }, ['path', 'fileId']);
 
@@ -173,6 +177,18 @@ export const projectExecutionOperations = {
     ]),
     result: ok,
     semantics: { effect: 'read', returns: 'result', waitMs: 5000 },
+  },
+  'project.creationReceipt': {
+    params: resourceCreationLookupSchema,
+    result: resourceCreationResultSchema,
+    semantics: { effect: 'read', returns: 'result', waitMs: 5000 },
+  },
+  'project.editEvidence': {
+    ...fileChangeOperations['files.edit'],
+    result: object(
+      { id, fileId: id, origin: fileEditOriginSchema, afterEvidence: resourceEvidenceSchema },
+      ['id'],
+    ),
   },
   'project.path': {
     params: object({ ...project, path: text, allowMissing: flag }, ['projectId', 'path']),

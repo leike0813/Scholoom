@@ -133,11 +133,12 @@ export type ProjectMaterialPort = {
 type CompleteExecution<T extends Record<keyof typeof projectExecutionOperations, unknown>> = T;
 export type ProjectExecutionInputs = CompleteExecution<ExecutionInputs>;
 export type ProjectExecutionOutputs = CompleteExecution<ExecutionOutputs>;
+type FileExecutionMethod = 'project.check' | 'project.path' | 'project.saveFile';
 type FileInputs = Pick<ProjectsInputs, 'files.list' | 'files.read'> &
-  ProjectExecutionInputs &
+  Pick<ProjectExecutionInputs, FileExecutionMethod> &
   Pick<ProjectMaterialInputs, 'project.material'>;
 type FileOutputs = Pick<ProjectsOutputs, 'files.list' | 'files.read'> &
-  ProjectExecutionOutputs &
+  Pick<ProjectExecutionOutputs, FileExecutionMethod> &
   Pick<ProjectMaterialOutputs, 'project.material'>;
 export type ProjectFilePort = {
   [M in keyof FileInputs]: (input: FileInputs[M]) => Promise<FileOutputs[M]>;

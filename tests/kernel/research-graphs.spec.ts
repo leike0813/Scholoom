@@ -64,9 +64,12 @@ async function fixture(withLibrary = false, withUpdates = false, withModel = fal
         ?.attachmentId;
       assert(attachmentId);
       const attachment = await app.call('library.attachment', { attachmentId });
+      const libraryStatus = await app.call('library.status', {});
+      assert(libraryStatus.id);
       const library = await app.call('resources.describe', {
         locator: {
           source: 'library',
+          libraryId: libraryStatus.id,
           attachmentId,
           materialVersionId: attachment.materialVersionId,
         },

@@ -26,6 +26,8 @@ import {
 import type { CallContext, ErrorInfo } from '@scholoom/protocol/core';
 import { compileContract, OperationError } from '@scholoom/protocol/core';
 import type {
+  ExecutionControlInputs,
+  ExecutionControlOutputs,
   GraphBinding,
   GraphExecution,
   GraphProgress,
@@ -597,6 +599,10 @@ export class Harness {
       context: CallContext,
       bind: boolean,
     ) => Promise<Pick<GraphBinding, 'libraryId'> & { check(): void }>,
+    private readonly roleSaveProof?: (
+      input: ExecutionControlInputs['resources.verifySave'],
+      context: CallContext,
+    ) => Promise<ExecutionControlOutputs['resources.verifySave']>,
   ) {}
 
   async initialize(): Promise<void> {
@@ -1941,6 +1947,7 @@ export class Harness {
           )
         : undefined;
       const executionResources = this.executionResources;
+      const roleSaveProof = this.roleSaveProof;
       const remoteOptions = {
         diagnosticScope: { projectId: project.id, sessionId: run.sessionId, runId: run.id },
         ...(this.literatureRuntimePort && binding.originInstructionId
@@ -1991,6 +1998,12 @@ export class Harness {
           checkpointInstructions: restored,
         },
         ...(executionResources ? { resources: () => executionResources(context) } : {}),
+        ...(roleSaveProof
+          ? {
+              verifyRoleSave: (request: ExecutionControlInputs['resources.verifySave']) =>
+                roleSaveProof(request, context),
+            }
+          : {}),
         confirm,
         authorize: () => {
           this.checkExecutionContext(context);
@@ -2114,6 +2127,7 @@ export class Harness {
         | 'confirm'
         | 'onGraph'
         | 'resources'
+        | 'verifyRoleSave'
         | 'acquireModel'
         | 'literatureRuntime'
         | 'authorize'
@@ -2298,6 +2312,16 @@ export class Harness {
           artifact: Artifact;
         };
         if (pending.sessionId !== run.sessionId) continue;
+        const original =
+          pending.artifact.runId === run.id
+            ? run
+            : this.records(project)
+                .select()
+                .from(tables.runs)
+                .where(eq(tables.runs.id, pending.artifact.runId))
+                .get()?.value;
+        if (original?.graph && this.graphs.usesExplicitArtifactReconciliation(original.graph))
+          continue;
         const result = await this.reconcile(project.id, pending.sessionId, pending.artifact.runId, [
           pending.artifact.path,
         ]);
@@ -3087,6 +3111,9 @@ export class Harness {
           ...(prepared
             ? {
                 registered: prepared.remote.registered,
+                ...(prepared.remote.verifyRoleSave
+                  ? { verifyRoleSave: prepared.remote.verifyRoleSave }
+                  : {}),
                 ...(prepared.remote.literatureRuntime
                   ? { literatureRuntime: prepared.remote.literatureRuntime }
                   : {}),

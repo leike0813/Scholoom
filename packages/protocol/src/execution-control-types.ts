@@ -76,6 +76,9 @@ export type Inputs = {
   >;
   'resources.read': FromSchema<(typeof executionControlOperations)['resources.read']['params']>;
   'resources.save': FromSchema<(typeof executionControlOperations)['resources.save']['params']>;
+  'resources.verifySave': FromSchema<
+    (typeof executionControlOperations)['resources.verifySave']['params']
+  >;
 };
 export type Outputs = {
   'execution.beforeModel': FromSchema<
@@ -151,4 +154,7 @@ export type Outputs = {
   >;
   'resources.read': FromSchema<(typeof executionControlOperations)['resources.read']['result']>;
   'resources.save': FromSchema<(typeof executionControlOperations)['resources.save']['result']>;
+  'resources.verifySave': FromSchema<
+    (typeof executionControlOperations)['resources.verifySave']['result']
+  >;
 };

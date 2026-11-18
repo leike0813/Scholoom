@@ -1,6 +1,7 @@
 import { cpSync } from 'node:fs';
 
 cpSync('src/builtin', 'dist/builtin', { recursive: true });
+cpSync('workflows/review-response', 'dist/review-response', { recursive: true });
 for (const directory of ['source', 'skill_graph'])
   cpSync(
     `workflows/literature-analysis-graph/${directory}`,

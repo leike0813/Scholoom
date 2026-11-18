@@ -78,6 +78,7 @@ type RemoteOptions = {
   workerEntry?: URL;
   registered?: Extract<ExecutionControlInputs['execution.initialize'], { graph: unknown }>;
   resources?: () => ExecutionResourcePort;
+  verifyRoleSave?: ExecutionControlProviders['resources.verifySave'];
   onGraph?: (progress: GraphProgress) => void | Promise<void>;
 };
 type Event = Omit<
@@ -413,6 +414,12 @@ export class RemoteAgent {
                 );
               }
             }
+            if (
+              control?.[0] === 'resources.verifySave' &&
+              options.registered &&
+              options.verifyRoleSave
+            )
+              return options.verifyRoleSave(control[1]);
             if (control?.[0] === 'model.acquire')
               return controlProviders['model.acquire'](control[1]);
             if (control?.[0] === 'model.release')

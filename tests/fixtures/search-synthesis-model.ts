@@ -16,7 +16,11 @@ export function modelToolCalls(model: ModelServer): string[] {
 }
 
 /** Decode only actual tool replies sent to the external model boundary. */
-export function modelToolResult(body: Record<string, unknown>, name: string): unknown {
+export function modelToolResult(
+  body: Record<string, unknown>,
+  name: string,
+  index?: number,
+): unknown {
   const ids = new Set<string>();
   let result: unknown;
   for (const message of (body.messages ?? []) as Array<{ content?: unknown }>) {
@@ -31,13 +35,15 @@ export function modelToolResult(body: Record<string, unknown>, name: string): un
       if (typeof text === 'string') {
         try {
           result = JSON.parse(text);
+          if (index === 0) return result;
+          if (index !== undefined) index--;
         } catch {
           // Non-JSON output is not a material or content receipt.
         }
       }
     }
   }
-  return result;
+  return index === undefined ? result : undefined;
 }
 
 export function searchedEvidence(body: Record<string, unknown>): ResourceEvidence[] {

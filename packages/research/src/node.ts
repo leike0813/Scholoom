@@ -10,6 +10,19 @@ export { ResearchGraphs } from './graphs.js';
 export { LiteratureRuntime } from './literature-runtime.js';
 export { ResearchRecords } from './records.js';
 export {
+  type ReviewResponseDecision,
+  type ReviewResponsePlan,
+  type ReviewResponseSpan,
+  reviewResponseDecisionSchema,
+  reviewResponsePlanSchema,
+} from './review-response-contracts.js';
+export {
+  assessReviewResponsePlan,
+  type ReviewResponseEvidence,
+  type ReviewResponseIssue,
+  reviewCommentCoverage,
+} from './review-response-planning.js';
+export {
   type CapabilityExecution,
   type ResearchContext,
   type ResearchPorts,

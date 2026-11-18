@@ -32,8 +32,9 @@ import type {
 } from '@scholoom/protocol';
 import type { CallContext } from '@scholoom/protocol/core';
 import { OperationError } from '@scholoom/protocol/core';
-import type { GraphBinding } from '@scholoom/protocol/execution';
+import type { ExecutionControlOutputs, GraphBinding } from '@scholoom/protocol/execution';
 import type { ProgramToolsPort } from '@scholoom/protocol/programs';
+import type { ProjectExecutionOutputs } from '@scholoom/protocol/projects';
 import type {
   ResearchGraph,
   ResearchModuleInputs,
@@ -52,6 +53,11 @@ import { executionGraphs } from './execution-graphs.js';
 import { type FileExecutionFacts, type FoundationMethod, ManualApplication } from './manual.js';
 import type { ReportViewInstallation } from './report-views.js';
 import { researchGraphs } from './research-graphs/index.js';
+import {
+  reviewResponseConfig,
+  reviewResponseGraphId,
+  sameEvidence,
+} from './research-graphs/review-response/config.js';
 import type { IsolatedZotero, ZoteroRuntime } from './zotero.js';
 
 type RuntimeMethod = Exclude<
@@ -309,57 +315,10 @@ export class KernelApplication extends ManualApplication {
             context.role === 'execution'
               ? this.executionResources(context).read(input)
               : this.modulePort(context, 'research').call('resources.read', input),
-          verifySave: async ({ projectId, sessionId, run, result }, context) => {
-            const unknown = { saved: 'unknown' as const, associated: false };
-            const { ref, basis } = result.resource;
-            if (
-              ref.source !== 'project' ||
-              ref.projectId !== projectId ||
-              run.sessionId !== sessionId
-            )
-              return unknown;
-            this.checkFileHistoryContext(context);
-            const port = this.modulePort(
-              context,
-              context.role === 'execution' ? 'harness' : 'research',
-            );
-            await port.call('project.check', { projectId, access: 'read' });
-            const linked = await port.call('project.artifacts', {
-              projectId,
-              sessionId,
-              item: { runId: run.id, fileId: ref.fileId },
-            });
-            const associated = linked.some(
-              (item) =>
-                item.runId === run.id && item.fileId === ref.fileId && item.state === 'linked',
-            );
-            if (!result.editId) return { ...unknown, associated };
-            let edit: BusinessOutputs['files.edit'];
-            try {
-              edit = await port.call('files.edit', {
-                projectId,
-                fileId: ref.fileId,
-                editId: result.editId,
-              });
-            } catch (error) {
-              if (error instanceof OperationError && error.code === 'notFound')
-                return { ...unknown, associated };
-              throw error;
-            }
-            const origin = edit.origin;
-            const saved =
-              edit.id === result.editId &&
-              edit.fileId === ref.fileId &&
-              edit.afterEvidence?.basis === basis &&
-              isDeepStrictEqual(edit.afterEvidence.ref, ref) &&
-              origin?.kind === 'execution' &&
-              origin.projectId === projectId &&
-              origin.sessionId === sessionId &&
-              origin.principal.id === sessionId &&
-              origin.runId === run.id &&
-              Boolean(origin.instanceId);
-            return { saved: saved ? 'confirmed' : 'unknown', associated };
-          },
+          verifySave: async ({ projectId, sessionId, run, result }, context) =>
+            run.sessionId === sessionId
+              ? this.verifyRoleSave(projectId, sessionId, run.id, result, context)
+              : { saved: 'unknown', associated: false },
           request: {
             authorize: async (input, context) => {
               const taskCheck = context.signal && this.graphAdmissions.get(context.signal);
@@ -501,6 +460,39 @@ export class KernelApplication extends ManualApplication {
           context,
           bind ? undefined : graph,
         ),
+      async (input, context) => {
+        const { projectId, sessionId, runId } = context;
+        if (
+          !projectId ||
+          !sessionId ||
+          !runId ||
+          context.targetRead ||
+          ('resource' in input && input.resource.ref.projectId !== projectId)
+        )
+          throw new OperationError('permissionDenied', '保存证明仅限本次执行所属项目。');
+        if ('priorReviewPlan' in input)
+          return this.verifyPriorReviewPlan(
+            projectId,
+            sessionId,
+            runId,
+            input.priorReviewPlan,
+            context,
+          );
+        const creation =
+          'operationId' in input
+            ? await this.modulePort(context, 'harness').call('project.creationReceipt', {
+                projectId,
+                operationId: input.operationId,
+              })
+            : undefined;
+        const candidate =
+          'resource' in input ? input : creation?.state === 'complete' ? creation : undefined;
+        const result = candidate
+          ? await this.verifyRoleSave(projectId, sessionId, runId, candidate, context)
+          : { saved: 'unknown' as const, associated: false };
+        this.checkFileHistoryContext(context);
+        return { ...result, ...(creation ? { creation } : {}) };
+      },
     );
     this.broker.register('runtime', this.handlers);
     this.broker.register('runtime-internal', {
@@ -760,6 +752,132 @@ export class KernelApplication extends ManualApplication {
         : {}),
     };
   }
+  private async verifyPriorReviewPlan(
+    projectId: string,
+    sessionId: string,
+    runId: string,
+    prior: { resource: ResourceEvidence; editId: string },
+    context: CallContext,
+  ): Promise<ExecutionControlOutputs['resources.verifySave']> {
+    const unknown = { saved: 'unknown' as const, associated: false };
+    const { ref } = prior.resource;
+    this.checkFileHistoryContext(context);
+    const current = (await this.harness.executions({ projectId, sessionId, runId, limit: 1 }))
+      .runs[0];
+    const settings = reviewResponseConfig.safeParse(current?.graph?.config);
+    if (
+      ref.source !== 'project' ||
+      ref.projectId !== projectId ||
+      current?.graph?.graphId !== reviewResponseGraphId ||
+      !settings.success ||
+      !settings.data.prior ||
+      !sameEvidence(settings.data.prior, prior.resource) ||
+      !current.graph.materials?.some((item) => sameEvidence(item, prior.resource))
+    )
+      throw new OperationError('permissionDenied', '只能核查本次已受理的原审稿计划。');
+    const port = this.modulePort(context, 'harness');
+    const { origin } = await port.call('project.editEvidence', {
+      projectId,
+      fileId: ref.fileId,
+      editId: prior.editId,
+    });
+    if (
+      origin?.kind !== 'execution' ||
+      origin.projectId !== projectId ||
+      origin.sessionId === sessionId
+    )
+      return unknown;
+    const original = (
+      await this.harness.executions({
+        projectId,
+        sessionId: origin.sessionId,
+        runId: origin.runId,
+        limit: 1,
+      })
+    ).runs[0];
+    if (
+      original?.graph?.graphId !== reviewResponseGraphId ||
+      original.remoteOutcome === 'unknown' ||
+      (!(original.state === 'completed' && original.graphProgress?.kind === 'graph.completed') &&
+        !(
+          (original.state === 'waiting' || original.state === 'cancelled') &&
+          original.graphProgress?.kind === 'graph.waiting' &&
+          ['language', 'coverage', 'plan'].includes(original.graphProgress.wait.nodeKey)
+        ))
+    )
+      return unknown;
+    const roles = original.graphProgress?.evidence.roleResults ?? [];
+    const process = roles.find((item) => item.role === 'process')?.result;
+    const report = roles.find((item) => item.role === 'report')?.result;
+    if (
+      roles.length !== 2 ||
+      !report ||
+      process?.editId !== prior.editId ||
+      !sameEvidence(process.resource, prior.resource)
+    )
+      return unknown;
+    const [processProof, reportProof] = await Promise.all([
+      this.verifyRoleSave(projectId, origin.sessionId, origin.runId, process, context),
+      this.verifyRoleSave(projectId, origin.sessionId, origin.runId, report, context),
+    ]);
+    this.checkFileHistoryContext(context);
+    return {
+      saved:
+        processProof.saved === 'confirmed' && reportProof.saved === 'confirmed'
+          ? 'confirmed'
+          : 'unknown',
+      associated: processProof.associated && reportProof.associated,
+    };
+  }
+
+  private async verifyRoleSave(
+    projectId: string,
+    sessionId: string,
+    runId: string,
+    { resource: { ref, basis }, editId }: { resource: ResourceEvidence; editId?: string },
+    context: CallContext,
+  ): Promise<ExecutionControlOutputs['resources.verifySave']> {
+    const unknown = { saved: 'unknown' as const, associated: false };
+    if (ref.source !== 'project' || ref.projectId !== projectId) return unknown;
+    this.checkFileHistoryContext(context);
+    const port = this.modulePort(context, context.role === 'execution' ? 'harness' : 'research');
+    await port.call('project.check', { projectId, access: 'read' });
+    const linked = await port.call('project.artifacts', {
+      projectId,
+      sessionId,
+      item: { runId, fileId: ref.fileId },
+    });
+    const associated = linked.some(
+      (item) => item.runId === runId && item.fileId === ref.fileId && item.state === 'linked',
+    );
+    if (!editId) return { ...unknown, associated };
+    let edit: ProjectExecutionOutputs['project.editEvidence'];
+    try {
+      edit = await port.call('project.editEvidence', {
+        projectId,
+        fileId: ref.fileId,
+        editId,
+      });
+    } catch (error) {
+      if (error instanceof OperationError && error.code === 'notFound')
+        return { ...unknown, associated };
+      throw error;
+    }
+    const origin = edit.origin;
+    const saved =
+      edit.id === editId &&
+      edit.fileId === ref.fileId &&
+      edit.afterEvidence?.basis === basis &&
+      isDeepStrictEqual(edit.afterEvidence.ref, ref) &&
+      origin?.kind === 'execution' &&
+      origin.projectId === projectId &&
+      origin.sessionId === sessionId &&
+      origin.principal.id === sessionId &&
+      origin.runId === runId &&
+      Boolean(origin.instanceId);
+    return { saved: saved ? 'confirmed' : 'unknown', associated };
+  }
+
   protected override checkFileHistoryContext(context: CallContext): void {
     if (context.principal.kind === 'agent') this.harness.checkFileHistoryContext(context);
   }

@@ -4,6 +4,7 @@ import {
   projectLiteratureSynthesis,
   projectLiteratureSynthesisFactory,
 } from './project-literature-synthesis.js';
+import { reviewResponseFactory, reviewResponsePlanning } from './review-response/index.js';
 import { reviewWaitSchema, synthesisEvidenceReview } from './synthesis-evidence-review.js';
 
 export const reviewedProjectLiteratureSynthesis = {
@@ -28,9 +29,11 @@ export const researchGraphs = [
   reviewedProjectLiteratureSynthesis,
   projectLiteratureSynthesis,
   literatureAnalysis,
+  reviewResponsePlanning,
 ];
 export const researchGraphFactories = [
   createSynthesisFactory(reviewedProjectLiteratureSynthesis, synthesisEvidenceReview),
   projectLiteratureSynthesisFactory,
   literatureAnalysisFactory,
+  reviewResponseFactory,
 ];

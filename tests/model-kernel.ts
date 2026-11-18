@@ -17,7 +17,7 @@ import {
 export async function startModelKernel(
   directory: string,
   endpoint: string,
-  options: { taskSaveConflictOnce?: boolean } = {},
+  options: { taskSaveConflictOnce?: boolean; requireStopped?: boolean } = {},
 ): Promise<() => Promise<void>> {
   await mkdir(directory, { recursive: true });
   const canonical = await realpath(directory);
@@ -116,6 +116,7 @@ export async function startModelKernel(
   try {
     const initial = await inspectKernel(canonical);
     if (initial.state === 'running') {
+      if (options.requireStopped) throw new Error('Isolated configuration is occupied');
       previousStop = {
         instanceId: initial.endpoint.instanceId,
         processId: initial.endpoint.processId,

@@ -75,7 +75,7 @@ for (const boundary of [
             materials: [],
           })
         ).runId;
-        await expect.poll(() => model.requests.length).toBe(1);
+        await expect.poll(() => model.requests.length, { timeout: 30000 }).toBe(1);
         await app.close();
         options.environment = {};
         app = new KernelApplication(profile, options);

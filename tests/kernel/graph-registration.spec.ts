@@ -57,7 +57,7 @@ test('a source StateGraph reads a real resource and creates a missing output thr
       text: 'Hold this turn.',
       materials: [],
     });
-    await expect.poll(() => model.requests.length).toBe(1);
+    await expect.poll(() => model.requests.length, { timeout: 30000 }).toBe(1);
     assert(app.context);
     const resources = app.executionResources(app.context);
     const input = await resources.describe({

@@ -15,6 +15,8 @@ process.env.SCHOOLOOM_UI_DATA_DIR ??= mkdtempSync(join(resultsDirectory, 'ui-pro
 export default defineConfig<UiOptions>({
   ...baseConfig,
   testDir: './tests/ui',
+  // Review planning owns its kernel before either host bootstraps.
+  testIgnore: 'review-response-planning.spec.ts',
   outputDir: `./test-results/ui-${uiPort}`,
   globalTeardown: './tests/ui/teardown.ts',
   use: { ...(baseConfig.use ?? {}), baseURL: rendererOrigin },

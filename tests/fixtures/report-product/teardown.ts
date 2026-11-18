@@ -12,7 +12,12 @@ export default async function teardown() {
   const directory = process.env.SCHOOLOOM_UI_DATA_DIR;
   const root = process.env.SCHOOLOOM_REPORT_PRODUCT_RUN;
   assert(directory && root);
-  const requested = await runKernel(directory, 'stop');
+  const requested = await runKernel(
+    directory,
+    process.env.SCHOOLOOM_REPORT_PRODUCT_SCENARIO === 'review-response-planning'
+      ? 'status'
+      : 'stop',
+  );
   let result = requested;
   let failure: unknown;
   if (result.state !== 'stopped') {
