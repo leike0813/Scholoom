@@ -147,6 +147,40 @@
   display: inline-block;
   max-width: 100%;
 }
+/* Mermaid 图示：独立静态图片，预览与消息共用同一结构。 */
+.markdown-diagram {
+  margin: calc(var(--space-unit) * 4) 0;
+  padding: calc(var(--space-unit) * 3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-x: auto;
+}
+.markdown-diagram-image {
+  display: block;
+  clear: both;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.markdown-diagram-error {
+  margin: 0 0 calc(var(--space-unit) * 2);
+  color: var(--status-error);
+  font: var(--font-size-meta) / 1.5 var(--font-ui);
+}
+.markdown-diagram pre {
+  max-width: 100%;
+  margin: 0;
+  padding: calc(var(--space-unit) * 3);
+  overflow-x: auto;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+}
+.markdown-diagram .markdown-copy {
+  float: right;
+  margin: 0 0 calc(var(--space-unit) * 2) calc(var(--space-unit) * 2);
+}
 
 /* 默认跟随系统；data-theme 显式选择优先 */
 @media (prefers-color-scheme: dark) {
@@ -231,6 +265,17 @@
   --font-size-document: 15px;
   --font-size-control: 13px;
   --space-unit: 4px;
+}
+
+/* 深色主题下反相浅底图示，图形与文字保持可读。 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .markdown-diagram-image {
+    filter: invert(1) hue-rotate(180deg);
+  }
+}
+
+:root[data-theme="dark"] .markdown-diagram-image {
+  filter: invert(1) hue-rotate(180deg);
 }
 
 *,

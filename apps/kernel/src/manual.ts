@@ -1012,6 +1012,7 @@ export class ManualApplication {
     >([
       ['quarto', 'quarto'],
       ['latexmk', 'latexmk'],
+      ['rsvg-convert', { executable: 'rsvg-convert', fixedArgs: ['--version'] }],
     ]);
     let beforeLaunch: (() => Promise<void>) | undefined;
     if (workspace.ris) {

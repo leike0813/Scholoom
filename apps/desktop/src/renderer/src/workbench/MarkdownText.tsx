@@ -13,6 +13,8 @@ import {
   useState,
 } from 'react';
 import { jsx, jsxs } from 'react/jsx-runtime';
+import { MarkdownCopyButton } from './MarkdownCopyButton';
+import { MarkdownDiagram } from './MarkdownDiagram';
 import { assetTarget, linkTarget } from './markdown-paths';
 import { acquireMarkdownQueue, type MarkdownQueueHandle } from './markdown-queue';
 import type { PreviewNode } from './markdown-render';
@@ -82,34 +84,20 @@ function plainText(node: ReactNode): string {
 
 function MessageCode({ children, ...rest }: ComponentPropsWithoutRef<'pre'>) {
   const text = plainText(children);
-  // 记下复制时的正文：正文随流式输出变化后，反馈自动回到初始态。
-  const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null);
-  const label = copied?.text === text ? (copied.ok ? '已复制' : '复制失败') : '复制代码';
   return (
     <div className="markdown-code">
-      <button
-        type="button"
-        className="markdown-copy"
-        onClick={() => {
-          const pending = navigator.clipboard?.writeText(text);
-          if (!pending) {
-            setCopied({ text, ok: false });
-            return;
-          }
-          void pending.then(
-            () => setCopied({ text, ok: true }),
-            () => setCopied({ text, ok: false }),
-          );
-        }}
-      >
-        {label}
-      </button>
+      <MarkdownCopyButton text={text} label="复制代码" />
       <pre {...rest}>{children}</pre>
     </div>
   );
 }
 
-const components = { a: MessageLink, img: MessageImage, pre: MessageCode };
+const components = {
+  a: MessageLink,
+  img: MessageImage,
+  pre: MessageCode,
+  'mermaid-diagram': MarkdownDiagram,
+};
 
 export interface MarkdownTextProps {
   content: string;

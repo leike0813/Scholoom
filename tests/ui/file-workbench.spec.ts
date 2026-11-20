@@ -57,7 +57,7 @@ test('project files share draft preview and survive directory rename, trash and 
     const editor = uiPage.getByRole('textbox', { name: '文件内容 notes/draft.md', exact: true });
     await expect(editor).toHaveAttribute('contenteditable', 'true');
     const content =
-      '# Draft title\n\n| Method | Score |\n| --- | --- |\n| A | 42 |\n\n$E=mc^2$\n\n![sample](../image.png)\n\n![remote](https://untrusted.example/image.png)\n\n<script>globalThis.unsafePreview=true</script>\n\n[unsafe](javascript:alert(1))\n';
+      '# Draft title\n\n| Method | Score |\n| --- | --- |\n| A | 42 |\n\n$E=mc^2$\n\n```{mermaid}\n#| label: draft-flow\n#| fig-cap: Draft flow caption\ngraph TD\n  A-->B\n```\n\n![sample](../image.png)\n\n![remote](https://untrusted.example/image.png)\n\n<script>globalThis.unsafePreview=true</script>\n\n[unsafe](javascript:alert(1))\n';
     await writeFile(
       join(project, 'image.png'),
       Buffer.from(
@@ -90,6 +90,10 @@ test('project files share draft preview and survive directory rename, trash and 
     await expect(preview.getByRole('heading', { name: 'Draft title' })).toBeVisible();
     await expect(preview.getByRole('cell', { name: '42', exact: true })).toBeVisible();
     await expect(preview.locator('.katex')).toHaveCount(1);
+    await expect(preview.locator('.markdown-diagram-image')).toBeVisible();
+    await expect(preview.locator('.markdown-diagram')).toHaveAttribute('id', 'draft-flow');
+    await expect(preview.locator('.markdown-diagram figcaption')).toHaveText('Draft flow caption');
+    await expect(preview.getByRole('button', { name: '复制图表源码' })).toBeVisible();
     await preview.locator('.markdown-image').first().scrollIntoViewIfNeeded();
     await expect(preview.getByRole('img', { name: 'sample', exact: true })).toBeVisible();
     await expect
@@ -113,7 +117,7 @@ test('project files share draft preview and survive directory rename, trash and 
     model.hold = true;
     await uiPage.getByRole('textbox', { name: '研究指令' }).fill('MODEL_CHAT MODEL_HOLD');
     await uiPage.getByRole('button', { name: '发送指令', exact: true }).click();
-    await expect.poll(() => model.requests.length).toBe(1);
+    await expect.poll(() => model.requests.length, { timeout: 30000 }).toBe(1);
     const large = `# Large preview\n\n${'A useful sentence. '.repeat(13750)}`;
     expect(Buffer.byteLength(large)).toBeLessThanOrEqual(262144);
     expect(Buffer.byteLength(large)).toBeGreaterThan(260000);

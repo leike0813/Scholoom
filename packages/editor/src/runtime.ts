@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fileFingerprint } from '@scholoom/platform/node';
@@ -236,7 +236,7 @@ export class EditorRuntime {
   private async run(
     port: EditorPorts,
     workspaceId: string,
-    tool: 'quarto' | 'latexmk',
+    tool: EditorCommandInput['tool'],
     args: string[],
     input?: string,
     timeoutMs = 30000,
@@ -383,7 +383,7 @@ export class EditorRuntime {
     return this.transient(context, async (signal) => {
       const workspace = await this.workspace();
       const port = this.ports(context, signal);
-      const query = async (tool: 'quarto' | 'latexmk', args: string[]) => {
+      const query = async (tool: EditorCommandInput['tool'], args: string[]) => {
         try {
           return {
             available: true,
@@ -401,7 +401,8 @@ export class EditorRuntime {
         const quarto = await query('quarto', ['--version']);
         const pandoc = await query('quarto', ['pandoc', '--version']);
         const latexmk = await query('latexmk', ['-v']);
-        return { quarto, pandoc, latexmk };
+        const rsvgConvert = await query('rsvg-convert', []);
+        return { quarto, pandoc, latexmk, rsvgConvert };
       } finally {
         await this.release(workspace);
       }
@@ -578,11 +579,22 @@ export class EditorRuntime {
       if (latest) job.lastSuccess = latest;
       const inputs = join(workspace.directory, 'input');
       await mkdir(inputs, { recursive: true });
+      const workspaceId = workspace.id;
       const result = await snapshot(
         job.path,
         inputs,
         (path) => port.material(job.projectId, path),
         job.format,
+        async () => {
+          try {
+            await this.run(port, workspaceId, 'rsvg-convert', []);
+            return true;
+          } catch (error) {
+            if (error instanceof OperationError && error.code === 'unavailable') return false;
+            throw error;
+          }
+        },
+        controller.signal,
       );
       if (result.fileId !== job.fileId)
         throw new OperationError('contentChanged', '稿件身份已经变化。');
@@ -625,9 +637,16 @@ export class EditorRuntime {
       // Quarto keeps the document-relative directory under output-dir.
       const relative = latex ? name : posix.join(posix.dirname(job.path), name);
       const full = join(outputRoot, relative);
-      const byteLength = await outputSize(full);
+      let byteLength = await outputSize(full);
       if (!byteLength || byteLength > 67108864)
         throw new OperationError('tooLarge', '排版产物为空或超过64MiB。');
+      if (result.docxDiagrams.length) {
+        const { addDocxDiagramVectors } = await import('./diagram-docx.js');
+        const document = addDocxDiagramVectors(await readFile(full), result.docxDiagrams);
+        byteLength = document.byteLength;
+        if (byteLength > 67108864) throw new OperationError('tooLarge', '排版产物超过64MiB。');
+        await writeFile(full, document);
+      }
       const outputId = randomUUID();
       const storageBytes = await outputStorageSize(outputRoot);
       const published = join(this.root(job.projectId), 'data', outputId);

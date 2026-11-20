@@ -29,6 +29,8 @@ export interface MarkdownQueueHandle {
 let worker: Worker | null = null;
 let references = 0;
 let sequence = 0;
+let timeout: ReturnType<typeof setTimeout> | undefined;
+const REQUEST_TIMEOUT_MS = 15000;
 /** 等待唯一在途名额的消费方，先到先投递。 */
 const waiting: Consumer[] = [];
 let running: { consumer: Consumer; entry: Entry } | null = null;
@@ -42,6 +44,8 @@ function ensureWorker(): Worker {
     const current = running;
     // 只认当前在途请求的响应：错配、重复或迟到的消息不推进队列。
     if (!current || current.entry.id !== event.data.id) return;
+    if (timeout !== undefined) clearTimeout(timeout);
+    timeout = undefined;
     running = null;
     // 已被新请求或 clear 取代的在途请求不再回调旧结果。
     if (current.consumer.active === current.entry) {
@@ -61,6 +65,8 @@ function ensureWorker(): Worker {
     const message = event.message || '预览进程不可用';
     const current = running;
     running = null;
+    if (timeout !== undefined) clearTimeout(timeout);
+    timeout = undefined;
     instance.terminate();
     worker = null;
     if (current && current.consumer.active === current.entry) {
@@ -97,6 +103,19 @@ function pump(): void {
     running = { consumer, entry };
     const request: PreviewRequest = { id: entry.id, content: entry.content };
     instance.postMessage(request);
+    timeout = setTimeout(() => {
+      if (worker !== instance || running?.entry !== entry) return;
+      running = null;
+      timeout = undefined;
+      instance.terminate();
+      worker = null;
+      if (consumer.active === entry) {
+        consumer.active = null;
+        if (!consumer.released) entry.onResult({ error: '图示渲染超时，已停止本次预览。' });
+      }
+      ensureWorker();
+      pump();
+    }, REQUEST_TIMEOUT_MS);
     return;
   }
 }
@@ -135,6 +154,8 @@ export function acquireMarkdownQueue(): MarkdownQueueHandle {
       const instance = worker;
       worker = null;
       running = null;
+      if (timeout !== undefined) clearTimeout(timeout);
+      timeout = undefined;
       waiting.length = 0;
       instance?.terminate();
     },

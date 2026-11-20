@@ -208,7 +208,7 @@ HTML排版与历史产物共用HtmlRenderView，复用renderedHtml的静态清�
 
 写作能力由 `packages/editor` 提供，人工工作台经 `ManualApplication` 和共同 broker 调用；该组合不装配 harness、会话或模型。当前机器核对到 Quarto 1.9.37、配套 Pandoc 3.8.3、latexmk 4.87 和 MiKTeX；这些版本不代表其他机器或分发包已具备相同工具，产品可用性通过 `editor.tools` 查询。
 
-`apps/kernel/src/commands.ts` 的 `ManagedCommands` 统一解析宿主私有工作空间和程序登记，管理进程准入、排队后再次授权及实际停止。editor 实际消费内部 `platform.command`，`platform.editorCommand` 保留为同一实现的薄适配；programs 经内部 `platform.programStart/programCancel` 使用同一执行核心。editor 工作空间限 Quarto／latexmk，programs 仅使用宿主登记的环境及项目路径，不开放客户端任意指定本机目录或程序。全局工作域及目标只读范围不获命令权限；Agent 必须具有相符 principal／session／项目工作域，宿主在排队前后核对 harness 当前运行实例和项目授权。人工排版可独立于 harness。命令失败和停止未知继续由 editor 保留原工作空间、诊断及最后成功预览。
+`apps/kernel/src/commands.ts` 的 `ManagedCommands` 统一解析宿主私有工作空间和程序登记，管理进程准入、排队后再次授权及实际停止。editor 实际消费内部 `platform.command`，`platform.editorCommand` 保留为同一实现的薄适配；programs 经内部 `platform.programStart/programCancel` 使用同一执行核心。editor 工作空间登记 Quarto、latexmk 和可选的固定 rsvg-convert 版本探测，programs 仅使用宿主登记的环境及项目路径，不开放客户端任意指定本机目录或程序。全局工作域及目标只读范围不获命令权限；Agent 必须具有相符 principal／session／项目工作域，宿主在排队前后核对 harness 当前运行实例和项目授权。人工排版可独立于 harness。命令失败和停止未知继续由 editor 保留原工作空间、诊断及最后成功预览。
 
 `tests/kernel/managed-commands.spec.ts` 的机制用例使用固定工作空间及授权替身；broker 用例在隔离真实 KernelApplication／活动执行中使用宿主源码登记的固定 Node 程序，核对排队撤权、取消、失效实例及全局范围拒绝。进程树、输出边界和控制丢失沿原真实进程用例，`process-admission.spec.ts` 另核对未确认停止保留占用。实际结果见[领域交接交付](../openspec/changes/archive/2026-10-24-establish-domain-execution-handoffs/delivery.md)。
 
@@ -483,6 +483,8 @@ Agent 的 `read_workbench_context` 工具按本次推进已注入的指令查询
 项目的 `.scholoom/` 保存稳定身份、SQLite 事实、执行 checkpoint、有限文件历史及备份；正文以实际文件为准，目录移动后仍可打开。文件和目录的创建、重命名、回收与恢复经同一接口，稳定 fileId 跟随结构变化，历史路径保留；回收载荷保存在项目私有目录，恢复默认原路径，也允许另选路径，不覆盖已有内容；人工操作不依赖项目信任，Agent 结构操作要求 `trusted`。项目容器升到 v4 前保存 `before-migration-v4.sqlite`，旧项目转为 `pending` 并保留 `autoBackup`；恢复副本也为 `pending`。文件接口支持 UTF-8 文本，整份编辑上限 256 KiB；按文件串行核对整份读取依据，变化后重读，不自动合并。新建不覆盖已有文件，撤销保护后续内容。内部目录、凭据文件、越界路径和外部符号链接不在普通文件操作范围内。
 
 文件 tab 使用 CodeMirror 6，提供保存、差异、重新读取及历史撤销；Markdown 的源码、预览与并排视图共享同一草稿，预览由 Worker 按 unified + GFM + KaTeX 渲染，不执行原始 HTML。项目内 PNG／JPEG／GIF／WebP 图片在 1 MiB 上限内按需读取，远程图片不自动请求；相对链接走文件入口，http(s)／mailto 链接仅在用户点击后打开（Electron 经窄宿主桥）。会话草稿、材料选择和文件草稿按数据配置与对象保存在本地浏览器存储；浏览器存储不可用时仅保留本次页面的内存草稿。重新读取保留未保存内容，用户核对差异后再保存。恢复副本中的内容可打开、复制，并通过普通编辑和保存取回到当前项目。
+
+Markdown 与 QMD 预览、库笔记和分析正文以及展开态可见的完整 Agent 正文复用现有 Markdown Worker 与 Pele 1.13.0 图示模块；支持 fenced `mermaid` 和 QMD `{mermaid}` cell，图示在本地生成，不请求网络。消息渲染只处理已加载的可见消息；文件预览沿现有正文预览调度，不做逐图可见性调度。流式消息中的 Mermaid 围栏未闭合时仍显示源码；单图失败保留原文并提供源码复制，迟到消息结果不覆盖更新正文。SVG 在交给视图前清理活动内容与外链，并将 CSS 自定义属性具体化。折叠态 dock 仍显示纯文本尾部。正式 HTML 内嵌 SVG data；PDF 优先由可用的 `rsvg-convert` 保留矢量，缺少时以 `@resvg/resvg-wasm` 2.6.2 和 Noto Latin／SC 生成至多 300 dpi PNG；DOCX 始终同时携带 SVG 与 PNG。工具能力按当前环境报告，排版结果绑定输入 `basis`，失败或取消保留 `lastSuccess` 及其原依据。实现及验收状态见[Mermaid 图示变更](../openspec/changes/archive/2026-11-20-add-pele-mermaid-rendering/)。
 
 备份默认五分钟检查内部与外部文件变化，保留最近十份，可关闭或手动触发；`autoBackup` 独立于项目信任并在容器迁移时保留。备份包含数据库副本、不超过 256 KiB 的文本、不超过 1 MiB 的光栅图片，以及项目私有回收目录中的载荷；不包含外部链接、其他二进制、超限文件或 checkpoint，缺项记录在私有清单中。回收载荷不完整时，恢复该回收项被拒绝并指向缺项清单，不报告完整恢复。文件与数据库不承诺全局瞬时一致。恢复目标必须是新的独立目录，保留当前项目；副本使用独立身份并处于 `pending`，需重新决定信任。
 

@@ -18,6 +18,8 @@ export default defineConfig({
     },
   },
   renderer: {
+    publicDir: 'public',
+    worker: { format: 'es' },
     plugins: [react(), kernelBootstrap(), pdfAssets()],
     server: { host: '127.0.0.1', cors: false },
     resolve: { conditions: ['worker', ...defaultClientConditions] },

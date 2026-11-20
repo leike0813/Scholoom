@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import { type BigIntStats, constants } from 'node:fs';
 import {
   lstat,
   mkdir,
+  mkdtemp,
   open,
   readdir,
   readFile,
@@ -10,7 +12,7 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises';
-import { dirname, extname, join, posix, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, posix, resolve, sep } from 'node:path';
 import { fileFingerprint, privateDirectory } from '@scholoom/platform/node';
 import { OperationError } from '@scholoom/protocol/core';
 import type { ProjectMaterial } from '@scholoom/protocol/projects';
@@ -18,6 +20,7 @@ import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { parse, stringify } from 'yaml';
+import { diagramLimits, isMermaidLanguage, readDiagramCell, renderDiagram } from './diagrams.js';
 
 export const relativeFile = (base: string, name: string) => {
   const value = posix.normalize(posix.join(posix.dirname(base), name.replaceAll('\\', '/')));
@@ -97,18 +100,21 @@ export function passiveMetadata(value: Record<string, unknown>): Record<string, 
 
 type MarkdownNode = {
   type: string;
+  lang?: string;
+  value?: string;
   url?: string;
   identifier?: string;
   alt?: string;
   children?: MarkdownNode[];
-  position?: { start: { offset?: number }; end: { offset?: number } };
+  position?: { start: { offset?: number; line?: number }; end: { offset?: number } };
 };
 const markdownParser = unified().use(remarkParse).use(remarkGfm);
-function passiveMarkdown(body: string) {
+async function passiveMarkdown(body: string, diagram: (node: MarkdownNode) => Promise<string>) {
   const tree = markdownParser.parse(body) as MarkdownNode;
   const definitions = new Map<string, string>();
   const resources: string[] = [];
   const replacements: { from: number; to: number; text: string }[] = [];
+  const figures: MarkdownNode[] = [];
   const walk = (node: MarkdownNode, visitor: (node: MarkdownNode) => void) => {
     visitor(node);
     for (const child of node.children ?? []) walk(child, visitor);
@@ -118,6 +124,7 @@ function passiveMarkdown(body: string) {
       definitions.set(node.identifier.toLowerCase(), node.url);
   });
   walk(tree, (node) => {
+    if (node.type === 'code' && isMermaidLanguage(node.lang)) figures.push(node);
     const url =
       node.type === 'image'
         ? node.url
@@ -135,6 +142,12 @@ function passiveMarkdown(body: string) {
         text: node.type === 'html' ? '（原始 HTML 未展示）' : `${node.alt ?? ''}（外部图片未加载）`,
       });
   });
+  for (const node of figures) {
+    const from = node.position?.start.offset;
+    const to = node.position?.end.offset;
+    if (from !== undefined && to !== undefined)
+      replacements.push({ from, to, text: await diagram(node) });
+  }
   for (const replacement of replacements.sort((a, b) => b.from - a.from))
     body = body.slice(0, replacement.from) + replacement.text + body.slice(replacement.to);
   return { body, resources };
@@ -260,10 +273,18 @@ export async function snapshot(
   directory: string,
   material: (path: string) => Promise<ProjectMaterial>,
   format: 'html' | 'pdf' | 'docx',
+  vectorPdfAvailable: () => Promise<boolean>,
+  signal: AbortSignal,
 ) {
   const seen = new Set<string>();
   const dependencies: { path: string; basis: string }[] = [];
   const diagnostics: { code: string; message: string; path?: string }[] = [];
+  const docxDiagrams: { pngDigest: string; svg: Uint8Array }[] = [];
+  let assets: string | undefined;
+  let vectorPdf: boolean | undefined;
+  let diagramCount = 0;
+  let diagramSourceBytes = 0;
+  let diagramBytes = 0;
   let bytes = 0;
   let fileId = '';
   let basis = '';
@@ -352,7 +373,62 @@ export async function snapshot(
         for (const value of values) if (typeof value === 'string') references.push(value);
       }
       // Only the render snapshot changes; the manuscript remains untouched.
-      const { body, resources } = passiveMarkdown(parsed.body);
+      const { body, resources } = await passiveMarkdown(parsed.body, async (node) => {
+        signal.throwIfAborted();
+        const raw = node.value ?? '';
+        diagramSourceBytes += Buffer.byteLength(raw);
+        if (
+          ++diagramCount > diagramLimits.count ||
+          diagramSourceBytes > diagramLimits.totalSourceBytes
+        )
+          throw new OperationError('resourceLimit', '排版图表数量或源码总量超过限制。');
+        if (format === 'pdf' && vectorPdf === undefined) {
+          vectorPdf = await vectorPdfAvailable();
+          diagnostics.push({
+            code: vectorPdf ? 'diagramVector' : 'diagramRaster',
+            message: vectorPdf
+              ? 'PDF 图表采用矢量绘制。'
+              : '当前环境缺少 rsvg-convert，PDF 图表使用内置高清位图。',
+            path,
+          });
+        }
+        let cell: ReturnType<typeof readDiagramCell>;
+        let figure: Awaited<ReturnType<typeof renderDiagram>>;
+        try {
+          cell = readDiagramCell(raw);
+          figure = await renderDiagram(cell.source);
+        } catch (error) {
+          throw new OperationError(
+            'invalidRequest',
+            `${path}，Mermaid 图块 ${diagramCount}：${error instanceof Error ? error.message.slice(0, 500) : '无法绘图'}`,
+          );
+        }
+        const svg = Buffer.from(figure.svg);
+        const usePng = format === 'docx' || vectorPdf === false;
+        const image = usePng
+          ? await (await import('./diagram-raster.js')).rasterizeDiagram(figure)
+          : svg;
+        diagramBytes += image.length + (format === 'docx' ? svg.length : 0);
+        if (diagramBytes > diagramLimits.totalSvgBytes)
+          throw new OperationError('resourceLimit', '排版图表总量超过32MiB。');
+        signal.throwIfAborted();
+        assets ??= await mkdtemp(join(directory, 'scholoom-diagrams-'));
+        const imagePath = join(assets, `figure-${diagramCount}.${usePng ? 'png' : 'svg'}`);
+        await writeFile(imagePath, image, { mode: 0o600, flag: 'wx' });
+        if (format === 'docx')
+          docxDiagrams.push({
+            pngDigest: createHash('sha256').update(image).digest('hex'),
+            svg,
+          });
+        const url = posix.relative(
+          posix.dirname(path),
+          posix.join(basename(assets), basename(imagePath)),
+        );
+        const caption = (cell.caption ?? '')
+          .replace(/[\p{P}\p{S}]/gu, (char) => `&#${char.codePointAt(0)};`)
+          .replace(/\s+/gu, ' ');
+        return `![${caption}](${url}){${cell.label ? `#${cell.label} ` : ''}width=${figure.width}px}`;
+      });
       references.push(...resources);
       for (const match of body.matchAll(/\{\{<\s*include\s+["']?([^\s"'>]+)["']?\s*>\}\}/g))
         if (match[1]) references.push(match[1]);
@@ -410,7 +486,7 @@ export async function snapshot(
       }),
     );
   }
-  return { fileId, basis, dependencies, diagnostics };
+  return { fileId, basis, dependencies, diagnostics, docxDiagrams };
 }
 
 export const outputSize = async (path: string) => (await stat(path)).size;

@@ -18,6 +18,7 @@ import {
   domTextSelection,
   selectionText,
 } from './content-selection';
+import { MarkdownDiagram } from './MarkdownDiagram';
 import { assetTarget, linkTarget } from './markdown-paths';
 import { acquireMarkdownQueue, type MarkdownQueueHandle } from './markdown-queue';
 import type { PreviewNode } from './markdown-render';
@@ -285,7 +286,12 @@ function PreviewImage({
   );
 }
 
-const components = { a: PreviewAnchor, img: PreviewImage, table: PreviewTable };
+const components = {
+  a: PreviewAnchor,
+  img: PreviewImage,
+  table: PreviewTable,
+  'mermaid-diagram': MarkdownDiagram,
+};
 
 interface PreviewState {
   tree: PreviewNode | undefined;

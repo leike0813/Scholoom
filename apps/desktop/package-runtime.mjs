@@ -9,6 +9,11 @@ export default async function preserveRuntime({ appOutDir, packager }) {
   );
   await access(join(editor, 'dist/ris-writer-entry.js'));
   await cp(
+    new URL('../../packages/editor/third-party/diagrams/', import.meta.url),
+    join(editor, 'third-party/diagrams'),
+    { recursive: true },
+  );
+  await cp(
     new URL('../../packages/editor/third-party/ris-writer/', import.meta.url),
     join(editor, 'third-party/ris-writer'),
     { recursive: true },

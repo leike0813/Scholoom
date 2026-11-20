@@ -103,7 +103,11 @@ export const editorOperations = {
   },
   'editor.tools': {
     params: object({}, []),
-    result: object({ quarto: tool, pandoc: tool, latexmk: tool }, ['quarto', 'pandoc', 'latexmk']),
+    result: object({ quarto: tool, pandoc: tool, latexmk: tool, rsvgConvert: tool }, [
+      'quarto',
+      'pandoc',
+      'latexmk',
+    ]),
     semantics: { effect: 'read', returns: 'result', waitMs: 10000 },
   },
   'editor.convert': {
@@ -208,7 +212,7 @@ export const editorPlatformOperations = {
     params: object(
       {
         workspaceId: id,
-        tool: { enum: ['quarto', 'latexmk'] },
+        tool: { enum: ['quarto', 'latexmk', 'rsvg-convert'] },
         args: { type: 'array', items: { type: 'string', maxLength: 4096 }, maxItems: 128 },
         input: jsonText,
         timeoutMs: { type: 'integer', minimum: 1, maximum: 180000 },

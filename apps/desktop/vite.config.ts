@@ -5,6 +5,7 @@ import { kernelBootstrap } from './kernel-bootstrap';
 import { pdfAssets } from './pdf-assets';
 
 export default defineConfig({
+  worker: { format: 'es' },
   // Markdown 的依赖提供无 DOM 的 worker 导出；开发预打包也必须采用同一条件。
   resolve: { conditions: ['worker', ...defaultClientConditions] },
   optimizeDeps: {

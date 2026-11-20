@@ -97,6 +97,7 @@
       ],
       "systemAdapters": [
         { "path": "src/resources.ts", "apis": ["fs", "fs/promises"] },
+        { "path": "src/diagram-raster.ts", "apis": ["fs/promises"] },
         { "path": "src/runtime.ts", "apis": ["fs/promises"] }
       ],
       "provides": [

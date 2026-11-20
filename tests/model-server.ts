@@ -10,7 +10,7 @@ const SIGNATURE = 'synthetic-signature';
 const CHAT_TEXT = '收到。';
 const SAVED_TEXT = '分析已保存到 result.md。';
 export const MARKDOWN_TEXT =
-  '# 消息阅读样本\n\n| 项目 | 数值 |\n| --- | --- |\n| 合计 | 42 |\n\n```ts\nconst total = 42;\n```\n\n公式：$x^2$\n\n[查看材料](input.md)\n\n[中文材料](<材料 笔记.md#结论>)\n\n[外部资料](https://example.com/research)\n\n![远端图片](https://example.com/image.png)\n\n<script>window.untrustedMessage = true</script>';
+  '# 消息阅读样本\n\n| 项目 | 数值 |\n| --- | --- |\n| 合计 | 42 |\n\n```ts\nconst total = 42;\n```\n\n```mermaid\nflowchart LR\nA[材料] --> B[结果]\n```\n\n公式：$x^2$\n\n[查看材料](input.md)\n\n[中文材料](<材料 笔记.md#结论>)\n\n[外部资料](https://example.com/research)\n\n![远端图片](https://example.com/image.png)\n\n<script>window.untrustedMessage = true</script>';
 
 type Block = Record<string, unknown>;
 type Message = { role?: unknown; content?: unknown };

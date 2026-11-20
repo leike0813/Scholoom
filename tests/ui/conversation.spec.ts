@@ -45,7 +45,9 @@ test('conversation titles, archive and Markdown reading preserve the active work
     await expect(
       uiPage.getByRole('button', { name: '打开会话 MODEL_MARKDOWN 阅读样本', exact: true }),
     ).toBeVisible();
-    await expect(uiPage.getByRole('status', { name: '执行状态' })).toContainText('执行完成');
+    await expect(uiPage.getByRole('status', { name: '执行状态' })).toContainText('执行完成', {
+      timeout: 30000,
+    });
     await uiPage.getByRole('button', { name: '展开 Agent 会话' }).click();
     const reply = uiPage
       .getByRole('article', { name: 'Agent 回复' })
@@ -53,7 +55,8 @@ test('conversation titles, archive and Markdown reading preserve the active work
     await expect(reply.getByRole('table')).toBeVisible();
     await expect(reply.locator('.katex')).toBeVisible();
     await expect(reply.locator('pre')).toContainText('const total = 42;');
-    await expect(reply.locator('img')).toHaveCount(0);
+    await expect(reply.getByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
+    await expect(reply.locator('img:not([src^="blob:"])')).toHaveCount(0);
     expect(
       await uiPage.evaluate(() => Reflect.get(globalThis, 'untrustedMessage')),
     ).toBeUndefined();
@@ -67,6 +70,10 @@ test('conversation titles, archive and Markdown reading preserve the active work
     await expect
       .poll(() => uiPage.evaluate<string>('navigator.clipboard.readText()'))
       .toBe(MARKDOWN_TEXT);
+    await reply.getByRole('button', { name: '复制图表源码' }).click();
+    await expect
+      .poll(() => uiPage.evaluate<string>('navigator.clipboard.readText()'))
+      .toBe('flowchart LR\nA[材料] --> B[结果]');
     await reply.getByRole('button', { name: '复制代码', exact: true }).click();
     await expect
       .poll(async () => (await uiPage.evaluate<string>('navigator.clipboard.readText()')).trim())

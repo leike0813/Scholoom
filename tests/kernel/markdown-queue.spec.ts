@@ -2,6 +2,47 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
 
+test('Markdown renders quoted diagrams, isolates invalid diagrams and waits for closing fences', async () => {
+  const { renderMarkdown } = await import(
+    pathToFileURL(resolve('apps/desktop/src/renderer/src/workbench/markdown-render.ts')).href
+  );
+  const { children } = await renderMarkdown(
+    [
+      '> ```mermaid',
+      '> graph LR',
+      '> A-->B',
+      '> ```',
+      '',
+      '```mermaid',
+      'unsupported',
+      '```',
+      '',
+      '正文',
+      '',
+      '```mermaid',
+      'graph LR',
+      '    ```',
+    ].join('\n'),
+  );
+  const elements = children.filter((node: { type: string }) => node.type === 'element');
+  expect(elements.map((node: { tagName: string }) => node.tagName)).toEqual([
+    'blockquote',
+    'mermaid-diagram',
+    'p',
+    'pre',
+  ]);
+  expect(elements[0].children).toContainEqual(
+    expect.objectContaining({
+      tagName: 'mermaid-diagram',
+      properties: expect.objectContaining({ svg: expect.any(String) }),
+    }),
+  );
+  expect(elements[1].properties).toMatchObject({
+    source: 'unsupported',
+    error: expect.any(String),
+  });
+});
+
 test('Markdown consumers share one worker, supersede old text and isolate terminated instances', async () => {
   type Request = { id: number; content: string };
   type Result = { tree?: { type: string; value: string }; error?: string };

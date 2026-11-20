@@ -135,9 +135,11 @@ for (const format of ['html', 'pdf', 'docx'] as const satisfies readonly RenderF
     try {
       const rawHtml =
         '\n```{=html}\n<img src="file:///proc/self/comm">\n```\n\n`<img src="file:///proc/self/comm">`{=html}\n';
+      const diagram =
+        '\nSee @fig-flow.\n\n```{mermaid}\n#| label: fig-flow\n#| fig-cap: Study flow\nflowchart LR\nA[采集] --> B[分析]\n```\n';
       await writeFile(
         join(path, 'main.qmd'),
-        `---\ntitle: Evidence sample\ndocumentclass: article\n---\n\n# Results\n\nIndependent result **forty two** with a formula $E=mc^2$.\n${rawHtml}`,
+        `---\ntitle: Evidence sample\ndocumentclass: article\n---\n\n# Results\n\nIndependent result **forty two** with a formula $E=mc^2$.\n${rawHtml}${diagram}`,
       );
       await writeFile(join(path, '_quarto.yml'), 'project:\n  pre-render: node forbidden.js\n');
       await writeFile(
@@ -147,7 +149,9 @@ for (const format of ['html', 'pdf', 'docx'] as const satisfies readonly RenderF
       const request = { projectId, path: 'main.qmd', format, operationId: randomUUID() };
       const result = await completed(app, projectId, await app.call('editor.render', request));
       expect(
-        result.diagnostics.filter((item) => item.code !== 'executionExcluded'),
+        result.diagnostics.filter(
+          (item) => !['executionExcluded', 'diagramRaster', 'diagramVector'].includes(item.code),
+        ),
         result.log,
       ).toEqual([]);
       expect(result.state, result.log).toBe('completed');
@@ -156,12 +160,19 @@ for (const format of ['html', 'pdf', 'docx'] as const satisfies readonly RenderF
       expect(content.length).toBe(result.output.byteLength);
       if (format === 'html') {
         expect(content.toString()).toContain('forty two');
+        expect(content.toString()).toContain('data:image/svg+xml;base64,');
+        expect(content.toString()).toContain('href="#fig-flow"');
         expect(content.toString()).not.toContain('data:application/octet-stream;base64');
         expect(content.toString()).not.toContain('file:///proc/self/comm');
-      } else
+      } else {
         expect(content.subarray(0, format === 'pdf' ? 5 : 2).toString()).toBe(
           format === 'pdf' ? '%PDF-' : 'PK',
         );
+        if (format === 'docx') {
+          expect(content.toString('latin1')).toMatch(/word\/media\/[^/\s]+\.svg/);
+          expect(content.toString('latin1')).toMatch(/word\/media\/[^/\s]+\.png/);
+        }
+      }
       await expect(access(join(root, 'forbidden-marker'))).rejects.toMatchObject({
         code: 'ENOENT',
       });

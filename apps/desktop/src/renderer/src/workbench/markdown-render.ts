@@ -1,3 +1,9 @@
+import {
+  diagramLimits,
+  isMermaidLanguage,
+  readDiagramCell,
+  renderDiagram,
+} from '@scholoom/editor/diagrams';
 import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -12,6 +18,13 @@ export interface PreviewNode {
   value?: string;
   properties?: Record<string, unknown>;
   children?: PreviewNode[];
+  position?: PreviewPosition | undefined;
+}
+
+/** 原文位置：围栏是否闭合要靠行号回到原文核对。 */
+export interface PreviewPosition {
+  start: { line: number; column: number; offset?: number | undefined };
+  end: { line: number; column: number; offset?: number | undefined };
 }
 
 export interface PreviewRequest {
@@ -64,7 +77,154 @@ const pipeline = unified()
   .use(headingIds)
   .use(rehypeKatex, { trust: false, maxExpand: 1000 });
 
+const encoder = new TextEncoder();
+
+interface DiagramCandidate {
+  /** 承载围栏的 pre 元素，就地替换为图示节点。 */
+  block: PreviewNode;
+  /** 围栏内的 Mermaid 原文，供渲染与复制使用。 */
+  source: string;
+}
+
+type RenderedDiagram = Awaited<ReturnType<typeof renderDiagram>>;
+
+/** 代码块的语言标记：```mermaid 与 ```{mermaid} 都落在 className 上。 */
+function languageOf(code: PreviewNode): string | undefined {
+  const className = code.properties?.className;
+  const names = Array.isArray(className)
+    ? className.map((name) => String(name))
+    : typeof className === 'string'
+      ? [className]
+      : [];
+  for (const name of names) {
+    if (name.startsWith('language-')) return name.slice('language-'.length);
+  }
+  return undefined;
+}
+
+/** 围栏闭合判断：结束行必须是同字符且不短于起始行的闭合定界。 */
+function fenceClosed(code: PreviewNode, lines: string[]): boolean {
+  const start = code.position?.start.line;
+  const end = code.position?.end.line;
+  if (!start || !end) return false;
+  const open = /(`{3,}|~{3,})/.exec(lines[start - 1] ?? '');
+  const close = /^(?:\s*>)*\s*(`{3,}|~{3,})\s*$/.exec(lines[end - 1] ?? '');
+  const openMark = open?.[1] ?? '';
+  const closeMark = close?.[1] ?? '';
+  if (!openMark || !closeMark) return false;
+  // A fence-like line retained in the parsed code was content, including in lists and quotes.
+  if (textOf(code).split(/\r\n|\r|\n/u).length - 1 >= end - start) return false;
+  return closeMark.charAt(0) === openMark.charAt(0) && closeMark.length >= openMark.length;
+}
+
+function collectCandidates(node: PreviewNode, lines: string[], found: DiagramCandidate[]): void {
+  if (node.type === 'element' && node.tagName === 'pre') {
+    const code = (node.children ?? []).find(
+      (child) => child.type === 'element' && child.tagName === 'code',
+    );
+    if (code && isMermaidLanguage(languageOf(code)) && fenceClosed(code, lines)) {
+      found.push({ block: node, source: textOf(code).replace(/\n$/u, '') });
+    }
+  }
+  for (const child of node.children ?? []) collectCandidates(child, lines, found);
+}
+
+/** 就地把代码块换成图示节点，父级结构保持不变。 */
+function replaceBlock(block: PreviewNode, properties: Record<string, unknown>): void {
+  block.tagName = 'mermaid-diagram';
+  block.properties = properties;
+  block.children = [];
+}
+
+/** 逐图绘制完整闭合的 Mermaid 围栏；未闭合围栏与超限内容保留源码。 */
+async function renderDiagrams(root: PreviewNode, content: string): Promise<void> {
+  const lines = content.split(/\r\n|\r|\n/u);
+  const candidates: DiagramCandidate[] = [];
+  collectCandidates(root, lines, candidates);
+  let attempts = 0;
+  let totalSourceBytes = 0;
+  let totalSvgBytes = 0;
+  for (const candidate of candidates) {
+    if (attempts >= diagramLimits.count) {
+      replaceBlock(candidate.block, {
+        source: candidate.source,
+        error: `图表数量超过预览上限（${diagramLimits.count}）。`,
+      });
+      continue;
+    }
+    let cell: ReturnType<typeof readDiagramCell>;
+    try {
+      cell = readDiagramCell(candidate.source);
+    } catch (error) {
+      replaceBlock(candidate.block, {
+        source: candidate.source,
+        error: error instanceof Error ? error.message : '图表选项无效。',
+      });
+      continue;
+    }
+    const source = cell.source.trim();
+    const sourceBytes = encoder.encode(cell.source).byteLength;
+    if (sourceBytes > diagramLimits.sourceBytes) {
+      replaceBlock(candidate.block, {
+        source: candidate.source,
+        error: `图表源码超过单图预览上限（${diagramLimits.sourceBytes} 字节）。`,
+      });
+      continue;
+    }
+    if (totalSourceBytes + sourceBytes > diagramLimits.totalSourceBytes) {
+      replaceBlock(candidate.block, {
+        source: candidate.source,
+        error: `图表源码超过总预览上限（${diagramLimits.totalSourceBytes} 字节）。`,
+      });
+      continue;
+    }
+    totalSourceBytes += sourceBytes;
+    attempts += 1;
+    let diagram: RenderedDiagram | undefined;
+    let failure: string | undefined;
+    try {
+      diagram = await renderDiagram(source);
+    } catch (error) {
+      failure = error instanceof Error ? error.message : '图表渲染失败。';
+    }
+    if (!diagram) {
+      // 单图失败只在原位置给出错误与源码，其余正文和图示不受影响。
+      replaceBlock(candidate.block, {
+        source: candidate.source,
+        error: failure ?? '图表渲染失败。',
+      });
+      continue;
+    }
+    const svgBytes = encoder.encode(diagram.svg).byteLength;
+    if (svgBytes > diagramLimits.svgBytes) {
+      replaceBlock(candidate.block, {
+        source: candidate.source,
+        error: `图表 SVG 超过单图预览上限（${diagramLimits.svgBytes} 字节）。`,
+      });
+      continue;
+    }
+    if (totalSvgBytes + svgBytes > diagramLimits.totalSvgBytes) {
+      replaceBlock(candidate.block, {
+        source: candidate.source,
+        error: `图表 SVG 超过总预览上限（${diagramLimits.totalSvgBytes} 字节）。`,
+      });
+      continue;
+    }
+    totalSvgBytes += svgBytes;
+    replaceBlock(candidate.block, {
+      svg: diagram.svg,
+      source: candidate.source,
+      width: diagram.width,
+      height: diagram.height,
+      label: cell.label,
+      caption: cell.caption,
+    });
+  }
+}
+
 export async function renderMarkdown(content: string): Promise<PreviewNode> {
   const tree = await pipeline.run(pipeline.parse(content));
-  return tree as unknown as PreviewNode;
+  const preview = tree as unknown as PreviewNode;
+  await renderDiagrams(preview, content);
+  return preview;
 }
