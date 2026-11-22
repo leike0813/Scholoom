@@ -1,5 +1,11 @@
 import type { KernelClient } from '@scholoom/client';
-import type { FileTransfer, RenderFormat, RenderJob, ResourceDescriptor } from '@scholoom/protocol';
+import type {
+  EditorOutputs,
+  FileTransfer,
+  RenderFormat,
+  RenderJob,
+  ResourceDescriptor,
+} from '@scholoom/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useContextContribution } from '../context-contributions';
 import { HtmlRenderView, type PreparedHtml, prepareHtmlRender } from '../HtmlRenderView';
@@ -23,7 +29,74 @@ const stateLabels: Record<RenderJob['state'], string> = {
 };
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+type PdfEngine = NonNullable<RenderJob['pdfEngine']>;
+type MissingPackage = NonNullable<RenderJob['missingPackages']>[number];
+type RenderScope = {
+  path: string;
+  format: RenderFormat;
+  pdfEngine?: PdfEngine | undefined;
+};
+type ActiveRender = { id?: string; generation: number; scope: string };
+
+const engineOf = (value: { format: RenderFormat; pdfEngine?: PdfEngine }) =>
+  value.format === 'pdf' ? (value.pdfEngine ?? 'latex') : undefined;
+const renderScopeKey = (scope: RenderScope) =>
+  `${scope.path}:${scope.format}:${scope.pdfEngine ?? ''}`;
+const belongsToScope = (
+  value: Pick<RenderJob, 'path' | 'format' | 'pdfEngine'>,
+  scope: RenderScope,
+) =>
+  value.path === scope.path && value.format === scope.format && engineOf(value) === scope.pdfEngine;
+const outputBelongsToScope = (value: NonNullable<RenderJob['output']>, scope: RenderScope) =>
+  value.format === scope.format && engineOf(value) === scope.pdfEngine;
+const selectedEngine = (path: string, format: RenderFormat, qmdEngine: PdfEngine) => {
+  if (format !== 'pdf') return undefined;
+  return /\.typ$/i.test(path) ? 'typst' : /\.qmd$/i.test(path) ? qmdEngine : 'latex';
+};
+const requestEngine = (scope: RenderScope) =>
+  /\.typ$/i.test(scope.path) ? undefined : scope.pdfEngine;
+
+function MissingPackageActions({
+  packages,
+  acquiring,
+  error,
+  onAcquire,
+}: {
+  packages: readonly MissingPackage[];
+  acquiring?: string | undefined;
+  error?: string | undefined;
+  onAcquire: (value: MissingPackage) => void;
+}) {
+  const unique = [
+    ...new Map(packages.map((item) => [`${item.name}@${item.version}`, item])).values(),
+  ];
+  if (!unique.length && !error) return null;
+  return (
+    <div className="render-pane__packages">
+      {unique.length ? <p>缺少 Typst 包</p> : null}
+      {unique.map((item) => {
+        const identity = `${item.name}@${item.version}`;
+        return (
+          <p key={identity}>
+            {item.name} {item.version}{' '}
+            <button
+              type="button"
+              className="btn"
+              disabled={!!acquiring}
+              onClick={() => onAcquire(item)}
+            >
+              {acquiring === identity ? '正在获取' : `获取 ${item.name} ${item.version}`}
+            </button>
+          </p>
+        );
+      })}
+      {error ? <p role="alert">{error}</p> : null}
+    </div>
+  );
+}
+
 type PreparedOutput = {
+  scope: string;
   output: NonNullable<RenderJob['output']>;
   resource?: ResourceDescriptor;
   html?: PreparedHtml;
@@ -46,25 +119,60 @@ export function RenderPane({
   enabled: boolean;
   viewId?: string | undefined;
 }) {
+  const nativeTypst = /\.typ$/i.test(target.path);
   const latex = /\.tex$/i.test(target.path);
-  const [format, setFormat] = useState<RenderFormat>(latex ? 'pdf' : 'html');
+  const qmd = /\.qmd$/i.test(target.path);
+  const [format, setFormat] = useState<RenderFormat>(latex || nativeTypst ? 'pdf' : 'html');
+  const [qmdEngine, setQmdEngine] = useState<PdfEngine>('latex');
+  const currentFormat = latex || nativeTypst ? 'pdf' : format;
+  const currentScope = useMemo<RenderScope>(
+    () => ({
+      path: target.path,
+      format: currentFormat,
+      pdfEngine: selectedEngine(target.path, currentFormat, qmdEngine),
+    }),
+    [target.path, currentFormat, qmdEngine],
+  );
+  const scopeKey = renderScopeKey(currentScope);
   const [job, setJob] = useState<RenderJob>();
   const [tick, refresh] = useState(0);
-  const [error, setError] = useState('');
+  const [previewError, setPreviewError] = useState('');
   const port = useMemo(() => createResourcePort(client), [client]);
   const [exporting, setExporting] = useState(false);
-  const [exportFormat, setExportFormat] = useState<RenderFormat>(latex ? 'pdf' : 'docx');
+  const [exportFormat, setExportFormat] = useState<RenderFormat>(
+    latex || nativeTypst ? 'pdf' : 'docx',
+  );
   const [destination, setDestination] = useState(
-    target.path.replace(/\.[^.]+$/, latex ? '.pdf' : '.docx'),
+    target.path.replace(/\.[^.]+$/, latex || nativeTypst ? '.pdf' : '.docx'),
   );
   const [exportOpen, setExportOpen] = useState(false);
   const [transfer, setTransfer] = useState<FileTransfer>();
-  const sequence = useRef(0);
-  const activeJob = useRef<string | undefined>(undefined);
+  const [transferOwner, setTransferOwner] = useState<ActiveRender>();
+  const [exportError, setExportError] = useState('');
+  const [packageError, setPackageError] = useState('');
+  const [acquiring, setAcquiring] = useState<string>();
+  const [tools, setTools] = useState<EditorOutputs['editor.tools']>();
+  const [toolsError, setToolsError] = useState('');
+  const [toolsAttempt, setToolsAttempt] = useState(0);
+  const previewGeneration = useRef(0);
+  const exportGeneration = useRef(0);
+  const activeJob = useRef<ActiveRender | undefined>(undefined);
+  const activeExport = useRef<ActiveRender | undefined>(undefined);
   const queued = useRef(false);
   const run = useRef<() => Promise<void>>(async () => {});
   const live = useRef(true);
-  const latestOutput = job?.output ?? job?.lastSuccess;
+  const scopeRef = useRef(currentScope);
+  const scopeKeyRef = useRef(scopeKey);
+  const observedScope = useRef(scopeKey);
+  scopeRef.current = currentScope;
+  scopeKeyRef.current = scopeKey;
+  const visibleJob = job && belongsToScope(job, currentScope) ? job : undefined;
+  const latestOutput =
+    visibleJob?.output && outputBelongsToScope(visibleJob.output, currentScope)
+      ? visibleJob.output
+      : visibleJob?.lastSuccess && outputBelongsToScope(visibleJob.lastSuccess, currentScope)
+        ? visibleJob.lastSuccess
+        : undefined;
   const [display, setDisplay] = useState<PreparedOutput>();
   const [pending, setPending] = useState<PreparedOutput>();
   const shown = useRef<PreparedOutput | undefined>(undefined);
@@ -73,7 +181,9 @@ export function RenderPane({
   latest.current = enabled ? latestOutput : undefined;
   const [resourceAttempt, retryResource] = useState(0);
   const retryNeeded = useRef(false);
-  const output = display?.output;
+  const visibleDisplay = display?.scope === scopeKey ? display : undefined;
+  const visiblePending = pending?.scope === scopeKey ? pending : undefined;
+  const output = visibleDisplay?.output;
   const replace = useCallback((next: PreparedOutput | undefined) => {
     if (candidate.current && candidate.current !== next) candidate.current.release();
     candidate.current = undefined;
@@ -96,7 +206,7 @@ export function RenderPane({
     if (shown.current !== value) return;
     replace(undefined);
     retryNeeded.current = true;
-    setError('排版产物版本或权限已变化，请重新打开。');
+    setPreviewError('排版产物版本或权限已变化，请重新打开。');
   };
   const context = useContextContribution();
   const hasAnnotations = context.items.some(
@@ -117,16 +227,17 @@ export function RenderPane({
   // biome-ignore lint/correctness/useExhaustiveDependencies: Only a new output or an explicit permission retry starts physical preparation.
   useEffect(() => {
     const controller = new AbortController();
-    if (!enabled) {
+    if (!enabled || !latestOutput) {
       replace(undefined);
       return;
     }
-    if (!latestOutput || latestOutput.id === shown.current?.output.id) return;
+    if (latestOutput.id === shown.current?.output.id && shown.current.scope === scopeKey) return;
     candidate.current?.release();
     candidate.current = undefined;
     setPending(undefined);
     retryNeeded.current = false;
-    setError('');
+    setPreviewError('');
+    const preparedScope = scopeKey;
     void (async () => {
       let next: PreparedOutput | undefined;
       try {
@@ -142,7 +253,7 @@ export function RenderPane({
           controller.signal.throwIfAborted();
           const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
           const pdf = { url, release: () => URL.revokeObjectURL(url) };
-          next = { output, pdf, release: pdf.release };
+          next = { scope: preparedScope, output, pdf, release: pdf.release };
         } else {
           const locator = {
             source: 'render' as const,
@@ -160,14 +271,14 @@ export function RenderPane({
             throw new Error('排版产物身份、格式或权限不匹配。');
           if (resource.format === 'html') {
             const html = await prepareHtmlRender(client, resource, port, controller.signal);
-            next = { output, resource, html, release: html.release };
+            next = { scope: preparedScope, output, resource, html, release: html.release };
           } else if (resource.format === 'pdf') {
             const pdf = await preparePdfResource(resource, port, controller.signal);
-            next = { output, resource, pdf, release: pdf.release };
+            next = { scope: preparedScope, output, resource, pdf, release: pdf.release };
           } else throw new Error('排版格式无法预览。');
         }
         controller.signal.throwIfAborted();
-        if (latest.current?.id !== output.id) {
+        if (latest.current?.id !== output.id || scopeKeyRef.current !== preparedScope) {
           next.release();
           return;
         }
@@ -179,18 +290,27 @@ export function RenderPane({
         if (next && shown.current !== next && candidate.current !== next) next.release();
         if (!controller.signal.aborted) {
           retryNeeded.current = true;
-          setError(message(reason));
+          setPreviewError(message(reason));
         }
       }
     })();
     return () => controller.abort();
-  }, [client, port, target.projectId, latestOutput?.id, enabled, resourceAttempt, replace]);
+  }, [
+    client,
+    port,
+    target.projectId,
+    latestOutput?.id,
+    enabled,
+    resourceAttempt,
+    replace,
+    scopeKey,
+  ]);
   const reject = useCallback((next: PreparedOutput, reason: unknown) => {
     if (candidate.current !== next) return;
     candidate.current = undefined;
     setPending(undefined);
     next.release();
-    setError(message(reason));
+    setPreviewError(message(reason));
   }, []);
   const verify = useCallback(
     async (next: PreparedOutput) => {
@@ -237,7 +357,12 @@ export function RenderPane({
       try {
         await verify(next);
         if (automatic && (guards.current.dirty || guards.current.hasAnnotations)) return;
-        if (candidate.current === next && latest.current?.id === next.output.id) replace(next);
+        if (
+          candidate.current === next &&
+          next.scope === scopeKeyRef.current &&
+          latest.current?.id === next.output.id
+        )
+          replace(next);
       } catch (reason) {
         reject(next, reason);
       }
@@ -247,24 +372,92 @@ export function RenderPane({
   useEffect(() => {
     if (pending && !dirty && !hasAnnotations) void adopt(pending, true);
   }, [pending, dirty, hasAnnotations, adopt]);
-  const hasNewOutput = enabled && pending && pending.output.id === latestOutput?.id;
+  const hasNewOutput =
+    enabled && visiblePending && latestOutput && visiblePending.output.id === latestOutput.id;
+  const exportScope = useMemo<RenderScope>(
+    () => ({
+      path: target.path,
+      format: exportFormat,
+      pdfEngine: selectedEngine(target.path, exportFormat, qmdEngine),
+    }),
+    [target.path, exportFormat, qmdEngine],
+  );
+  const exportScopeKey = renderScopeKey(exportScope);
+  const exportScopeRef = useRef(exportScope);
+  const exportScopeKeyRef = useRef(exportScopeKey);
+  const observedExportScope = useRef(exportScopeKey);
+  exportScopeRef.current = exportScope;
+  exportScopeKeyRef.current = exportScopeKey;
   useEffect(() => {
     live.current = true;
     return () => {
       live.current = false;
-      sequence.current++;
-      if (activeJob.current && activeJob.current !== 'starting')
+      previewGeneration.current++;
+      exportGeneration.current++;
+      if (activeJob.current?.id)
         void client
-          .call('editor.cancel', { projectId: target.projectId, jobId: activeJob.current })
+          .call('editor.cancel', { projectId: target.projectId, jobId: activeJob.current.id })
+          .catch(() => {});
+      if (activeExport.current?.id)
+        void client
+          .call('editor.cancel', { projectId: target.projectId, jobId: activeExport.current.id })
           .catch(() => {});
     };
   }, [client, target.projectId]);
-  const waitJob = async (value: RenderJob, callback?: (value: RenderJob) => void) => {
+  useEffect(() => {
+    if (observedScope.current === scopeKey) return;
+    observedScope.current = scopeKey;
+    previewGeneration.current++;
+    setJob(undefined);
+    setPreviewError('');
+    setPackageError('');
+    setAcquiring(undefined);
+    retryNeeded.current = false;
+    replace(undefined);
+    const preview = activeJob.current;
+    queued.current = !!preview;
+    if (preview?.id)
+      void client
+        .call('editor.cancel', { projectId: target.projectId, jobId: preview.id })
+        .catch(() => {});
+  }, [client, replace, scopeKey, target.projectId]);
+  useEffect(() => {
+    if (observedExportScope.current === exportScopeKey) return;
+    observedExportScope.current = exportScopeKey;
+    exportGeneration.current++;
+    const exported = activeExport.current;
+    activeExport.current = undefined;
+    if (exported?.id)
+      void client
+        .call('editor.cancel', { projectId: target.projectId, jobId: exported.id })
+        .catch(() => {});
+    setExporting(false);
+    setExportError('');
+    setTransfer(undefined);
+    setTransferOwner(undefined);
+  }, [client, exportScopeKey, target.projectId]);
+  const waitJob = async (
+    value: RenderJob,
+    expected: RenderScope,
+    isCurrent: () => boolean,
+    callback?: (value: RenderJob) => void,
+  ) => {
     let next = value;
     while (!terminal(next)) {
       await new Promise((resolve) => setTimeout(resolve, 300));
-      if (!live.current) throw new Error('排版视图已关闭。');
-      next = await client.call('editor.job', { projectId: target.projectId, jobId: next.id });
+      if (!isCurrent()) throw new Error('排版请求已过期。');
+      const polled = await client.call('editor.job', {
+        projectId: target.projectId,
+        jobId: next.id,
+      });
+      if (!isCurrent()) throw new Error('排版请求已过期。');
+      if (!belongsToScope(polled, expected)) {
+        void client
+          .call('editor.cancel', { projectId: target.projectId, jobId: polled.id })
+          .catch(() => {});
+        throw new Error('排版任务返回了不匹配的稿件、格式或引擎。');
+      }
+      next = polled;
       callback?.(next);
     }
     return next;
@@ -275,31 +468,48 @@ export function RenderPane({
       queued.current = true;
       return;
     }
-    const version = ++sequence.current;
-    activeJob.current = 'starting';
-    setError('');
+    const scope = { ...scopeRef.current };
+    const requestGeneration = previewGeneration.current;
+    const requestScope = renderScopeKey(scope);
+    const request: ActiveRender = {
+      generation: requestGeneration,
+      scope: requestScope,
+    };
+    activeJob.current = request;
+    setPreviewError('');
+    const isCurrent = () =>
+      live.current &&
+      previewGeneration.current === requestGeneration &&
+      scopeKeyRef.current === requestScope;
     try {
+      const pdfEngine = requestEngine(scope);
       const created = await client.call('editor.render', {
         projectId: target.projectId,
         path: target.path,
         ...(target.fileId ? { fileId: target.fileId } : {}),
-        format: latex ? 'pdf' : format,
+        format: scope.format,
+        ...(pdfEngine ? { pdfEngine } : {}),
         automatic: true,
         operationId: crypto.randomUUID(),
       });
-      activeJob.current = created.id;
-      if (version !== sequence.current || !live.current) {
-        await client.call('editor.cancel', { projectId: target.projectId, jobId: created.id });
+      request.id = created.id;
+      if (!isCurrent()) {
+        await client
+          .call('editor.cancel', { projectId: target.projectId, jobId: created.id })
+          .catch(() => {});
         return;
       }
+      if (!belongsToScope(created, scope))
+        throw new Error('排版任务返回了不匹配的稿件、格式或引擎。');
       setJob(created);
-      await waitJob(created, (value) => {
-        if (version === sequence.current && live.current) setJob(value);
+      const finished = await waitJob(created, scope, isCurrent, (value) => {
+        if (isCurrent()) setJob(value);
       });
+      if (isCurrent()) setJob(finished);
     } catch (reason) {
-      if (live.current && version === sequence.current) setError(message(reason));
+      if (isCurrent()) setPreviewError(message(reason));
     } finally {
-      activeJob.current = undefined;
+      if (activeJob.current === request) activeJob.current = undefined;
       if (queued.current && live.current) {
         queued.current = false;
         void run.current();
@@ -311,24 +521,33 @@ export function RenderPane({
     if (!enabled) return;
     const timer = setTimeout(() => void run.current(), 350);
     return () => clearTimeout(timer);
-  }, [savedContent, format, tick, target.path, target.projectId, enabled]);
-  const dependencies = job?.dependencies.length
-    ? job.dependencies.map((item) => item.path)
-    : [target.path];
-  const folders = target.path.split('/').slice(0, -1);
-  const configDirectories = latex
-    ? []
-    : Array.from({ length: Math.min(folders.length + 1, 33) }, (_, depth) =>
-        folders.slice(0, depth).join('/'),
-      );
-  const watchedInputs = [
-    ...dependencies,
-    ...configDirectories.map((directory) => `${directory ? `${directory}/` : ''}_quarto.yml`),
+  }, [savedContent, scopeKey, tick, enabled]);
+  const typstRender = currentScope.format === 'pdf' && currentScope.pdfEngine === 'typst';
+  const dependencies = [
+    ...new Set([
+      target.path,
+      ...(visibleJob?.dependencies.map((item) => item.path).filter(Boolean) ?? []),
+    ]),
   ];
+  const typstWatchPaths = dependencies.slice(0, 100);
+  const folders = target.path.split('/').slice(0, -1);
+  const configDirectories =
+    latex || nativeTypst
+      ? []
+      : Array.from({ length: Math.min(folders.length + 1, 33) }, (_, depth) =>
+          folders.slice(0, depth).join('/'),
+        );
+  const watchPaths = nativeTypst ? typstWatchPaths : [...dependencies, ...configDirectories];
+  const watchedInputs = nativeTypst
+    ? typstWatchPaths
+    : [
+        ...dependencies,
+        ...configDirectories.map((directory) => `${directory ? `${directory}/` : ''}_quarto.yml`),
+      ];
   const watchError = useFileWatch(
     client,
     target.projectId,
-    [...dependencies, ...configDirectories],
+    watchPaths,
     (paths) => {
       if (
         paths.some((path) =>
@@ -339,7 +558,76 @@ export function RenderPane({
     },
     () => refresh((value) => value + 1),
   );
-  const pollTransfer = async (id: string) => {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: The explicit tool retry button starts a new probe.
+  useEffect(() => {
+    if (!enabled || !typstRender) return;
+    let active = true;
+    void client.call('editor.tools', {}).then(
+      (result) => {
+        if (!active) return;
+        setTools(result);
+        setToolsError('');
+      },
+      (reason) => {
+        if (active) setToolsError(message(reason));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [client, enabled, typstRender, toolsAttempt]);
+  const typstToolError = typstRender
+    ? toolsError ||
+      (tools?.typst && !tools.typst.available ? tools.typst.error || 'Typst 排版工具不可用。' : '')
+    : '';
+  const acquirePackage = async (item: MissingPackage) => {
+    const scope = { ...scopeRef.current };
+    if (scope.format !== 'pdf' || scope.pdfEngine !== 'typst') return;
+    const requestGeneration = previewGeneration.current;
+    const requestScope = renderScopeKey(scope);
+    const identity = `${item.name}@${item.version}`;
+    setAcquiring(identity);
+    setPackageError('');
+    try {
+      const result = await client.call('editor.acquireTypstPackage', {
+        projectId: target.projectId,
+        name: item.name,
+        version: item.version,
+      });
+      const current = () =>
+        live.current &&
+        requestGeneration === previewGeneration.current &&
+        scopeKeyRef.current === requestScope;
+      if (!current()) return;
+      if (result.name !== item.name || result.version !== item.version)
+        throw new Error('获取结果与缺少的 Typst 包不一致。');
+      setJob((value) => {
+        if (!value || !belongsToScope(value, scope)) return value;
+        const { missingPackages: _missing, ...rest } = value;
+        return rest;
+      });
+      void run.current();
+    } catch (reason) {
+      if (
+        live.current &&
+        requestGeneration === previewGeneration.current &&
+        scopeKeyRef.current === requestScope
+      )
+        setPackageError(message(reason));
+    } finally {
+      if (
+        live.current &&
+        requestGeneration === previewGeneration.current &&
+        scopeKeyRef.current === requestScope
+      )
+        setAcquiring(undefined);
+    }
+  };
+  const pollTransfer = async (id: string, owner: ActiveRender) => {
+    const current = () =>
+      live.current &&
+      exportGeneration.current === owner.generation &&
+      exportScopeKeyRef.current === owner.scope;
     let value = await client.call('files.transferStatus', {
       projectId: target.projectId,
       operationId: id,
@@ -347,44 +635,83 @@ export function RenderPane({
     });
     while (value.state === 'running') {
       await new Promise((resolve) => setTimeout(resolve, 300));
-      if (!live.current) return;
+      if (!current()) return;
       value = await client.call('files.transferStatus', {
         projectId: target.projectId,
         operationId: id,
         limit: 100,
       });
     }
-    if (live.current) setTransfer(value);
+    if (current()) {
+      setTransfer(value);
+      setTransferOwner({ generation: owner.generation, scope: owner.scope });
+    }
   };
-  const exportFile = async () => {
+  const exportFile = async (existing?: NonNullable<RenderJob['output']>) => {
+    if (exporting) return;
+    const scope = { ...exportScopeRef.current };
+    const requestGeneration = exportGeneration.current;
+    const requestScope = renderScopeKey(scope);
+    const request: ActiveRender = {
+      generation: requestGeneration,
+      scope: requestScope,
+    };
+    const isCurrent = () =>
+      live.current &&
+      exportGeneration.current === requestGeneration &&
+      exportScopeKeyRef.current === requestScope;
+    activeExport.current = request;
     setExporting(true);
-    setError('');
+    setExportError('');
+    setTransfer(undefined);
+    setTransferOwner(undefined);
     try {
-      const created = await client.call('editor.render', {
-        projectId: target.projectId,
-        path: target.path,
-        ...(target.fileId ? { fileId: target.fileId } : {}),
-        format: exportFormat,
-        operationId: crypto.randomUUID(),
-      });
-      const result = await waitJob(created);
-      if (result.state !== 'completed' || !result.output)
-        throw new Error(
-          result.diagnostics.map((item) => item.message).join('\n') || '导出编译未完成。',
-        );
+      let artifact = existing;
+      if (!artifact) {
+        const pdfEngine = requestEngine(scope);
+        const created = await client.call('editor.render', {
+          projectId: target.projectId,
+          path: target.path,
+          ...(target.fileId ? { fileId: target.fileId } : {}),
+          format: scope.format,
+          ...(pdfEngine ? { pdfEngine } : {}),
+          operationId: crypto.randomUUID(),
+        });
+        request.id = created.id;
+        if (!isCurrent()) {
+          await client
+            .call('editor.cancel', { projectId: target.projectId, jobId: created.id })
+            .catch(() => {});
+          return;
+        }
+        if (!belongsToScope(created, scope))
+          throw new Error('排版任务返回了不匹配的稿件、格式或引擎。');
+        const result = await waitJob(created, scope, isCurrent);
+        if (!isCurrent()) return;
+        if (result.state !== 'completed' || !result.output)
+          throw new Error(
+            result.diagnostics.map((item) => item.message).join('\n') || '导出编译未完成。',
+          );
+        artifact = result.output;
+      }
+      if (!outputBelongsToScope(artifact, scope))
+        throw new Error('导出产物与当前稿件、格式或引擎不匹配。');
       const exported = await client.call('editor.export', {
         projectId: target.projectId,
-        outputId: result.output.id,
+        outputId: artifact.id,
         operationId: crypto.randomUUID(),
         path: destination,
       });
-      await pollTransfer(exported.transferId);
+      await pollTransfer(exported.transferId, request);
     } catch (reason) {
-      if (live.current) setError(message(reason));
+      if (isCurrent()) setExportError(message(reason));
     } finally {
-      if (live.current) setExporting(false);
+      if (activeExport.current === request) activeExport.current = undefined;
+      if (isCurrent()) setExporting(false);
     }
   };
+  const visibleTransfer =
+    transfer && transferOwner && transferOwner.scope === exportScopeKey ? transfer : undefined;
   return (
     <section className="render-pane" aria-label="完整排版预览">
       <div className="file-toolbar">
@@ -392,26 +719,45 @@ export function RenderPane({
           预览格式{' '}
           <select
             aria-label="预览格式"
-            value={latex ? 'pdf' : format}
-            disabled={latex}
+            value={currentFormat}
+            disabled={latex || nativeTypst}
             onChange={(event) => setFormat(event.target.value as RenderFormat)}
           >
-            <option value="html">HTML</option>
+            {latex || nativeTypst ? null : <option value="html">HTML</option>}
             <option value="pdf">PDF</option>
           </select>
         </label>
+        {qmd && currentFormat === 'pdf' ? (
+          <label>
+            PDF 引擎{' '}
+            <select
+              aria-label="PDF 引擎"
+              value={qmdEngine}
+              onChange={(event) => setQmdEngine(event.target.value as PdfEngine)}
+            >
+              <option value="latex">LaTeX</option>
+              <option value="typst">Typst</option>
+            </select>
+          </label>
+        ) : null}
         <button type="button" className="btn" onClick={() => refresh((value) => value + 1)}>
           重新编译
         </button>
         <button
           type="button"
           className="btn"
-          disabled={!job || terminal(job)}
+          disabled={!visibleJob || terminal(visibleJob)}
           onClick={() => {
-            if (job)
-              void client
-                .call('editor.cancel', { projectId: target.projectId, jobId: job.id })
-                .then(setJob, (reason) => setError(message(reason)));
+            if (!visibleJob) return;
+            const cancelled = visibleJob;
+            void client
+              .call('editor.cancel', { projectId: target.projectId, jobId: cancelled.id })
+              .then(
+                (value) => {
+                  if (belongsToScope(value, currentScope)) setJob(value);
+                },
+                (reason) => setPreviewError(message(reason)),
+              );
           }}
         >
           取消编译
@@ -421,12 +767,33 @@ export function RenderPane({
         </button>
       </div>
       <p role="status" aria-label="排版状态">
-        {job ? stateLabels[job.state] : '等待已保存稿件'}
+        {visibleJob ? stateLabels[visibleJob.state] : '等待已保存稿件'}
         {dirty ? ' · 有未保存草稿' : ''}
+        {output?.format === 'pdf' && !output.pdfEngine ? ' · 既有 PDF' : ''}
         {output ? ` · 产物时间 ${new Date(output.createdAt).toLocaleTimeString()}` : ''}
-        {job && job.state !== 'completed' && output ? ' · 显示上次成功结果' : ''}
+        {visibleJob && visibleJob.state !== 'completed' && output ? ' · 显示上次成功结果' : ''}
       </p>
-      {error ? <p role="alert">{error}</p> : null}
+      {previewError ? <p role="alert">{previewError}</p> : null}
+      {typstToolError ? (
+        <p role="alert">
+          {typstToolError}{' '}
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setToolsAttempt((value) => value + 1)}
+          >
+            重新检查工具
+          </button>
+        </p>
+      ) : null}
+      {typstRender ? (
+        <MissingPackageActions
+          packages={visibleJob?.missingPackages ?? []}
+          acquiring={acquiring}
+          error={packageError}
+          onAcquire={(value) => void acquirePackage(value)}
+        />
+      ) : null}
       {hasNewOutput ? (
         <p role="status">
           新版排版已就绪，当前预览和批注已保留。{' '}
@@ -434,7 +801,7 @@ export function RenderPane({
             type="button"
             className="btn"
             onClick={() => {
-              if (pending) void adopt(pending);
+              if (visiblePending) void adopt(visiblePending);
             }}
           >
             查看新版
@@ -442,45 +809,45 @@ export function RenderPane({
         </p>
       ) : null}
       {watchError ? <p role="status">{watchError}</p> : null}
-      {job?.diagnostics.map((item) => (
+      {visibleJob?.diagnostics.map((item) => (
         <p
           key={`${item.path}:${item.code}:${item.message}`}
-          role={job.state === 'failed' ? 'alert' : 'status'}
+          role={visibleJob.state === 'failed' ? 'alert' : 'status'}
         >
           {item.message}
         </p>
       ))}
-      {job?.log ? (
+      {visibleJob?.log ? (
         <details>
           <summary>编译日志</summary>
-          <pre>{job.log}</pre>
+          <pre>{visibleJob.log}</pre>
         </details>
       ) : null}
-      {!output && latestOutput && !error ? <p role="status">正在核对排版产物…</p> : null}
-      {display?.html && display.resource ? (
+      {!output && latestOutput && !previewError ? <p role="status">正在核对排版产物…</p> : null}
+      {visibleDisplay?.html && visibleDisplay.resource ? (
         <HtmlRenderView
           client={client}
-          resource={display.resource}
+          resource={visibleDisplay.resource}
           port={port}
           enabled={enabled}
-          prepared={display.html}
+          prepared={visibleDisplay.html}
           viewId={viewId}
-          onUnavailable={() => invalidate(display)}
+          onUnavailable={() => invalidate(visibleDisplay)}
         />
-      ) : display?.pdf && display.resource ? (
+      ) : visibleDisplay?.pdf && visibleDisplay.resource ? (
         <PdfReader
-          resource={display.resource}
+          resource={visibleDisplay.resource}
           port={port}
           enabled={enabled}
-          prepared={display.pdf}
+          prepared={visibleDisplay.pdf}
           viewId={viewId}
           ariaLabel="排版 PDF"
-          onUnavailable={() => invalidate(display)}
+          onUnavailable={() => invalidate(visibleDisplay)}
         />
-      ) : display?.pdf && enabled ? (
+      ) : visibleDisplay?.pdf && enabled ? (
         <>
           <p role="status">历史产物缺少附加依据，仅可预览或导出。</p>
-          <RenderedPdf url={display.pdf.url} />
+          <RenderedPdf url={visibleDisplay.pdf.url} />
         </>
       ) : null}
       {exportOpen ? (
@@ -490,18 +857,32 @@ export function RenderPane({
             <select
               aria-label="导出格式"
               value={exportFormat}
-              disabled={latex || exporting}
+              disabled={latex || nativeTypst || exporting}
               onChange={(event) => {
                 const next = event.target.value as RenderFormat;
                 setExportFormat(next);
                 setDestination(target.path.replace(/\.[^.]+$/, `.${next}`));
               }}
             >
-              <option value="html">HTML</option>
+              {latex || nativeTypst ? null : <option value="html">HTML</option>}
               <option value="pdf">PDF</option>
-              <option value="docx">DOCX</option>
+              {latex || nativeTypst ? null : <option value="docx">DOCX</option>}
             </select>
           </label>
+          {qmd && exportFormat === 'pdf' ? (
+            <label>
+              导出 PDF 引擎{' '}
+              <select
+                aria-label="导出 PDF 引擎"
+                value={qmdEngine}
+                disabled={exporting}
+                onChange={(event) => setQmdEngine(event.target.value as PdfEngine)}
+              >
+                <option value="latex">LaTeX</option>
+                <option value="typst">Typst</option>
+              </select>
+            </label>
+          ) : null}
           <label>
             项目内路径{' '}
             <input
@@ -519,36 +900,48 @@ export function RenderPane({
           >
             {exporting ? '正在生成并导出' : '生成并导出'}
           </button>
-          {transfer ? (
+          {exportError ? <p role="alert">{exportError}</p> : null}
+          {output && outputBelongsToScope(output, exportScopeRef.current) ? (
+            <button
+              type="button"
+              className="btn"
+              disabled={exporting || !destination}
+              onClick={() => void exportFile(output)}
+            >
+              导出当前预览
+            </button>
+          ) : null}
+          {visibleTransfer ? (
             <p role="status">
-              {transfer.state === 'complete'
+              {visibleTransfer.state === 'complete'
                 ? '导出完成'
-                : (transfer.error ?? `导出状态：${transfer.state}`)}
+                : (visibleTransfer.error ?? `导出状态：${visibleTransfer.state}`)}
             </p>
           ) : null}
-          {transfer?.conflict ? (
+          {visibleTransfer?.conflict ? (
             <div>
-              <p>目标已存在：{transfer.conflict.destination}</p>
+              <p>目标已存在：{visibleTransfer.conflict.destination}</p>
               {(['skip', 'keepBoth', 'replace'] as const).map((decision) => (
                 <button
                   type="button"
                   className="btn"
                   key={decision}
                   onClick={() => {
-                    const conflict = transfer.conflict;
-                    if (conflict?.basis)
-                      void client
-                        .call('files.transferDecide', {
-                          projectId: target.projectId,
-                          operationId: transfer.id,
-                          entryId: conflict.id,
-                          basis: conflict.basis,
-                          decision,
-                        })
-                        .then(
-                          () => pollTransfer(transfer.id),
-                          (reason) => setError(message(reason)),
-                        );
+                    const conflict = visibleTransfer.conflict;
+                    const owner = transferOwner;
+                    if (!conflict?.basis || !owner) return;
+                    void client
+                      .call('files.transferDecide', {
+                        projectId: target.projectId,
+                        operationId: visibleTransfer.id,
+                        entryId: conflict.id,
+                        basis: conflict.basis,
+                        decision,
+                      })
+                      .then(
+                        () => pollTransfer(visibleTransfer.id, owner),
+                        (reason) => setExportError(message(reason)),
+                      );
                   }}
                 >
                   {decision === 'skip'

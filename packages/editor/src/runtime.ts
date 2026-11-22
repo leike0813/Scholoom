@@ -14,6 +14,7 @@ import type {
   RenderJob,
   RenderOutput,
 } from '@scholoom/protocol/editor';
+import { supportsManuscriptRendering } from '@scholoom/protocol/editor';
 import type {
   FileContent,
   ProjectMaterial,
@@ -30,8 +31,11 @@ import {
 import { convertBibliography, formatReferences } from './bibliography.js';
 import { convertDocument } from './conversion.js';
 import { EditorRecords, outputSize, outputStorageSize, readOutput, snapshot } from './resources.js';
+import { TypstPackages } from './typst-packages.js';
+import { compileTypst } from './typst-render.js';
 
 export type EditorPorts = {
+  requireRenderAvailable(engine: RenderJob['pdfEngine']): void;
   check(projectId: string, access: 'read' | 'write'): Promise<void>;
   read(projectId: string, path: string): Promise<FileContent>;
   material(projectId: string, path: string): Promise<ProjectMaterial>;
@@ -68,6 +72,30 @@ type SavedOutput = RenderOutput & {
 const stamp = () => new Date().toISOString();
 const part = (value: string) => `item-${encodeURIComponent(value)}`;
 const validRenderInput = compileContract({ params: renderInputSchema, result: true }).params;
+function requestedEngine(path: string, input: Pick<RenderJob, 'format' | 'pdfEngine'>) {
+  if (
+    !supportsManuscriptRendering(path) ||
+    (input.pdfEngine && input.format !== 'pdf') ||
+    (/\.(typ|tex)$/i.test(path) && input.format !== 'pdf') ||
+    (/\.typ$/i.test(path) && input.pdfEngine === 'latex') ||
+    (/\.tex$/i.test(path) && input.pdfEngine === 'typst')
+  )
+    throw new OperationError('invalidRequest', '此稿件不支持所选排版格式或引擎。');
+  return input.format === 'pdf'
+    ? (input.pdfEngine ?? (/\.typ$/i.test(path) ? 'typst' : 'latex'))
+    : undefined;
+}
+const outputKey = (job: Pick<RenderJob, 'format' | 'pdfEngine'>) =>
+  job.pdfEngine === 'typst' ? 'pdf-typst' : job.format;
+function checkRenderRequest(job: RenderJob, input: EditorInputs['editor.render']) {
+  const engine = job.pdfEngine ?? (job.format === 'pdf' ? 'latex' : undefined);
+  if (
+    job.format !== input.format ||
+    requestedEngine(job.path, input) !== engine ||
+    (input.fileId ? job.fileId !== input.fileId : job.path !== input.path)
+  )
+    throw new OperationError('invalidRequest', '相同操作身份对应不同排版请求。');
+}
 
 /** Manuscript operations own their receipts and outputs; project text stays project-owned. */
 export class EditorRuntime {
@@ -96,6 +124,21 @@ export class EditorRuntime {
     private readonly directory: string,
     private readonly ports: (context: CallContext, signal?: AbortSignal) => EditorPorts,
   ) {}
+  private packages(projectId: string) {
+    return new TypstPackages(join(this.root(projectId), 'typst-packages'));
+  }
+  acquireTypstPackage(input: EditorInputs['editor.acquireTypstPackage'], context: CallContext) {
+    if (context.targetRead || context.principal.kind !== 'human')
+      throw new OperationError('permissionDenied', '获取排版包需要人工确认。');
+    return this.transient(context, (signal) =>
+      this.packages(input.projectId).acquire(
+        input.name,
+        input.version,
+        () => this.ports(context, signal).check(input.projectId, 'write'),
+        signal,
+      ),
+    );
+  }
   private root(projectId: string) {
     return join(this.directory, part(projectId));
   }
@@ -402,7 +445,8 @@ export class EditorRuntime {
         const pandoc = await query('quarto', ['pandoc', '--version']);
         const latexmk = await query('latexmk', ['-v']);
         const rsvgConvert = await query('rsvg-convert', []);
-        return { quarto, pandoc, latexmk, rsvgConvert };
+        const typst = await query('typst-version', []);
+        return { quarto, pandoc, latexmk, rsvgConvert, typst };
       } finally {
         await this.release(workspace);
       }
@@ -438,12 +482,9 @@ export class EditorRuntime {
     const key = `${input.projectId}:${input.operationId}`;
     const current = this.requests.get(key);
     if (current) {
+      await this.ports(context).check(input.projectId, 'read');
       const job = await current;
-      if (
-        job.format !== input.format ||
-        (input.fileId ? job.fileId !== input.fileId : job.path !== input.path)
-      )
-        throw new OperationError('invalidRequest', '相同操作身份对应不同排版请求。');
+      checkRenderRequest(job, input);
       return structuredClone(job);
     }
     const pending = this.acceptRender(input, context);
@@ -465,17 +506,13 @@ export class EditorRuntime {
       this.recordPath(input.projectId, input.operationId),
     );
     if (previous) {
-      if (
-        previous.format !== input.format ||
-        (input.fileId ? previous.fileId !== input.fileId : previous.path !== input.path)
-      )
-        throw new OperationError('invalidRequest', '相同操作身份对应不同排版请求。');
+      checkRenderRequest(previous, input);
       return this.job({ projectId: input.projectId, jobId: input.operationId }, context);
     }
-    if (this.active.size >= 32) throw new OperationError('resourceLimit', '排版任务积压已满。');
     const path = input.fileId ? await port.locate(input.projectId, input.fileId) : input.path;
-    if (!/\.(md|markdown|qmd|tex)$/i.test(path) || (/\.tex$/i.test(path) && input.format !== 'pdf'))
-      throw new OperationError('invalidRequest', '此稿件不支持所选排版格式。');
+    const pdfEngine = requestedEngine(path, input);
+    port.requireRenderAvailable(pdfEngine);
+    if (this.active.size >= 32) throw new OperationError('resourceLimit', '排版任务积压已满。');
     const material = await port.material(input.projectId, path);
     const job: RenderJob = {
       id: input.operationId,
@@ -483,6 +520,7 @@ export class EditorRuntime {
       path,
       fileId: material.fileId,
       format: input.format,
+      ...(pdfEngine ? { pdfEngine } : {}),
       state: 'queued',
       basis: material.basis,
       createdAt: stamp(),
@@ -492,7 +530,7 @@ export class EditorRuntime {
       log: '',
     };
     const latest = await this.records.read<RenderOutput>(
-      this.latestPath(input.projectId, material.fileId, input.format),
+      this.latestPath(input.projectId, material.fileId, outputKey(job)),
     );
     if (latest) job.lastSuccess = latest;
     await this.records.write(this.recordPath(job.projectId, job.id), job);
@@ -504,7 +542,7 @@ export class EditorRuntime {
     const active: Active = { controller, done, finish, job, context };
     this.active.set(`${job.projectId}:${job.id}`, active);
     if (input.automatic) {
-      const key = `${job.projectId}:${job.fileId}:${job.format}`;
+      const key = `${job.projectId}:${job.fileId}:${outputKey(job)}`;
       active.queueKey = key;
       const queue = this.queues.get(key) ?? {};
       this.queues.set(key, queue);
@@ -573,8 +611,9 @@ export class EditorRuntime {
         createdAt: stamp(),
       });
       if (job.fileId) job.path = await port.locate(job.projectId, job.fileId);
+      requestedEngine(job.path, job);
       const latest = await this.records.read<RenderOutput>(
-        this.latestPath(job.projectId, job.fileId ?? job.path, job.format),
+        this.latestPath(job.projectId, job.fileId ?? job.path, outputKey(job)),
       );
       if (latest) job.lastSuccess = latest;
       const inputs = join(workspace.directory, 'input');
@@ -595,6 +634,7 @@ export class EditorRuntime {
           }
         },
         controller.signal,
+        job.pdfEngine === 'typst',
       );
       if (result.fileId !== job.fileId)
         throw new OperationError('contentChanged', '稿件身份已经变化。');
@@ -606,6 +646,7 @@ export class EditorRuntime {
       job.state = 'running';
       await persist();
       const latex = /\.tex$/i.test(job.path);
+      const typst = job.pdfEngine === 'typst';
       const args = latex
         ? [
             '-norc',
@@ -616,26 +657,60 @@ export class EditorRuntime {
             '-pdflatex=pdflatex -no-shell-escape -disable-installer %O %S',
             job.path,
           ]
-        : ['render', job.path, '--to', job.format, '--no-execute', '--output-dir', 'output'];
-      const command = await this.run(
-        port,
-        workspace.id,
-        latex ? 'latexmk' : 'quarto',
-        args,
-        undefined,
-        180000,
-      );
-      job.log = `${command.stdout}\n${command.stderr}`.slice(-65536);
+        : [
+            'render',
+            job.path,
+            '--to',
+            typst ? 'typst' : job.format,
+            '--no-execute',
+            ...(typst ? [] : ['--output-dir', 'output']),
+          ];
+      if (!/\.typ$/i.test(job.path)) {
+        if (typst)
+          job.quartoVersion = (
+            await this.run(port, workspace.id, 'quarto', ['--version'])
+          ).stdout.trim();
+        const command = await this.run(
+          port,
+          workspace.id,
+          latex ? 'latexmk' : 'quarto',
+          args,
+          undefined,
+          180000,
+        ).catch((error: unknown) => {
+          if (typst)
+            job.diagnostics.push({
+              code: 'quartoConversion',
+              path: job.path,
+              message: 'Quarto 未能从 QMD 生成 Typst 中间稿。',
+            });
+          throw error;
+        });
+        job.log = `${command.stdout}\n${command.stderr}`.slice(-65536);
+      }
+      let outputRoot = join(inputs, 'output');
+      if (typst) {
+        const compiler = join(workspace.directory, 'compiler');
+        this.workspaces.set(workspaceId, { directory: compiler, projectId: job.projectId });
+        outputRoot = await compileTypst(
+          job,
+          result,
+          workspace.directory,
+          port.material,
+          this.packages(job.projectId),
+          (timeoutMs) => this.run(port, workspaceId, 'typst', [], undefined, timeoutMs),
+          controller.signal,
+        );
+      }
       controller.signal.throwIfAborted();
       await port.check(job.projectId, 'read');
-      for (const dependency of job.dependencies) {
-        if ((await port.material(job.projectId, dependency.path)).basis !== dependency.basis)
-          throw new OperationError('contentChanged', '排版期间输入已变化，请更新预览。');
-      }
-      const outputRoot = join(inputs, 'output');
       const name = `${basename(job.path).replace(/\.[^.]+$/, '')}.${job.format}`;
       // Quarto keeps the document-relative directory under output-dir.
-      const relative = latex ? name : posix.join(posix.dirname(job.path), name);
+      const relative = typst
+        ? 'document.pdf'
+        : latex
+          ? name
+          : posix.join(posix.dirname(job.path), name);
       const full = join(outputRoot, relative);
       let byteLength = await outputSize(full);
       if (!byteLength || byteLength > 67108864)
@@ -653,9 +728,13 @@ export class EditorRuntime {
       await this.records.prepare(dirname(published));
       await this.publish(job.projectId, async () => {
         const previous = await this.records.read<RenderOutput>(
-          this.latestPath(job.projectId, job.fileId ?? job.path, job.format),
+          this.latestPath(job.projectId, job.fileId ?? job.path, outputKey(job)),
         );
         await this.prune(job.projectId, storageBytes, previous?.id);
+        for (const dependency of job.dependencies) {
+          if ((await port.material(job.projectId, dependency.path)).basis !== dependency.basis)
+            throw new OperationError('contentChanged', '排版期间输入已变化，请更新预览。');
+        }
         await port.check(job.projectId, 'read');
         controller.signal.throwIfAborted();
         const active = this.active.get(`${job.projectId}:${job.id}`);
@@ -666,6 +745,11 @@ export class EditorRuntime {
           projectId: job.projectId,
           name,
           format: job.format,
+          ...(job.pdfEngine ? { pdfEngine: job.pdfEngine } : {}),
+          ...(job.quartoVersion ? { quartoVersion: job.quartoVersion } : {}),
+          ...(job.compilerVersion
+            ? { compilerVersion: job.compilerVersion, packages: job.packages }
+            : {}),
           byteLength,
           createdAt: stamp(),
           directory: published,
@@ -692,7 +776,7 @@ export class EditorRuntime {
           ...publicOutput
         } = publishedOutput;
         await this.records.write(
-          this.latestPath(job.projectId, job.fileId ?? job.path, job.format),
+          this.latestPath(job.projectId, job.fileId ?? job.path, outputKey(job)),
           publicOutput,
         );
         job.output = publicOutput;

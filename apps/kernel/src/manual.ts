@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs';
+import { accessSync, constants, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -11,6 +11,7 @@ import {
   ResourceAccess,
   reportHeaderStart,
   risWriterEntry,
+  typstCompilerEntry,
 } from '@scholoom/editor/node';
 import { LiteratureCatalog, MaterialReading } from '@scholoom/library/node';
 import { failure, fileFingerprint, ManagedNode, ProcessAdmission } from '@scholoom/platform/node';
@@ -50,6 +51,7 @@ import {
   type EditorPlatformInputs,
   type EditorPlatformOutputs,
   editorPlatformOperations,
+  supportsManuscriptRendering,
 } from '@scholoom/protocol/editor';
 import {
   type HarnessModuleInputs,
@@ -274,6 +276,16 @@ export class ManualApplication {
     this.editor = new EditorRuntime(join(directory, 'editor'), (context, signal) => {
       const port = this.modulePort({ ...context, ...(signal ? { signal } : {}) }, 'editor');
       return {
+        requireRenderAvailable: (engine) => {
+          ManagedNode.requireAvailable();
+          if (engine === 'typst') {
+            try {
+              accessSync(typstCompilerEntry, constants.X_OK);
+            } catch {
+              throw new OperationError('unavailable', '受管 Typst 编译器未安装或无法执行。');
+            }
+          }
+        },
         check: async (projectId, access) => {
           await port.call('project.check', { projectId, access });
         },
@@ -1012,6 +1024,11 @@ export class ManualApplication {
     >([
       ['quarto', 'quarto'],
       ['latexmk', 'latexmk'],
+      ['typst', { executable: fileURLToPath(typstCompilerEntry), fixedArgs: [] }],
+      [
+        'typst-version',
+        { executable: fileURLToPath(typstCompilerEntry), fixedArgs: ['--version'] },
+      ],
       ['rsvg-convert', { executable: 'rsvg-convert', fixedArgs: ['--version'] }],
     ]);
     let beforeLaunch: (() => Promise<void>) | undefined;
@@ -1304,7 +1321,7 @@ export class ManualApplication {
           format === 'text' ||
           (format === 'html' && Buffer.byteLength(edit.after, 'utf8') <= 262144),
         readingRecords: false,
-        render: /\.(md|markdown|qmd|tex)$/i.test(edit.path),
+        render: supportsManuscriptRendering(edit.path),
       },
     };
     const result = receiptOnly
@@ -2283,6 +2300,8 @@ export class ManualApplication {
         : this.withReport({ source: 'project', projectId, fileId }, context, read);
     },
     'editor.tools': (_input, context) => this.editor.tools(context),
+    'editor.acquireTypstPackage': (input, context) =>
+      this.editor.acquireTypstPackage(input, context),
     'editor.convert': (input, context) => this.editor.convert(input, context),
     'editor.bibliographyConvert': (input, context) =>
       this.editor.bibliographyConvert(input, context),

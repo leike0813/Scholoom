@@ -1,8 +1,15 @@
-import type { TaskRef } from '@scholoom/protocol';
+import { supportsManuscriptRendering, type TaskRef } from '@scholoom/protocol';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { readerKindForName } from '../reader-material';
 import type { ResourceTarget } from '../resource-controller';
-import type { FileViewMode, TabGroupState, TabKind } from '../tab-state';
+import {
+  type FileViewMode,
+  isMarkdownPath,
+  isTypstPath,
+  normalizeFileViewMode,
+  type TabGroupState,
+  type TabKind,
+} from '../tab-state';
 
 export type { TabGroupState, TabItem, TabKind } from '../tab-state';
 
@@ -146,14 +153,16 @@ export function TabGroups({
             resource?.locator.source === 'note' ||
             resource?.locator.source === 'analysis') &&
           !readerKindForName(resource.originalName ?? resource.name) &&
-          /\.(txt|md|markdown|qmd|rst|csv|json|ya?ml|toml|bib|tex)$/i.test(
+          /\.(txt|md|markdown|qmd|rst|csv|json|ya?ml|toml|bib|tex|typ)$/i.test(
             resource.originalName ?? resource.name,
           );
         const projectPath =
           resource?.locator.source === 'project' ? (resource.locator.path ?? '') : '';
+        const filePath = projectPath || resource?.originalName || resource?.name || '';
         const isProjectText =
           resource?.locator.source === 'project' &&
-          /\.(md|markdown|qmd|tex|txt|rst|csv|json|ya?ml|toml|bib)$/i.test(projectPath);
+          /\.(md|markdown|qmd|tex|typ|txt|rst|csv|json|ya?ml|toml|bib)$/i.test(projectPath);
+        const markdown = isMarkdownPath(projectPath);
         return (
           <section className="tab-group" key={group.id} aria-label={`标签组 ${groupIndex + 1}`}>
             <header className="tab-bar" role="tablist">
@@ -212,46 +221,53 @@ export function TabGroups({
                 >
                   源码
                 </button>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => onView?.(groupIndex, 'preview')}
-                >
-                  预览
-                </button>
+                {!isTypstPath(filePath) ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => onView?.(groupIndex, 'preview')}
+                  >
+                    预览
+                  </button>
+                ) : null}
                 {isProjectText ? (
                   <>
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={!/\.(md|markdown|qmd)$/i.test(projectPath)}
-                      onClick={() => onView?.(groupIndex, 'visual')}
-                    >
-                      可视编辑
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => onView?.(groupIndex, 'split')}
-                    >
-                      并排预览
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={!/\.(md|markdown|qmd|tex)$/i.test(projectPath)}
-                      onClick={() => onView?.(groupIndex, 'render')}
-                    >
-                      完整排版
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={!/\.(md|markdown|qmd|tex)$/i.test(projectPath)}
-                      onClick={() => onView?.(groupIndex, 'split-render')}
-                    >
-                      并排排版
-                    </button>
+                    {markdown ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => onView?.(groupIndex, 'visual')}
+                        >
+                          可视编辑
+                        </button>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => onView?.(groupIndex, 'split')}
+                        >
+                          并排预览
+                        </button>
+                      </>
+                    ) : null}
+                    {supportsManuscriptRendering(projectPath) ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => onView?.(groupIndex, 'render')}
+                        >
+                          完整排版
+                        </button>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => onView?.(groupIndex, 'split-render')}
+                        >
+                          并排排版
+                        </button>
+                      </>
+                    ) : null}
                   </>
                 ) : null}
               </div>
@@ -260,7 +276,10 @@ export function TabGroups({
               {active?.resource && renderResource ? (
                 renderResource(
                   active.resource,
-                  active.editorMode ?? (active.kind === 'preview' ? 'preview' : 'source'),
+                  normalizeFileViewMode(
+                    projectPath || active.resource.name,
+                    active.editorMode ?? (active.kind === 'preview' ? 'preview' : 'source'),
+                  ),
                   active.transient ? () => onPin?.(groupIndex, active.id) : undefined,
                   group.id,
                 )

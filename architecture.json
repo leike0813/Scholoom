@@ -98,6 +98,8 @@
       "systemAdapters": [
         { "path": "src/resources.ts", "apis": ["fs", "fs/promises"] },
         { "path": "src/diagram-raster.ts", "apis": ["fs/promises"] },
+        { "path": "src/typst-render.ts", "apis": ["fs/promises"] },
+        { "path": "src/typst-packages.ts", "apis": ["fs", "fs/promises", "zlib", "fetch"] },
         { "path": "src/runtime.ts", "apis": ["fs/promises"] }
       ],
       "provides": [
@@ -116,6 +118,7 @@
         "resources.create",
         "resources.creation",
         "editor.tools",
+        "editor.acquireTypstPackage",
         "editor.convert",
         "editor.bibliographyConvert",
         "editor.references",

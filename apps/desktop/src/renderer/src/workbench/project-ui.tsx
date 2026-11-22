@@ -30,7 +30,7 @@ import {
   type WorkbenchResourcePort,
 } from './resource-controller';
 import type { FileTarget } from './session';
-import type { FileViewMode } from './tab-state';
+import { type FileViewMode, isMarkdownPath, normalizeFileViewMode } from './tab-state';
 import { useFileWatch } from './useFileWatch';
 
 export { ProjectControls } from './ProjectNavigation';
@@ -82,6 +82,7 @@ export function FileEditor({
     [project, resourceTarget.locator],
   );
   const initialPath = project?.path ?? resourceTarget.name;
+  const normalizedMode = normalizeFileViewMode(initialPath, mode);
   const document = useMemo(
     () =>
       fileDocument(
@@ -129,7 +130,7 @@ export function FileEditor({
       !descriptor?.capabilities.read ||
       accessRevoked ||
       (sourceSelection && 'error' in sourceSelection) ||
-      mode === 'render' ||
+      normalizedMode === 'render' ||
       value.visualRecovery
     )
       return undefined;
@@ -160,7 +161,7 @@ export function FileEditor({
     descriptor,
     accessRevoked,
     sourceSelection,
-    mode,
+    normalizedMode,
     value.visualRecovery,
     value.content,
     value.source?.content,
@@ -169,10 +170,10 @@ export function FileEditor({
   ]);
   const contribute = context.contributeSelection;
   useEffect(() => {
-    if (mode === 'render') return;
+    if (normalizedMode === 'render') return;
     contribute(viewId, contextItem ? { selections: [contextItem] } : undefined);
     return () => contribute(viewId);
-  }, [contribute, viewId, contextItem, mode]);
+  }, [contribute, viewId, contextItem, normalizedMode]);
   const unregisterFlush = useRef<(() => void) | undefined>(undefined);
   const registerFlush = useCallback(
     (next: (() => Promise<void>) | undefined) => {
@@ -416,6 +417,38 @@ export function FileEditor({
     else window.open(url, '_blank', 'noopener,noreferrer');
   }, []);
   const renderable = writable && descriptorMatches && !!descriptor?.capabilities.render;
+  const sourceEditor = (
+    <SourceEditor
+      documentId={document.identity}
+      viewId={viewId}
+      path={path}
+      content={value.content}
+      readOnly={readOnly}
+      autoFocus={resourceTarget.openMode !== 'preview'}
+      onSave={save}
+      onSelection={(selection) =>
+        setSourceSelection(
+          selection && 'quote' in selection ? { kind: 'text', ...selection } : selection,
+        )
+      }
+      onChange={(content) => {
+        if (readOnly) return;
+        document.update({ content }, true);
+        dirtyCallback.current?.();
+      }}
+    />
+  );
+  const renderPane = project && renderable && (
+    <RenderPane
+      key={`${project.projectId}:${path}`}
+      client={client}
+      target={{ ...project, path }}
+      savedContent={value.source?.content ?? ''}
+      dirty={value.content !== value.source?.content}
+      enabled={enabled && !accessRevoked}
+      viewId={viewId}
+    />
+  );
   return (
     <section
       className={`file-editor${resourceTarget.locator.source === 'note' ? ' file-editor--note' : ''}`}
@@ -516,7 +549,7 @@ export function FileEditor({
         <p role="status">已失去此资源的读取权限，正文已隐藏；草稿仍保留。</p>
       ) : !descriptorMatches && (!project || !value.error) && !writable ? (
         <p role="status">{value.error ? '资源当前不可读取。' : '正在打开资源…'}</p>
-      ) : mode === 'preview' && !value.visualRecovery ? (
+      ) : normalizedMode === 'preview' && !value.visualRecovery ? (
         /\.(md|markdown|qmd)$/i.test(path) ? (
           <>
             <p className="preview-status">
@@ -540,17 +573,16 @@ export function FileEditor({
         ) : (
           <p>此文件提供源码查看，Markdown 文件可预览。</p>
         )
-      ) : mode === 'render' && project && renderable && !value.visualRecovery ? (
-        <RenderPane
-          key={`${project.projectId}:${path}`}
-          client={client}
-          target={{ ...project, path }}
-          savedContent={value.source?.content ?? ''}
-          dirty={value.content !== value.source?.content}
-          enabled={enabled && !accessRevoked}
-          viewId={viewId}
-        />
-      ) : projectWritable && (mode === 'visual' || value.visualRecovery) ? (
+      ) : normalizedMode === 'render' && project && renderable && !value.visualRecovery ? (
+        renderPane
+      ) : normalizedMode === 'split-render' && renderPane && !value.visualRecovery ? (
+        <div className="manuscript-split">
+          {sourceEditor}
+          {renderPane}
+        </div>
+      ) : projectWritable &&
+        isMarkdownPath(initialPath) &&
+        (normalizedMode === 'visual' || value.visualRecovery) ? (
         <Suspense fallback={<p role="status">正在打开可视编辑器…</p>}>
           <VisualEditor
             client={client}
@@ -588,25 +620,7 @@ export function FileEditor({
         </Suspense>
       ) : (
         <>
-          <SourceEditor
-            documentId={document.identity}
-            viewId={viewId}
-            path={path}
-            content={value.content}
-            readOnly={readOnly}
-            autoFocus={resourceTarget.openMode !== 'preview'}
-            onSave={save}
-            onSelection={(selection) =>
-              setSourceSelection(
-                selection && 'quote' in selection ? { kind: 'text', ...selection } : selection,
-              )
-            }
-            onChange={(content) => {
-              if (readOnly) return;
-              document.update({ content }, true);
-              dirtyCallback.current?.();
-            }}
-          />
+          {sourceEditor}
           <details>
             <summary>查看差异</summary>
             <ContentDiff before={value.source?.content ?? ''} after={value.content} />

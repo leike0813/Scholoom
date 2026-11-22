@@ -2803,6 +2803,21 @@ button.composer-picker:disabled {
   max-height: 30%;
   overflow: auto;
 }
+.render-pane {
+  overflow: auto;
+}
+.render-pane > .pdf-reader {
+  min-height: calc(var(--space-unit) * 65);
+  flex: 1 0 auto;
+}
+.manuscript-split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tabgroup-min)), 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: calc(var(--space-unit) * 2);
+}
 .render-html {
   width: 100%;
   min-height: calc(var(--space-unit) * 70);

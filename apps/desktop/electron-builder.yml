@@ -5,6 +5,7 @@ directories:
 files:
   - out/**
   - package.json
+  - '!**/native/typst/target{,/**/*}'
 asar: true
 asarUnpack:
   - node_modules/**

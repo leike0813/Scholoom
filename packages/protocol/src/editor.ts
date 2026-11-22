@@ -3,6 +3,26 @@ import { renderInputSchema } from './resource-contracts.js';
 import { array, content, count, flag, id, object, text } from './schema.js';
 
 export const renderFormatSchema = { enum: ['html', 'pdf', 'docx'] } as const;
+export const supportsManuscriptRendering = (path: string) =>
+  /\.(md|markdown|qmd|tex|typ)$/i.test(path);
+const pdfEngine = { enum: ['latex', 'typst'] } as const;
+const typstPackage = object(
+  {
+    name: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,63}$' },
+    version: {
+      type: 'string',
+      pattern: '^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$',
+      maxLength: 32,
+    },
+  },
+  ['name', 'version'],
+);
+const compilerEvidence = {
+  pdfEngine,
+  compilerVersion: id,
+  quartoVersion: id,
+  packages: array(typstPackage),
+};
 const location = { projectId: id, path: id, fileId: id } as const;
 const diagnostic = object({ code: id, message: text, path: text, line: count }, [
   'code',
@@ -14,6 +34,7 @@ export const renderOutputSchema = object(
     jobId: id,
     name: id,
     format: renderFormatSchema,
+    ...compilerEvidence,
     byteLength: count,
     createdAt: text,
     basis: id,
@@ -25,6 +46,8 @@ export const renderJobSchema = object(
   {
     id,
     ...location,
+    ...compilerEvidence,
+    missingPackages: array(typstPackage),
     format: renderFormatSchema,
     state: {
       enum: [
@@ -79,6 +102,11 @@ export const citationLanguageSchema = {
   maxLength: 64,
 } as const;
 export const editorOperations = {
+  'editor.acquireTypstPackage': {
+    params: object({ projectId: id, ...typstPackage.properties }, ['projectId', 'name', 'version']),
+    result: typstPackage,
+    semantics: { effect: 'write', returns: 'result', waitMs: 60000 },
+  },
   'editor.bibliographyConvert': {
     params: object({ content, from: bibliographyFormatSchema, to: bibliographyFormatSchema }, [
       'content',
@@ -103,7 +131,7 @@ export const editorOperations = {
   },
   'editor.tools': {
     params: object({}, []),
-    result: object({ quarto: tool, pandoc: tool, latexmk: tool, rsvgConvert: tool }, [
+    result: object({ quarto: tool, pandoc: tool, latexmk: tool, rsvgConvert: tool, typst: tool }, [
       'quarto',
       'pandoc',
       'latexmk',
@@ -137,12 +165,10 @@ export const editorOperations = {
     semantics: { effect: 'read', returns: 'result', waitMs: 30000 },
   },
   'editor.render': {
-    params: object({ ...location, operationId: id, automatic: flag, format: renderFormatSchema }, [
-      'projectId',
-      'path',
-      'operationId',
-      'format',
-    ]),
+    params: object(
+      { ...location, operationId: id, automatic: flag, format: renderFormatSchema, pdfEngine },
+      ['projectId', 'path', 'operationId', 'format'],
+    ),
     result: renderJobSchema,
     semantics: { effect: 'write', returns: 'reference', waitMs: 10000 },
   },
@@ -212,7 +238,7 @@ export const editorPlatformOperations = {
     params: object(
       {
         workspaceId: id,
-        tool: { enum: ['quarto', 'latexmk', 'rsvg-convert'] },
+        tool: { enum: ['quarto', 'latexmk', 'rsvg-convert', 'typst', 'typst-version'] },
         args: { type: 'array', items: { type: 'string', maxLength: 4096 }, maxItems: 128 },
         input: jsonText,
         timeoutMs: { type: 'integer', minimum: 1, maximum: 180000 },

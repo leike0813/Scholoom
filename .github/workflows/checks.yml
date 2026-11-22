@@ -40,6 +40,9 @@ jobs:
       - run: pnpm check:architecture
       - run: pnpm typecheck
       - run: pnpm build
+      - name: Validate the private Typst compiler
+        if: runner.os != 'macOS'
+        run: cargo test --release --locked --manifest-path packages/editor/native/typst/Cargo.toml
       - name: Validate native process ownership
         if: runner.os != 'macOS'
         run: pnpm exec playwright test --config playwright.kernel.config.ts tests/kernel/platform-processes.spec.ts tests/kernel/managed-commands.spec.ts --output test-results/process-ownership

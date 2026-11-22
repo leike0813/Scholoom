@@ -94,12 +94,14 @@ async function fixture(
   verify?: () => Promise<void>,
   identity: () => string = () => 'file',
   check: EditorPorts['check'] = async () => {},
+  requireRenderAvailable: EditorPorts['requireRenderAvailable'] = () => {},
 ) {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-editor-runtime-'));
   const path = join(root, 'main.md');
   await writeFile(path, '# Results\n');
   let reads = 0;
   const ports = (_context: CallContext, signal?: AbortSignal): EditorPorts => ({
+    requireRenderAvailable,
     check,
     locate: async () => 'main.md',
     material: async (_projectId, name) => {
@@ -145,6 +147,23 @@ async function fixture(
     reopen: () => new EditorRuntime(join(root, 'editor'), ports),
   };
 }
+
+test('unavailable rendering rejects a new request before creating a job', async () => {
+  const setup = await fixture(
+    async () => {
+      throw new Error('unused command');
+    },
+    undefined,
+    undefined,
+    undefined,
+    () => {
+      throw new OperationError('unavailable', 'managed execution unavailable');
+    },
+  );
+  await expect(setup.render('unavailable')).rejects.toMatchObject({ code: 'unavailable' });
+  await expect(setup.job('unavailable')).rejects.toMatchObject({ code: 'notFound' });
+  await setup.runtime.close();
+});
 
 const pdf = Buffer.from('%PDF-1.7\nrender fixture\n');
 const html = Buffer.from('<!doctype html><meta charset="utf-8"><p>result 文献</p>');

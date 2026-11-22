@@ -190,6 +190,8 @@ Agent 在提出方案、完成分析、改变研究条件或明确下一步时�
 
 新稿默认 QMD，MD 用于笔记与报告，LaTeX 沿已有工程。源码与可视编辑共用同一源文件权威；无法理解的内容必须保留。编辑器、阅读器、图件及 Agent 面板通过共同对象引用提交指令。
 
+原生 Typst 与 QMD 的 Typst PDF 共用 editor 的私有编译程序。项目域核对其实际请求的每份材料，editor 在私有工作空间准备输入、登记包版本并发布产物。QMD 的中间 Typst 源码只在工作空间内生成。包获取是独立的显式操作。
+
 审阅意见关联实际稿件、当时摘录及可用位置，修改后检查实际差异与回应；意见处理、实际应用与整体交付分别可查看。按 [#44](../.scratch/scholoom-foundations/issues/44-defer-continuous-precise-source-location.md)，当前架构不以持续精确原文定位为前提，不安排逐句持续关联、随编辑跟踪或自动重定位功能。撤销保护后续编辑并回到原任务，通知不等于 Agent 已消费。正文变化不自动改写已确认主张。普通预览读取正文与已有结果，工程计算、构建 hook 和可执行扩展经授权进入受管执行；失败时保留并明确标注最后成功结果。
 
 交付关联实际稿件版本和资源，支持 DOCX、PDF、LaTeX 源文件；外来复杂文稿与批注保留原件，不承诺无损双向编辑。依据：[#27](../.scratch/scholoom-foundations/issues/27-research-results-and-argumentation.md)、[#28](../.scratch/scholoom-foundations/issues/28-manuscript-writing-review-and-revision.md)、[#38](../.scratch/scholoom-foundations/issues/38-workbench-artifact-interaction.md)、[#40](../.scratch/scholoom-foundations/issues/40-research-execution-environment.md)。

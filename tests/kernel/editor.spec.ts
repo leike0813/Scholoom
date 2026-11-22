@@ -251,6 +251,115 @@ for (const format of ['html', 'pdf', 'docx'] as const satisfies readonly RenderF
   });
 }
 
+test('Typst publishes native and Quarto PDFs without touching same-named manuscripts', async () => {
+  test.setTimeout(240000);
+  const { app, path, projectId } = await fixture();
+  const render = async (path: string, pdfEngine?: 'typst' | 'latex', operationId = randomUUID()) =>
+    completed(
+      app,
+      projectId,
+      await app.call('editor.render', {
+        projectId,
+        path,
+        format: 'pdf',
+        operationId,
+        ...(pdfEngine ? { pdfEngine } : {}),
+      }),
+    );
+  try {
+    const native =
+      '= Research\n#let file = "chapter" + ".typ"\n#include file\nSee @example.\n#bibliography("refs.bib")';
+    const qmd =
+      '---\ntitle: QMD manuscript\nbibliography: refs.bib\n---\n\nQMD evidence [@example] and $x^2$.';
+    await mkdir(join(path, 'ms'));
+    for (const [name, content] of Object.entries({
+      'paper.typ': native,
+      'paper.qmd': qmd,
+      'chapter.typ': 'Native evidence.',
+      'refs.bib':
+        '@book{example, author={Ada Lovelace}, title={Verified Monograph}, year={2020}, publisher={Example Press}}',
+    }))
+      await writeFile(join(path, 'ms', name), content);
+    const operationId = randomUUID();
+    for (const [name, expected] of [
+      ['paper.typ', 'Native evidence'],
+      ['paper.qmd', 'QMD evidence'],
+    ] as const) {
+      const job =
+        name === 'paper.typ'
+          ? await render('ms/paper.typ')
+          : await render('ms/paper.qmd', 'typst', operationId);
+      expect(job.state, job.log).toBe('completed');
+      assert(job.output?.basis);
+      expect(job.output).toMatchObject({
+        format: 'pdf',
+        pdfEngine: 'typst',
+        compilerVersion: expect.any(String),
+      });
+      const page = await app.call('resources.document', {
+        ref: { source: 'render', projectId, outputId: job.output.id },
+        basis: job.output.basis,
+        request: { method: 'readPdfPage', input: { pageIndex: 0 } },
+      });
+      const text = 'text' in page ? page.text.replace(/\s+/g, ' ') : '';
+      expect(text).toContain(expected);
+      expect(text).toContain('Verified Monograph');
+      expect(job.dependencies.map((d) => d.path)).toContain('ms/refs.bib');
+      const target = `${name}.pdf`;
+      const exported = await app.call('editor.export', {
+        projectId,
+        outputId: job.output.id,
+        path: target,
+        operationId: randomUUID(),
+      });
+      await expect
+        .poll(
+          async () =>
+            (
+              await app.call('files.transferStatus', {
+                projectId,
+                operationId: exported.transferId,
+              })
+            ).state,
+        )
+        .toBe('complete');
+      expect(await readFile(join(path, target))).toEqual(
+        await bytes(app, projectId, job.output.id),
+      );
+    }
+    await expect(render('ms/paper.qmd', 'latex', operationId)).rejects.toMatchObject({
+      code: 'invalidRequest',
+    });
+    expect(await readFile(join(path, 'ms/paper.typ'), 'utf8')).toBe(native);
+    expect(await readFile(join(path, 'ms/paper.qmd'), 'utf8')).toBe(qmd);
+    await writeFile(join(path, 'ms/chapter.typ'), '#import "@preview/scholoom-missing:1.0.0": *');
+    const failure = await render('ms/paper.typ');
+    expect(failure).toMatchObject({
+      state: 'failed',
+      missingPackages: [{ name: 'scholoom-missing', version: '1.0.0' }],
+      lastSuccess: { pdfEngine: 'typst' },
+    });
+    await writeFile(join(path, 'ms/paper.qmd'), '---\nbibliography: absent.bib\n---\nMissing.');
+    const other = await render('ms/paper.qmd', 'latex');
+    expect(other.state).toBe('failed');
+    expect(other.lastSuccess).toBeUndefined();
+    await writeFile(join(path, 'ms/paper.qmd'), qmd);
+    const pair = await Promise.all([
+      render('ms/paper.qmd', 'latex'),
+      render('ms/paper.qmd', 'typst'),
+    ]);
+    for (const [index, engine] of (['latex', 'typst'] as const).entries()) {
+      expect(pair[index], pair[index]?.log).toMatchObject({
+        state: 'completed',
+        output: { pdfEngine: engine },
+      });
+    }
+    expect(pair[0]?.output?.id).not.toBe(pair[1]?.output?.id);
+  } finally {
+    await app.close();
+  }
+});
+
 test('native multi-file LaTeX preserves last successful PDF after a failed compilation', async () => {
   test.setTimeout(240000);
   const { app, path, projectId } = await fixture();

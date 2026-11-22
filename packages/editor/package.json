@@ -25,7 +25,8 @@
     "./visual.css": "./dist/quarto.css"
   },
   "scripts": {
-    "build": "node build-visual.mjs && node build-reports.mjs && tsc -p tsconfig.json",
+    "build": "node build-visual.mjs && node build-reports.mjs && tsc -p tsconfig.json && node build-typst.mjs",
+    "build:typst": "node build-typst.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

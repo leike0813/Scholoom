@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { compileContract } from '../../packages/protocol/dist/core.js';
-import { editorPlatformOperations } from '../../packages/protocol/dist/editor.js';
+import { editorOperations, editorPlatformOperations } from '../../packages/protocol/dist/editor.js';
 import { businessSchemas } from '../../packages/protocol/dist/operations.js';
 import {
   platformCommandOperations,
@@ -10,6 +10,40 @@ import {
   programsInternalOperations,
   programsOperations,
 } from '../../packages/protocol/dist/programs.js';
+
+test('PDF engines are optional for existing clients and persisted render receipts', () => {
+  const render = compileContract(editorOperations['editor.render']);
+  const request = { projectId: 'project', path: 'paper.qmd', operationId: 'render', format: 'pdf' };
+  expect(render.params(request)).toBe(true);
+  for (const pdfEngine of ['latex', 'typst'])
+    expect(render.params({ ...request, pdfEngine })).toBe(true);
+  expect(render.params({ ...request, pdfEngine: 'quarto' })).toBe(false);
+  const output = {
+    id: 'pdf',
+    jobId: 'render',
+    name: 'paper.pdf',
+    format: 'pdf',
+    byteLength: 42,
+    createdAt: '',
+  };
+  expect(
+    render.result({
+      id: 'render',
+      projectId: 'project',
+      path: 'paper.qmd',
+      format: 'pdf',
+      state: 'completed',
+      basis: 'basis',
+      createdAt: '',
+      updatedAt: '',
+      diagnostics: [],
+      dependencies: [],
+      log: '',
+      output,
+      lastSuccess: output,
+    }),
+  ).toBe(true);
+});
 
 test('RIS writer is internal and accepts only a workspace and bounded JSON', () => {
   const params = compileContract(editorPlatformOperations['platform.editorRisWriter']).params;

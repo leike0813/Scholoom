@@ -339,6 +339,14 @@ test('unavailable execution refuses work before spawning and keeps manual files,
       return { project, session };
     });
     const scope = { projectId: project.id, sessionId: session.id };
+    await expect(
+      app.call('editor.render', {
+        projectId: project.id,
+        operationId: randomUUID(),
+        path: 'paper.typ',
+        format: 'pdf',
+      }),
+    ).rejects.toMatchObject({ code: 'unavailable' });
     await observation.phases.run('session.send', async () => {
       await expect(
         app.call('session.send', {

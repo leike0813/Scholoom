@@ -2,6 +2,7 @@ node_modules/
 dist/
 out/
 release/
+/packages/editor/native/typst/target/
 *.tsbuildinfo
 __pycache__/
 .pytest_cache/

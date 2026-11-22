@@ -24,9 +24,15 @@ import { DelegationContext } from './shell/DelegationCall';
 import { PaneHandle } from './shell/PaneHandle';
 import { StatusBar } from './shell/StatusBar';
 import { type TabGroupState, TabGroups, type TabItem } from './shell/TabGroups';
-import { normalizeLegacyTab, openResourceTab, resourceTabKind } from './tab-state';
+import {
+  isMarkdownPath,
+  normalizeFileViewMode,
+  normalizeLegacyTab,
+  openResourceTab,
+  resourceTabKind,
+} from './tab-state';
 import './library/library.css';
-import type { TaskRef } from '@scholoom/protocol';
+import { supportsManuscriptRendering, type TaskRef } from '@scholoom/protocol';
 import type { ResourceTarget } from './resource-controller';
 import { TaskList } from './tasks/TaskList';
 import { TaskPanel } from './tasks/TaskPanel';
@@ -489,12 +495,32 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
       }
       const projectFile = projectTarget(active.resource);
       if (!projectFile || active.resource.locator.source !== 'project') return current;
+      const projectPath = projectFile.path;
+      if (mode === 'split-render' || (mode === 'render' && /\.typ$/i.test(projectPath))) {
+        if (!supportsManuscriptRendering(projectPath)) return current;
+        return current.map((item, index) =>
+          index !== groupIndex
+            ? item
+            : {
+                ...item,
+                tabs: item.tabs.map((tab) =>
+                  tab.id === active.id
+                    ? { ...tab, transient: false, editorMode: 'split-render' }
+                    : tab,
+                ),
+              },
+        );
+      }
+      const normalizedMode = mode === 'split' ? mode : normalizeFileViewMode(projectPath, mode);
+      if (normalizedMode !== mode) return current;
+      if (mode === 'split' && !isMarkdownPath(projectPath)) return current;
+      if (mode === 'render' && !supportsManuscriptRendering(projectPath)) return current;
       const editor: TabItem = {
         ...active,
         id: key,
         kind: resourceTabKind(active.resource),
         transient: false,
-        editorMode: mode === 'visual' ? 'visual' : 'source',
+        editorMode: normalizedMode === 'visual' ? 'visual' : 'source',
       };
       const preview: TabItem = {
         ...active,
@@ -502,9 +528,9 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
         kind: 'preview',
         transient: false,
         title: `${active.resource.name} · 预览`,
-        editorMode: mode === 'split-render' || mode === 'render' ? 'render' : 'preview',
+        editorMode: normalizedMode === 'render' ? 'render' : 'preview',
       };
-      if (mode === 'split' || mode === 'split-render') {
+      if (normalizedMode === 'split') {
         const first = current[0] ?? { id: 'a', tabs: [], activeId: null };
         const second = current[1] ?? { id: 'b', tabs: [], activeId: null };
         return [
@@ -526,7 +552,7 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
           },
         ];
       }
-      const target = mode === 'preview' || mode === 'render' ? preview : editor;
+      const target = normalizedMode === 'preview' || normalizedMode === 'render' ? preview : editor;
       return current.map((item, index) =>
         index === groupIndex
           ? {

@@ -12,6 +12,7 @@ export function languageForPath(path: string): { label: string; extension?: Exte
   const extension = path.split('.').pop()?.toLowerCase() ?? '';
   if (extension === 'md' || extension === 'markdown' || extension === 'qmd')
     return { label: 'Markdown', extension: markdown() };
+  if (extension === 'typ') return { label: 'Typst' };
   if (extension === 'tex' || extension === 'bib' || extension === 'stex')
     return {
       label: extension === 'bib' ? 'BibTeX' : 'LaTeX',

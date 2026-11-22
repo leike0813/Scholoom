@@ -20,6 +20,7 @@ import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { parse, stringify } from 'yaml';
+import { assertLocalStyle } from './bibliography.js';
 import { diagramLimits, isMermaidLanguage, readDiagramCell, renderDiagram } from './diagrams.js';
 
 export const relativeFile = (base: string, name: string) => {
@@ -275,8 +276,10 @@ export async function snapshot(
   format: 'html' | 'pdf' | 'docx',
   vectorPdfAvailable: () => Promise<boolean>,
   signal: AbortSignal,
+  typst = false,
 ) {
   const seen = new Set<string>();
+  const typstStyles = new Set<string>();
   const dependencies: { path: string; basis: string }[] = [];
   const diagnostics: { code: string; message: string; path?: string }[] = [];
   const docxDiagrams: { pngDigest: string; svg: Uint8Array }[] = [];
@@ -290,6 +293,7 @@ export async function snapshot(
   let basis = '';
   let config: Record<string, unknown> = {};
   const document = /\.(md|markdown|qmd)$/i.test(input);
+  const targetFormat = typst ? 'typst' : format;
   if (document) {
     const folders = posix
       .dirname(input)
@@ -304,7 +308,7 @@ export async function snapshot(
         bytes += data.length;
         const loaded = object(parse(data.toString('utf8'), { maxAliasCount: 100 }));
         dependencies.push({ path: configPath, basis: source.basis });
-        const output = object(object(loaded.format)[format]);
+        const output = object(object(loaded.format)[targetFormat]);
         const selected = { ...loaded, ...output };
         for (const key of ['bibliography', 'csl', 'reference-doc']) {
           const relative = (value: unknown) =>
@@ -350,7 +354,10 @@ export async function snapshot(
     const references: string[] = [];
     if (['.qmd', '.md', '.markdown'].includes(extension)) {
       const parsed = frontMatter(data.toString('utf8'));
-      const selected = { ...parsed.metadata, ...object(object(parsed.metadata.format)[format]) };
+      const selected = {
+        ...parsed.metadata,
+        ...object(object(parsed.metadata.format)[targetFormat]),
+      };
       const metadata = path === input ? { ...config, ...selected } : selected;
       for (const key of [
         'filters',
@@ -368,6 +375,8 @@ export async function snapshot(
           });
       }
       const passive = passiveMetadata(metadata);
+      if (typst && typeof passive.csl === 'string')
+        typstStyles.add(relativeFile(path, passive.csl));
       for (const key of ['bibliography', 'csl', 'reference-doc']) {
         const values = Array.isArray(passive[key]) ? passive[key] : [passive[key]];
         for (const value of values) if (typeof value === 'string') references.push(value);
@@ -462,6 +471,7 @@ export async function snapshot(
       await visit(relativeFile(/\.(tex|sty|cls)$/i.test(path) ? '__tex_root__' : path, reference));
   };
   await visit(input);
+  for (const path of typstStyles) assertLocalStyle(await readFile(join(directory, path), 'utf8'));
   if (document) {
     await writeFile(
       join(directory, '.scholoom-passive.lua'),
@@ -481,12 +491,13 @@ export async function snapshot(
             'code-copy': false,
           },
           pdf: { 'latex-auto-install': false, 'pdf-engine-opts': ['-no-shell-escape'] },
+          ...(typst ? { typst: { 'output-ext': 'typ', citeproc: true } } : {}),
           docx: {},
         },
       }),
     );
   }
-  return { fileId, basis, dependencies, diagnostics, docxDiagrams };
+  return { fileId, basis, dependencies, diagnostics, docxDiagrams, assets, bytes };
 }
 
 export const outputSize = async (path: string) => (await stat(path)).size;

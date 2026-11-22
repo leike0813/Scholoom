@@ -1,4 +1,5 @@
 import { type CallContext, OperationError } from '@scholoom/protocol/core';
+import { supportsManuscriptRendering } from '@scholoom/protocol/editor';
 import {
   analysisLimits,
   type ResourceDescriptor,
@@ -189,7 +190,7 @@ export class ResourceAccess {
           read: true,
           write: !ports.target && ['text', 'html'].includes(kind) && bytes.size <= 262144,
           readingRecords: false,
-          render: /\.(md|markdown|qmd|tex)$/i.test(bytes.path),
+          render: supportsManuscriptRendering(bytes.path),
         },
       };
     }

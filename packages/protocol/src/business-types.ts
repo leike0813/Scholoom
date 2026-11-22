@@ -3,6 +3,9 @@ import type { FromSchema } from 'json-schema-to-ts';
 import type { businessSchemas } from './operations.js';
 
 export type Inputs = {
+  'editor.acquireTypstPackage': FromSchema<
+    (typeof businessSchemas)['editor.acquireTypstPackage']['params']
+  >;
   'artifacts.reconcile': FromSchema<(typeof businessSchemas)['artifacts.reconcile']['params']>;
   'delegation.cancel': FromSchema<(typeof businessSchemas)['delegation.cancel']['params']>;
   'delegation.get': FromSchema<(typeof businessSchemas)['delegation.get']['params']>;
@@ -257,6 +260,9 @@ export type Inputs = {
   'zotero.result': FromSchema<(typeof businessSchemas)['zotero.result']['params']>;
 };
 export type Outputs = {
+  'editor.acquireTypstPackage': FromSchema<
+    (typeof businessSchemas)['editor.acquireTypstPackage']['result']
+  >;
   'artifacts.reconcile': FromSchema<(typeof businessSchemas)['artifacts.reconcile']['result']>;
   'delegation.cancel': FromSchema<(typeof businessSchemas)['delegation.cancel']['result']>;
   'delegation.get': FromSchema<(typeof businessSchemas)['delegation.get']['result']>;

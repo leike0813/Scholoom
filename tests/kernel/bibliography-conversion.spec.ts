@@ -39,6 +39,7 @@ async function fixture(
   const checks: Array<{ projectId: string; access: 'read' | 'write' }> = [];
   let runtime!: EditorRuntime;
   const ports = (_context: CallContext, signal?: AbortSignal): EditorPorts => ({
+    requireRenderAvailable: () => {},
     risWriter: async () => {
       throw new OperationError('unavailable', 'writer is outside this fixture');
     },

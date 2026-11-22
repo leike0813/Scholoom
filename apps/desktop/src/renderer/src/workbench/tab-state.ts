@@ -11,7 +11,17 @@ export type TabKind =
   | 'settings'
   | 'task'
   | 'programs';
-export type FileViewMode = 'source' | 'visual' | 'preview' | 'render';
+export type FileViewMode = 'source' | 'visual' | 'preview' | 'render' | 'split-render';
+
+export const isMarkdownPath = (path: string) => /\.(md|markdown|qmd)$/i.test(path);
+export const isTypstPath = (path: string) => /\.typ$/i.test(path);
+
+export function normalizeFileViewMode(path: string, mode: FileViewMode | undefined): FileViewMode {
+  const requested = mode ?? 'source';
+  if (isTypstPath(path) && (requested === 'visual' || requested === 'preview')) return 'source';
+  if (requested === 'visual' && !isMarkdownPath(path)) return 'source';
+  return requested;
+}
 export interface TabItem {
   id: string;
   title: string;
@@ -129,7 +139,14 @@ export function normalizeLegacyTab(value: unknown): TabItem | undefined {
   const rest = { ...tab };
   delete rest.target;
   delete rest.material;
-  if (tab.resource && typeof tab.resource === 'object') return rest as unknown as TabItem;
+  if (tab.resource && typeof tab.resource === 'object') {
+    const item = rest as unknown as TabItem;
+    const path =
+      item.resource?.locator && item.resource.locator.source === 'project'
+        ? item.resource.locator.path
+        : undefined;
+    return path ? { ...item, editorMode: normalizeFileViewMode(path, item.editorMode) } : item;
+  }
 
   let resource: ResourceTarget | undefined;
   const target = tab.target as FileTarget | undefined;
@@ -159,7 +176,11 @@ export function normalizeLegacyTab(value: unknown): TabItem | undefined {
       name: material.name,
     };
   }
-  if (resource) return { ...rest, resource } as unknown as TabItem;
+  if (resource) {
+    const item = { ...rest, resource } as unknown as TabItem;
+    const path = resource.locator.source === 'project' ? resource.locator.path : undefined;
+    return path ? { ...item, editorMode: normalizeFileViewMode(path, item.editorMode) } : item;
+  }
   if (['library', 'reader', 'editor', 'preview', 'settings', 'programs'].includes(String(tab.kind)))
     return tab as unknown as TabItem;
   return undefined;

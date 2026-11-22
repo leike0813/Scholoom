@@ -222,6 +222,12 @@ macOS 完整能力恢复另立变更：Darwin 不支持 kqueue 自动后代跟�
 
 源码与 QMD／Markdown 可视编辑共用同一草稿。Markdown／QMD 轻量预览读取未保存草稿；完整排版读取已保存稿件，打开预览或保存时更新当前选择格式。QMD 默认 HTML，切换 PDF 后更新 PDF；LaTeX 保留原生多文件工程并编译 PDF。HTML、PDF、DOCX 均可通过显式导出生成到工作区，沿用既有文件冲突与传输保护。
 
+打开 `.typ` 主稿可编辑源码、并排查看 PDF 和导出。QMD 的 PDF 可选择 LaTeX 或 Typst。两种 PDF 沿各自的最后成功记录恢复；既有 PDF 记录保留原入口。Typst 路径先在任务私有目录生成 QMD 中间稿，原生稿直接进入同一受管编译程序。项目相对资源经 `project.material` 核对，版本随 job 记录；诊断区区分原稿与 Quarto 中间稿。原生书目使用 BibLaTeX 或 Hayagriva，QMD 沿 Pandoc 引文处理。
+
+用 `editor.tools` 查看私有 Typst 编译器的版本及可用性。普通排版仅读取已暂存材料和固定版本包；缺包时，工作台的“获取”操作经 `editor.acquireTypstPackage` 请求对应 Universe 包。包具备后重新编译，传递依赖同样需要显式获取。排版用字体取自内核工作机，中文样稿需有对应 CJK 字体。Linux 和 Windows 由既有受管命令执行；macOS 沿内核公布的不可用原因保留人工编辑和已有成果。
+
+Linux 和 Windows 开发机需要支持 Rust 2024 edition 的 Rust 工具链。编辑器构建会使用提交的 Cargo.lock 编译 Typst 0.14.2，同时收集 crate 和内置字体的许可文件。单独更新编译器可运行 `node packages/editor/build-typst.mjs`，验证编译边界用 `cargo test --locked --manifest-path packages/editor/native/typst/Cargo.toml`。编译所需的 Cargo 依赖与科研项目批准的 Universe 包分别管理。
+
 可视编辑尚未转换成源码时，刷新或卸载先记录当前编辑状态；重开经同一转换服务恢复到草稿，不隐式保存到磁盘。载入与恢复期间正文只读，转换失败仍保留恢复记录；多个视图共享恢复发布和转换占用。
 
 `editor.job` 返回排版状态、diagnostics、有限 `log` 及 `lastSuccess`。排版失败或取消时核对最后成功产物及其输入版本，不把旧产物说成当前稿件的结果。实施及实际验证范围见[科研写作编辑器交付](../openspec/changes/archive/2026-10-20-add-research-writing-editor/delivery.md)和同目录的 `tasks.md`。

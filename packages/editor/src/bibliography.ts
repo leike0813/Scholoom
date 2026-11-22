@@ -127,7 +127,7 @@ function assertCitationIds(records: CslRecord[]): void {
   }
 }
 
-function assertLocalStyle(style: string): void {
+export function assertLocalStyle(style: string): void {
   // xmldom does not report every XML 1.0 character error; supplement its structural parsing.
   const xmlCharacter = (code: number) =>
     code === 9 ||
