@@ -31,4 +31,18 @@ Ubuntu 26.04.1 LTS x64 上实际启动 Electron 44.5.1 目录包，工作台连�
 
 最终 renderer 和内核重新构建并打包至本机验收目录的 `distribution/linux-unpacked/`，再次实际启动后通过同组三路导出和取消。记录见 `distribution-test.log`，最终样张在 `pack-run-IN71sj/project/`。默认跳过的真实 Universe 获取用例已单独启用并通过。
 
-macOS 继续依照内核公布的 managedExecution 状态处理编辑与历史成果。Windows 尚无本轮真实目录包运行证据。[任务清单](tasks.md)记录已取得的验收范围；未验平台保持续做。
+### Windows 目录包验收
+
+Windows 11 Pro 25H2 x64（26200.9974）运行最终的 `win-unpacked/Scholoom.exe`，工作台通过正常启动路径连接包内独立内核。目录包由 electron-builder 26.15.3 以 `--dir --win --x64 --publish never` 构建，使用本机 Electron 44.5.1 和独立 Node 24.12.0。排版使用包内 Typst 0.14.2、本机 Quarto 1.9.37、Pandoc 3.8.3 和 MiKTeX 25.4 的 LuaHBTeX 1.22.0。工具探测也确认了 latexmk 4.87。桌面可执行文件 SHA-256 为 `9d547023d256f54152daebea0f6570c114a473c0398d7e2216ceb6c2591545d6`，包内 Typst 程序为 `bd1d7c0ac16c0740aff5d7de07e5d9614fd6d5b3a053e63256924cc3cc86f78c`。
+
+宿主和禁用网络的 Windows Sandbox（Windows 11 Enterprise x64，26100）分别运行了同一最终包，核对了桌面、Typst 及控制进程入口的散列。沙箱无默认路由，外部 TCP 探测返回网络不可达。沙箱首次冷启动超过引导等待窗口，内核日志记录 `ERR_IPC_CHANNEL_CLOSED`。离线复验先运行包内独立内核，再打开包内工作台，连接后由公开 client 调用排版、读取和显式导出。
+
+- 原生样稿 `main.typ` 使用子稿、SVG、公式和 BibLaTeX。首次编译报告缺少 `showybox 2.0.4`。宿主显式获取该版本，随后在沙箱中以其已批准缓存副本编译成功。PDF 文本含“科研结果”、包渲染出的正文和书目，字体清单确认嵌入 Windows 微软雅黑及 Typst 内置 Libertinus Serif。
+- 同一 `paper.qmd` 经 Quarto 分别使用 LaTeX 和 Typst，读回各自的成功结果与书目。LaTeX 路径从运行日志核对 LuaLaTeX，并从 `editor.tools` 核对 Quarto 版本。Typst 路径的产物同时记录 Quarto 和固定编译器版本。
+- `windows-native.pdf`、`windows-qmd-latex.pdf`、`windows-qmd-typst.pdf` 的显式导出分别与预览产物逐字节一致。另启动 `cancel.typ` 并观察到实际 Typst 进程，调用取消后任务进入 `cancelled`，该进程已退出，任务未发布产物。
+
+宿主早期运行曾出现 `controllerExit` 和 `0xC000013A`。在独立 Windows 控制台复现 Ctrl+C 使原控制进程退出并丢失停止回执。为控制进程启用 `windowsHide` 后，向同一隔离控制台发送 Ctrl+C，最终包仍能确认受管执行停止。platform 类型检查、Biome 检查通过，`playwright test -c playwright.kernel.config.ts tests/kernel/managed-commands.spec.ts --workers=1` 通过 40 项，跳过 2 项 POSIX 专用故障注入。
+
+本机证据目录为 `%LOCALAPPDATA%/Scholoom/acceptance-typst-win-20261122-145319/`。最终包位于 `final/win-unpacked/`，验证入口为 `accept.mjs`，宿主和沙箱结果分别见 `verified-host.stdout.log` 与 `guest-run-final.stdout.log`。离线网络探测见 `sandbox-fast.log`，三份 PDF、文本和字体清单见 `guest-run-final-project/`，控制台复现与修正结果见 `console-base.log` 和 `console-final-package.log`。
+
+macOS 继续依照内核公布的 managedExecution 状态处理编辑与历史成果。[任务清单](tasks.md)记录本轮验收范围。

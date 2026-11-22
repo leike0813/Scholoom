@@ -104,6 +104,8 @@ export class ManagedNode extends EventEmitter {
     super();
     this.controller = fork(new URL('./process-controller.js', import.meta.url), [], {
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      // Keep caller console signals out of the managed scope on Windows.
+      windowsHide: true,
       env: nodeEnvironment(),
       execArgv: [],
       serialization: 'json',
