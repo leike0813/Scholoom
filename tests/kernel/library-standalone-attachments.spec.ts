@@ -6,10 +6,16 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { ManualApplication } from '../../apps/kernel/dist/manual.js';
 import { LiteratureCatalog, MaterialFiles } from '../../packages/library/dist/node.js';
+import { MaterialReading } from '../../packages/material-reading/dist/material-reading.js';
 
 test('standalone material keeps identity, historical empty parent and current fulltext grouping', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-standalone-'));
-  const catalog = new LiteratureCatalog(join(root, 'profile'), () => {});
+  const catalog = new LiteratureCatalog(
+    join(root, 'profile'),
+    () => {},
+    undefined,
+    new MaterialReading(),
+  );
   await catalog.initialize();
   catalog.grant({ read: true, write: true, send: false, autoBackup: false });
   try {

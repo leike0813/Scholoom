@@ -19,6 +19,7 @@ import { libraryRecordOperations } from './library-records.js';
 import { librarySearchOperations } from './library-search.js';
 import { librarySourceSchema, strings } from './library-source-contracts.js';
 import { libraryTrashOperations } from './library-trash.js';
+import { MATERIAL_CHUNK } from './material.js';
 import { array, count, flag, id, object, page, text } from './schema.js';
 
 export * from './catalog-selection.js';
@@ -573,7 +574,11 @@ export const librarySchemas = {
   'library.readAttachment': {
     semantics: { effect: 'read', returns: 'result', waitMs: 5000 },
     params: object(
-      { attachmentId: id, offset: count, limit: { type: 'integer', minimum: 1, maximum: 262144 } },
+      {
+        attachmentId: id,
+        offset: count,
+        limit: { type: 'integer', minimum: 1, maximum: MATERIAL_CHUNK },
+      },
       ['attachmentId'],
     ),
     result: object(
@@ -721,6 +726,32 @@ export type ReadingRecord = FromSchema<typeof readingRecordSchema>;
 export type LibraryNote = LibraryOutputs['library.note']['note'];
 export type PdfInfo = FromSchema<(typeof readingSchemas)['library.pdfInfo']['result']>;
 export type PdfPageText = FromSchema<(typeof readingSchemas)['library.readPdfPage']['result']>;
+export type PdfRequest =
+  | { kind: 'info' }
+  | { kind: 'geometry'; pageIndex: number }
+  | { kind: 'text'; pageIndex: number; offset?: number; limit?: number };
+export type DocumentMethod = keyof DocumentInputs;
+export type DocumentRequest = {
+  [M in DocumentMethod]: {
+    kind: 'document';
+    format: 'epub' | 'html';
+    method: M;
+    input: Omit<DocumentInputs[M], 'attachmentId' | 'materialVersionId'>;
+  };
+}[DocumentMethod];
+export type MaterialReadingOptions<T> = {
+  signal?: AbortSignal | undefined;
+  waitForCapacity?: boolean;
+  verify?: (value: T, signal: AbortSignal) => Promise<void>;
+};
+export interface MaterialReadingPort {
+  run<T>(
+    load: (signal: AbortSignal) => Promise<ArrayBuffer>,
+    request: PdfRequest | DocumentRequest,
+    options?: MaterialReadingOptions<T>,
+  ): Promise<T>;
+  close(): Promise<void>;
+}
 const ajv = new Ajv();
 export const isCslMetadata = ajv.compile<CslMetadata>(cslMetadataSchema);
 export { librarySchemas as libraryOperations };

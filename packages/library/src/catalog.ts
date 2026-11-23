@@ -11,7 +11,9 @@ import type { FulltextInputs } from '@scholoom/protocol/library';
 import {
   type CslMetadata,
   type DocumentInputs,
+  type DocumentMethod,
   type DocumentOutputs,
+  type DocumentRequest,
   isCatalogSelectionInput,
   isCslMetadata,
   type LibraryBackup,
@@ -25,8 +27,10 @@ import {
   type LibrarySearchOutputs,
   type LibrarySource,
   type LibraryStatus,
+  type MaterialReadingPort,
   type OrganizationInputs,
   type OrganizationOutputs,
+  type PdfRequest,
   type ReadingAuthor,
   type ReadingRecord,
   type RecordReceipt,
@@ -48,10 +52,8 @@ import {
 import { mergeCollectionIds, readCollection, visibleCollectionIds } from './collection-state.js';
 import { CollectionEditor } from './collections.js';
 import { contentDirectory } from './content-files.js';
-import type { DocumentMethod, DocumentRequest } from './document-parser.js';
 import { LibraryFulltext } from './fulltext.js';
 import { MaterialFiles, type StoredMaterial } from './material-files.js';
-import { MaterialReading, type PdfRequest } from './material-reading.js';
 import { LibraryNotes } from './notes.js';
 import { OrganizationEditor } from './organization.js';
 import { RecordReceipts, requestFingerprint } from './record-receipts.js';
@@ -234,7 +236,7 @@ export class LiteratureCatalog {
     private readonly profile: string,
     private readonly notify: () => void,
     private readonly projectFiles?: ProjectMaterialPort,
-    private readonly reading = new MaterialReading(),
+    private readonly reading?: MaterialReadingPort,
   ) {
     this.directory = join(profile, 'library');
     this.materials = new MaterialFiles(this.directory);
@@ -963,7 +965,7 @@ export class LiteratureCatalog {
   }
   async ingestFormatted(
     input: LibraryInputs['library.ingest'],
-    port: FormatPort,
+    port?: FormatPort,
     authorize?: () => void,
   ): Promise<LibraryBatch> {
     authorize?.();
@@ -994,6 +996,7 @@ export class LiteratureCatalog {
       if (authorize) this.batchAuthorization.set(batch.id, authorize);
       return batch;
     }
+    if (!port) throw new OperationError('unavailable', '题录格式转换能力未装配。');
     const result = await port['editor.bibliographyConvert']({
       content: input.json,
       from: input.format,
@@ -1283,6 +1286,7 @@ export class LiteratureCatalog {
     const material = this.material(attachmentId);
     if (material.value.materialVersionId !== materialVersionId)
       throw new OperationError('contentChanged', '材料版本不同。');
+    if (!this.reading) throw new OperationError('unavailable', '材料解析能力未装配。');
     const result = await this.reading.run<T>(
       async (signal) => {
         this.check('read');
@@ -2461,7 +2465,7 @@ export class LiteratureCatalog {
     await this.trashStore.close();
     await this.noteStore.close();
     await this.analysisStore.close();
-    await this.reading.close();
+    await this.reading?.close();
     if (this.timer) clearInterval(this.timer);
     await Promise.allSettled([...this.active.values()]);
     await this.backingUp?.catch(() => {});

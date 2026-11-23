@@ -4,9 +4,13 @@ import { mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { executeDocument } from '../../packages/library/dist/document-parser.js';
 import { LiteratureCatalog } from '../../packages/library/dist/node.js';
+import { executeDocument } from '../../packages/material-reading/dist/document-parser.js';
+import { MaterialReading } from '../../packages/material-reading/dist/material-reading.js';
 import { epubFixture, htmlFixture, zipFixture } from '../document-fixture.js';
+
+const createCatalog = (profile: string) =>
+  new LiteratureCatalog(profile, () => {}, undefined, new MaterialReading());
 
 async function imported(
   catalog: LiteratureCatalog,
@@ -40,7 +44,7 @@ async function imported(
 for (const version of [2, 3] as const) {
   test(`EPUB ${version} shares canonical sections, text anchors, images and durable records without a reader`, async () => {
     const root = await mkdtemp(join(tmpdir(), 'scholoom-epub-'));
-    let catalog = new LiteratureCatalog(join(root, 'profile'), () => {});
+    let catalog = createCatalog(join(root, 'profile'));
     await catalog.initialize();
     catalog.grant({ read: true, write: true, send: false, autoBackup: false });
     try {
@@ -143,12 +147,12 @@ for (const version of [2, 3] as const) {
       ).toMatchObject({ mimeType: 'image/png' });
       const backup = await catalog.backup();
       await catalog.close();
-      catalog = new LiteratureCatalog(join(root, 'profile'), () => {});
+      catalog = createCatalog(join(root, 'profile'));
       await catalog.initialize();
       expect(catalog.readingRecord(record.id)).toEqual(edited);
       const destination = join(root, 'restored');
       await catalog.restore(backup.id, destination);
-      const restored = new LiteratureCatalog(destination, () => {});
+      const restored = createCatalog(destination);
       try {
         await restored.initialize();
         restored.grant({ read: true, write: false, send: false, autoBackup: false });
@@ -165,7 +169,7 @@ for (const version of [2, 3] as const) {
 
 test('HTML snapshots return inert structured content and only embedded raster resources', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-html-'));
-  const catalog = new LiteratureCatalog(join(root, 'profile'), () => {});
+  const catalog = createCatalog(join(root, 'profile'));
   try {
     await catalog.initialize();
     catalog.grant({ read: true, write: true, send: false, autoBackup: false });
@@ -234,7 +238,7 @@ test('HTML snapshots return inert structured content and only embedded raster re
 
 test('zero-length bookmarks before emoji remain valid while surrogate-splitting offsets fail', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-text-boundary-'));
-  const catalog = new LiteratureCatalog(join(root, 'profile'), () => {});
+  const catalog = createCatalog(join(root, 'profile'));
   try {
     await catalog.initialize();
     catalog.grant({ read: true, write: true, send: false, autoBackup: false });
@@ -268,7 +272,7 @@ test('zero-length bookmarks before emoji remain valid while surrogate-splitting 
 
 test('malformed, oversized and escaping archives fail locally and the next document still reads', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-document-invalid-'));
-  const catalog = new LiteratureCatalog(join(root, 'profile'), () => {});
+  const catalog = createCatalog(join(root, 'profile'));
   try {
     await catalog.initialize();
     catalog.grant({ read: true, write: true, send: false, autoBackup: false });

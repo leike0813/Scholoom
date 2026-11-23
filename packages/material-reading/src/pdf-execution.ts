@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import type { WrappedPdfiumModule } from '@embedpdf/pdfium';
 import { init } from '@embedpdf/pdfium';
 import { OperationError } from '@scholoom/protocol/core';
+import type { PdfRequest } from '@scholoom/protocol/library';
 import { serveMaterial } from './material-execution.js';
-import type { PdfRequest } from './material-reading.js';
 
 type SdkTask<T> = { toPromise(): Promise<T> };
 type SdkPage = { size: { width: number; height: number } };

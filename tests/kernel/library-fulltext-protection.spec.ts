@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { LiteratureCatalog } from '../../packages/library/dist/node.js';
+import { MaterialReading } from '../../packages/material-reading/dist/material-reading.js';
 import { OperationError } from '../../packages/protocol/dist/core.js';
 import type { LibrarySource } from '../../packages/protocol/dist/library.js';
 
@@ -22,7 +23,7 @@ type Library = { root: string; profile: string; catalog: LiteratureCatalog; libr
 async function openLibrary(label: string): Promise<Library> {
   const root = await mkdtemp(join(tmpdir(), `scholoom-fulltext-protection-${label}-`));
   const profile = join(root, 'profile');
-  const catalog = new LiteratureCatalog(profile, () => {});
+  const catalog = new LiteratureCatalog(profile, () => {}, undefined, new MaterialReading());
   await catalog.initialize();
   catalog.grant({ read: true, write: true, send: false, autoBackup: false });
   return { root, profile, catalog, libraryId: catalog.status().id };

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { executeDocument } from '../../packages/library/dist/document-parser.js';
+import { executeDocument } from '../../packages/material-reading/dist/document-parser.js';
 import { zipFixture } from '../document-fixture.js';
 
 function book(chapters: string[]) {

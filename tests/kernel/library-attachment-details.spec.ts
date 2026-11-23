@@ -6,11 +6,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { LiteratureCatalog, MaterialFiles } from '../../packages/library/dist/node.js';
+import { MaterialReading } from '../../packages/material-reading/dist/material-reading.js';
 import type { TrashTarget } from '../../packages/protocol/dist/library.js';
 
 test('attachment information moves atomically while the original material and request remain stable', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-attachment-details-'));
-  const catalog = new LiteratureCatalog(join(root, 'profile'), () => {});
+  const catalog = new LiteratureCatalog(
+    join(root, 'profile'),
+    () => {},
+    undefined,
+    new MaterialReading(),
+  );
   await catalog.initialize();
   catalog.grant({ read: true, write: true, send: false, autoBackup: false });
   try {

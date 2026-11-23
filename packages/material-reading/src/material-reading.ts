@@ -5,13 +5,14 @@ import {
   type ProcessReservation,
 } from '@scholoom/platform/node';
 import { type ErrorInfo, OperationError } from '@scholoom/protocol/core';
-import type { DocumentRequest } from './document-parser.js';
-import { MATERIAL_CHUNK } from './material-files.js';
+import type {
+  DocumentRequest,
+  MaterialReadingOptions,
+  MaterialReadingPort,
+  PdfRequest,
+} from '@scholoom/protocol/library';
+import { MATERIAL_CHUNK } from '@scholoom/protocol/material';
 
-export type PdfRequest =
-  | { kind: 'info' }
-  | { kind: 'geometry'; pageIndex: number }
-  | { kind: 'text'; pageIndex: number; offset?: number; limit?: number };
 type Job = { start: () => void; cancel: () => void; done: Promise<unknown> };
 
 const EXECUTION_ENTRY = new URL('./pdf-execution.js', import.meta.url);
@@ -37,7 +38,7 @@ async function readOrAbort(read: Promise<ArrayBuffer>, signal: AbortSignal): Pro
  * 串行隔离材料解析到受管计算进程：容量在读取材料快照前取得，实际进程退出并释放材料后才安排下一项。
  * 材料字节按受控引用与当前任务令牌分块取回，停止或超时等真实收尾完成再复用容量。
  */
-export class MaterialReading {
+export class MaterialReading implements MaterialReadingPort {
   private queue: Job[] = [];
   private current: Job | undefined;
   private stopped = false;
@@ -49,11 +50,7 @@ export class MaterialReading {
   run<T>(
     load: (signal: AbortSignal) => Promise<ArrayBuffer>,
     request: PdfRequest | DocumentRequest,
-    options: {
-      signal?: AbortSignal | undefined;
-      waitForCapacity?: boolean;
-      verify?: (value: T, signal: AbortSignal) => Promise<void>;
-    } = {},
+    options: MaterialReadingOptions<T> = {},
   ): Promise<T> {
     if (this.stopped)
       return Promise.reject(new OperationError('shuttingDown', '材料读取正在停止。'));

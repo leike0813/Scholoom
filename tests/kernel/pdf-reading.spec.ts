@@ -4,7 +4,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { LiteratureCatalog, MaterialReading } from '../../packages/library/dist/node.js';
+import { LiteratureCatalog } from '../../packages/library/dist/node.js';
+import { MaterialReading } from '../../packages/material-reading/dist/material-reading.js';
 import { FRAME_BUDGET, LARGE_PAGE_TEXT, largePdf } from '../fixtures/pdf-process/large-pdf.js';
 import {
   encryptedPdf,
@@ -46,7 +47,12 @@ function captureAcceptanceBudget() {
 }
 
 async function importPdf(root: string, bytes: Buffer) {
-  const catalog = new LiteratureCatalog(join(root, 'profile'), () => {});
+  const catalog = new LiteratureCatalog(
+    join(root, 'profile'),
+    () => {},
+    undefined,
+    new MaterialReading(),
+  );
   await catalog.initialize();
   catalog.grant({ read: true, write: true, send: false, autoBackup: false });
   const path = join(root, 'material.pdf');

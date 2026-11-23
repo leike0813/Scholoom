@@ -13,7 +13,12 @@ import {
   risWriterEntry,
   typstCompilerEntry,
 } from '@scholoom/editor/node';
-import { LiteratureCatalog, MaterialReading } from '@scholoom/library/node';
+import {
+  LiteratureCatalog,
+  libraryBasicHandlers,
+  libraryGrantHandlers,
+} from '@scholoom/library/node';
+import { MaterialReading } from '@scholoom/material-reading';
 import { failure, fileFingerprint, ManagedNode, ProcessAdmission } from '@scholoom/platform/node';
 import { ProgramEnvironments, ProgramRecords, ProgramRuns } from '@scholoom/programs/node';
 import {
@@ -600,6 +605,14 @@ export class ManualApplication {
       new MaterialReading(undefined, this.processes),
     );
     this.registerProjectHandlers('manual', this.foundationHandlers);
+    this.registerProjectHandlers(
+      'library-basic',
+      libraryBasicHandlers(this.library, {
+        formatPort: (context) => this.libraryFormatPort(context),
+        authorizeIngest: (context) => this.libraryBatchAuthorization(context),
+      }),
+    );
+    this.broker.register('library-admin', libraryGrantHandlers(this.library));
     this.broker.register('library-internal', {
       'library.acceptAnalysis': (input, context) => {
         const binding = context.signal && this.analysisAdmissions.get(context.signal);
@@ -1000,6 +1013,15 @@ export class ManualApplication {
     };
   }
   private readonly risWriterBasis = new WeakMap<object, string[]>();
+  private libraryFormatPort(context: CallContext) {
+    const port = this.modulePort(context, 'library');
+    return {
+      'editor.bibliographyConvert': (request: EditorInputs['editor.bibliographyConvert']) =>
+        port.call('editor.bibliographyConvert', request),
+      'editor.references': (request: EditorInputs['editor.references']) =>
+        port.call('editor.references', request),
+    };
+  }
   private checkBibliographyContext(context: CallContext): void {
     context.signal?.throwIfAborted();
     this.library.check('read');
@@ -2149,7 +2171,12 @@ export class ManualApplication {
 
   private readonly foundationHandlers: Pick<
     Handlers<BusinessInputs, BusinessOutputs>,
-    Exclude<FoundationMethod, keyof ProgramsInputs>
+    Exclude<
+      FoundationMethod,
+      | keyof ProgramsInputs
+      | keyof ReturnType<typeof libraryBasicHandlers>
+      | keyof ReturnType<typeof libraryGrantHandlers>
+    >
   > = {
     'tasks.graphs': (input, context) =>
       this.resourceOperation(
@@ -2406,9 +2433,6 @@ export class ManualApplication {
           : { kind: 'user' },
       );
     },
-    'library.importFiles': async (input) => {
-      return this.library.importFiles(input);
-    },
     'library.importProjectFiles': async (input, context) => {
       this.checkProjectScope(input.projectId, context);
       return this.library.importProjectFiles(
@@ -2416,17 +2440,8 @@ export class ManualApplication {
         context.role === 'execution' || context.principal.kind === 'agent',
       );
     },
-    'library.attachments': async (input) => {
-      return this.library.attachments(input);
-    },
-    'library.readAttachment': async (input) => {
-      return this.library.readAttachment(input);
-    },
     'library.relocateAttachment': async (input) => {
       return this.library.relocateAttachment(input);
-    },
-    'library.status': async () => {
-      return this.library.status();
     },
     'zotero.fillKeys': async (input, context) => {
       if (context.principal.kind === 'agent') this.checkExecutionContext(context);
@@ -2496,12 +2511,6 @@ export class ManualApplication {
     'library.trash': async (input) => this.library.trash(input),
     'library.trashHistory': async (input) => this.library.trashHistory(input),
     'library.trashResult': async (input) => this.library.trashResult(input),
-    'library.grant': async (input) => {
-      return this.library.grant(input);
-    },
-    'library.list': async (input) => {
-      return this.library.list(input);
-    },
     'library.search': async (input) => this.library.search(input),
     'library.searchFulltext': async (input, context) =>
       this.library.searchFulltext(
@@ -2532,34 +2541,11 @@ export class ManualApplication {
       context.signal?.throwIfAborted();
       return this.library.deleteSavedSearch(input, context.principal);
     },
-    'library.get': async (input) => {
-      return this.library.get(input.sourceId);
-    },
-    'library.ingest': async (input, context) => {
-      if (context.principal.kind === 'agent') this.checkExecutionContext(context);
-      const port = this.modulePort(context, 'library');
-      return this.library.ingestFormatted(
-        input,
-        {
-          'editor.bibliographyConvert': (request) =>
-            port.call('editor.bibliographyConvert', request),
-          'editor.references': (request) => port.call('editor.references', request),
-        },
-        this.libraryBatchAuthorization(context),
-      );
-    },
     'library.format': async (input, context) => {
       this.checkBibliographyContext(context);
-      const port = this.modulePort(context, 'library');
-      const result = await this.library.format(input, {
-        'editor.bibliographyConvert': (request) => port.call('editor.bibliographyConvert', request),
-        'editor.references': (request) => port.call('editor.references', request),
-      });
+      const result = await this.library.format(input, this.libraryFormatPort(context));
       this.checkBibliographyContext(context);
       return result;
-    },
-    'library.batch': async (input) => {
-      return this.library.batch(input);
     },
     'library.batches': async (input) => {
       return this.library.batches(input);

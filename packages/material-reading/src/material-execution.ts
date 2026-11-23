@@ -1,8 +1,7 @@
 import { type ErrorInfo, OperationError } from '@scholoom/protocol/core';
-import type { DocumentRequest } from './document-parser.js';
-import type { PdfRequest } from './material-reading.js';
+import type { DocumentRequest, PdfRequest } from '@scholoom/protocol/library';
+import { MATERIAL_CHUNK } from '@scholoom/protocol/material';
 
-const CHUNK_BYTES = 256 * 1024;
 const send = (value: object) => {
   if (process.connected) process.send?.(value);
 };
@@ -36,14 +35,14 @@ export function serveMaterial(
 
   async function fetchMaterial(input: RunFrame): Promise<ArrayBuffer> {
     const bytes = new Uint8Array(input.size);
-    for (let offset = 0; offset < input.size; offset += CHUNK_BYTES) {
+    for (let offset = 0; offset < input.size; offset += MATERIAL_CHUNK) {
       if (stopping) process.exit(0);
       bytes.set(
         await requestChunk(
           input.ref,
           input.token,
           offset,
-          Math.min(CHUNK_BYTES, input.size - offset),
+          Math.min(MATERIAL_CHUNK, input.size - offset),
         ),
         offset,
       );

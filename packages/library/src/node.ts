@@ -1,3 +1,13 @@
+export type { MaterialReadingPort } from '@scholoom/protocol/library';
+export {
+  type BasicLibraryInputs,
+  type BasicLibraryOutputs,
+  libraryBasicHandlers,
+  libraryBasicOperations,
+  libraryGrantHandlers,
+  libraryGrantOperations,
+  libraryReadOperations,
+} from './basic-operations.js';
 export { LiteratureCatalog } from './catalog.js';
 export {
   MATERIAL_CHUNK,
@@ -6,4 +16,3 @@ export {
   MaterialFiles,
   type StoredMaterial,
 } from './material-files.js';
-export { MaterialReading, type PdfRequest } from './material-reading.js';

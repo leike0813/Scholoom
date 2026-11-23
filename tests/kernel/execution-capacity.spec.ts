@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { KernelApplication } from '../../apps/kernel/dist/application.js';
 import { Harness } from '../../packages/harness/dist/node.js';
-import { MaterialReading } from '../../packages/library/dist/node.js';
+import { MaterialReading } from '../../packages/material-reading/dist/material-reading.js';
 import { ModelConfigStore } from '../../packages/models/dist/node.js';
 import {
   ManagedNode,

@@ -1,0 +1,33 @@
+{
+  "name": "@scholoom/material-reading",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/material-reading.d.ts",
+      "import": "./dist/material-reading.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@embedpdf/engines": "2.15.1",
+    "@embedpdf/models": "2.15.1",
+    "@embedpdf/pdfium": "2.15.1",
+    "@scholoom/platform": "workspace:*",
+    "@scholoom/protocol": "workspace:*",
+    "@xmldom/xmldom": "0.9.12",
+    "parse5": "8.0.1",
+    "yauzl": "3.4.0"
+  },
+  "devDependencies": {
+    "@types/yauzl": "3.4.0"
+  }
+}

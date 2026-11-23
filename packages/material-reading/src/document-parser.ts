@@ -1,28 +1,16 @@
 import { posix } from 'node:path';
 import { OperationError } from '@scholoom/protocol/core';
 import {
+  type DocumentMethod,
   type DocumentNode,
+  type DocumentRequest,
   documentNodeSchema,
-  type LibraryInputs,
   type LibraryOutputs,
 } from '@scholoom/protocol/library';
 import { DOMParser, type Node as XmlNode } from '@xmldom/xmldom';
 import { type DefaultTreeAdapterTypes, parse } from 'parse5';
 import { type Entry, fromBuffer, type ZipFile } from 'yauzl';
 
-export type DocumentMethod =
-  | 'library.documentInfo'
-  | 'library.readDocumentSection'
-  | 'library.searchDocument'
-  | 'library.readDocumentResource';
-export type DocumentRequest = {
-  [M in DocumentMethod]: {
-    kind: 'document';
-    format: 'epub' | 'html';
-    method: M;
-    input: Omit<LibraryInputs[M], 'attachmentId' | 'materialVersionId'>;
-  };
-}[DocumentMethod];
 type ParsedDocument = {
   [M in DocumentMethod]: Omit<LibraryOutputs[M], 'attachmentId' | 'materialVersionId'>;
 }[DocumentMethod];

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { LiteratureCatalog } from '../../packages/library/dist/node.js';
+import { MaterialReading } from '../../packages/material-reading/dist/material-reading.js';
 import { epubFixture, htmlFixture } from '../document-fixture.js';
 import { malformedPdf, syntheticPdf, textlessPdf } from '../pdf-fixture.js';
 
@@ -14,7 +15,12 @@ const Database = require('better-sqlite3');
 const actor = { kind: 'human', id: 'fulltext-test' } as const;
 async function open() {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-fulltext-'));
-  const catalog = new LiteratureCatalog(join(root, 'profile'), () => {});
+  const catalog = new LiteratureCatalog(
+    join(root, 'profile'),
+    () => {},
+    undefined,
+    new MaterialReading(),
+  );
   await catalog.initialize();
   catalog.grant({ read: true, write: true, send: false, autoBackup: false });
   return { root, catalog, libraryId: catalog.status().id };
@@ -229,7 +235,12 @@ test('backup excludes derived external text and original tasks, restart retains 
       await copy.close();
     }
     await catalog.close();
-    reopened = new LiteratureCatalog(join(root, 'profile'), () => {});
+    reopened = new LiteratureCatalog(
+      join(root, 'profile'),
+      () => {},
+      undefined,
+      new MaterialReading(),
+    );
     await reopened.initialize();
     expect(
       (

@@ -53,6 +53,10 @@
       "types": "./dist/library.d.ts",
       "import": "./dist/library.js"
     },
+    "./material": {
+      "types": "./dist/material.d.ts",
+      "import": "./dist/material.js"
+    },
     "./research": {
       "types": "./dist/research.d.ts",
       "import": "./dist/research.js"

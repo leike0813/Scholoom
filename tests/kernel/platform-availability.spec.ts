@@ -12,7 +12,7 @@ import { KernelApplication } from '../../apps/kernel/dist/application.js';
 import { ManagedCommands } from '../../apps/kernel/dist/commands.js';
 import { startKernelServer } from '../../apps/kernel/dist/server.js';
 import { createKernelClient } from '../../packages/client/dist/index.js';
-import { MaterialReading } from '../../packages/library/dist/node.js';
+import { MaterialReading } from '../../packages/material-reading/dist/material-reading.js';
 import {
   ManagedNode,
   ProcessAdmission,

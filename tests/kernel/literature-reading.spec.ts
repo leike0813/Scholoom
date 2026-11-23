@@ -6,11 +6,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { LiteratureCatalog } from '../../packages/library/dist/node.js';
+import { MaterialReading } from '../../packages/material-reading/dist/material-reading.js';
 import { syntheticPdf } from '../pdf-fixture.js';
 
 test('PDF reads without a window and version-bound page geometry protects annotations', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-pdf-reading-'));
-  const catalog = new LiteratureCatalog(join(root, 'profile'), () => {});
+  const catalog = new LiteratureCatalog(
+    join(root, 'profile'),
+    () => {},
+    undefined,
+    new MaterialReading(),
+  );
   try {
     await catalog.initialize();
     catalog.grant({ read: true, write: true, send: false, autoBackup: false });

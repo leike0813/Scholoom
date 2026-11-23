@@ -192,8 +192,7 @@
       "systemAdapters": [
         { "path": "src/catalog.ts", "apis": ["fs/promises"] },
         { "path": "src/material-files.ts", "apis": ["fs", "fs/promises"] },
-        { "path": "src/content-files.ts", "apis": ["fs", "fs/promises"] },
-        { "path": "src/pdf-execution.ts", "apis": ["fs/promises", "module"] }
+        { "path": "src/content-files.ts", "apis": ["fs", "fs/promises"] }
       ],
       "provides": [],
       "consumes": [
@@ -202,6 +201,16 @@
         "editor.bibliographyConvert",
         "editor.references"
       ]
+    },
+    {
+      "name": "material-reading",
+      "package": "@scholoom/material-reading",
+      "root": "packages/material-reading",
+      "sourceRoot": "src",
+      "allows": ["@scholoom/platform/node", "@scholoom/protocol"],
+      "systemAdapters": [{ "path": "src/pdf-execution.ts", "apis": ["fs/promises", "module"] }],
+      "provides": [],
+      "consumes": []
     },
     {
       "name": "projects",
@@ -473,6 +482,7 @@
         "@scholoom/broker",
         "@scholoom/client",
         "@scholoom/library/node",
+        "@scholoom/material-reading",
         "@scholoom/models",
         "@scholoom/platform",
         "@scholoom/projects/node",

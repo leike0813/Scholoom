@@ -330,6 +330,28 @@ useStatusBarItem('reading', {
 
 ## 本地文献库
 
+### 独立 Node 宿主接入
+
+从 `@scholoom/library/node` 创建 `LiteratureCatalog(profile, notify)`，等待 `initialize()`，退出时等待 `close()`。宿主显式提供自己的 profile，库使用其下的 `library/`。同一宿主应复用已打开的库实例，升级时继续打开原 profile。首次验收应使用隔离样本。
+
+宿主从同一入口取得 `libraryBasicOperations` 和 `libraryBasicHandlers(catalog)`，经 `@scholoom/broker` 注册。只读端口只绑定 `libraryReadOperations` 中的操作，读写端口另绑定 `library.ingest` 与 `library.importFiles`。需要变更库授权的宿主另行注册 `libraryGrantOperations` 和 `libraryGrantHandlers(catalog)`，只向信任的人工管理入口绑定 `library.grant`。应用业务代码持有绑定身份和范围的端口。库本身继续核对实时授权。消费者使用 `library.batch` 确认摄取结果，再使用 `library.attachments` 和 `library.readAttachment` 按返回的 `nextOffset` 获取原字节。
+
+同时注册基础操作和授权时，TypeScript 宿主可将两组操作声明合并为 `operations`，使用 `new Broker<typeof operations, BasicLibraryInputs, BasicLibraryOutputs>(operations)`。两个类型与处理器从同一 Node 入口导入。
+
+基础摄取接受 CSL JSON。Scholoom 向同一提供者注入编辑器的格式转换端口及 Agent 批次授权核对，内核另行装配 `@scholoom/material-reading` 并保留工作台文件预览的独立生命周期。基础库依然维护同一库格式、迁移历史和全文索引一致性。未装配解析器时，显式 PDF／文档解析请求返回 `unavailable`。
+
+### 独立文献库候选
+
+使用 Node 24 和 pnpm 11 运行 `pnpm library:pack <空输出目录>`。脚本在新的构建目录执行库、协议、平台和 broker 的现有构建，使用 npm 生成 tarball，并检查版本、声明、入口、许可、迁移 SQL 和原生程序执行权限。平台、架构和版本记录在输出的 `candidate.json`。Linux 原生候选需在目标 libc 上验证。旧库验证使用同一 profile 就地升级，启动迁移会保存独立的升级前数据库。
+
+使用[外部消费夹具](../tests/fixtures/standalone-library-consumer/)在仓外安装候选并验证。消费环境需按包管理器规则允许 `better-sqlite3` 的安装脚本。没有与 Node ABI、系统和架构匹配的预构建时，需准备 Node 头文件、Python 和本机 C/C++ 工具链。
+
+正式发布使用对 `@scholoom` 有发布权限且已启用 2FA 的 npm 账号。以 `SCHOOLOOM_LIBRARY_SOURCE_URL` 指定与该版本匹配且可匿名下载的源码快照，重新运行 `pnpm library:pack <空输出目录>`。四个 tarball 的 README 会附上地址。核对 `candidate.json` 中的版本、`sourceUrl`、registry 和 `public`，审批后按 protocol、platform、broker、library 的顺序向 `https://registry.npmjs.org/` 执行 `npm publish <tarball> --access public --registry=https://registry.npmjs.org/`。
+
+发布后在仓外空目录按精确版本匿名安装 `@scholoom/library` 和 `@scholoom/broker`，运行消费夹具。记录实际包来源、依赖树、平台和升级结果。
+
+### 文献库功能
+
 独立附件使用原文件摄取入口的显式`sourceId:null`创建，`library.attachments({sourceId:null})`按页浏览，可带`collectionId`缩小范围；省略导入父关系继续保留文件名候选语义。`library.editAttachment`的`changes.sourceId`传题录身份挂接、传null脱离，复用信息修订及原请求核查。挂接把独立附件活动集合并入目标题录；脱离只复制原父活动集合，不复制父标签。旧候选、附件及材料版本、阅读记录形成时来源保持；独立时形成的记录保留null。库v12→v13迁移保升级前副本并保旧对象，正文与源级分析模型不因关系整理而改变。
 
 新库附件ResourceRef携`libraryId`，共同取材和报告读前读后核对原库。历史无库身份的引用仍可解析并保留，但实际取用返回`instanceMismatch`要求核查来源；不绑定当前库，独立恢复副本也不能认领原引用。当前附件查询返回实际库身份供新引用使用。定向验证见`library-standalone-attachments.spec.ts`、原附件／资源／迁移组及`tests/fixtures/library-attachment-details/playwright.config.ts`；本片实际范围沿[交付](../openspec/changes/archive/2026-11-08-add-standalone-library-attachments/delivery.md)。

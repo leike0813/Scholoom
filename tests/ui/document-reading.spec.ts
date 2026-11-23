@@ -82,12 +82,12 @@ for (const format of ['epub', 'html'] as const) {
       assert(receipt?.sourceId);
       const material = (await client.call('library.attachments', { sourceId: receipt.sourceId }))
         .attachments[0];
-      assert(material);
+      assert(material?.libraryId);
       const reference = {
         attachmentId: material.id,
         materialVersionId: material.materialVersionId,
       };
-      const locator = { source: 'library' as const, ...reference };
+      const locator = { source: 'library' as const, libraryId: material.libraryId, ...reference };
       const descriptor = await client.call('resources.describe', { locator });
       expect(descriptor.capabilities).toMatchObject({ write: false, readingRecords: true });
       const workspace = await client.call('project.create', {

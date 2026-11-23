@@ -1,0 +1,17 @@
+{
+  "name": "scholoom-standalone-library-consumer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.10.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "smoke": "node smoke.mjs"
+  },
+  "dependencies": {
+    "@scholoom/broker": "0.1.0",
+    "@scholoom/library": "0.1.0"
+  }
+}

@@ -10,10 +10,11 @@ import {
 } from '@scholoom/platform/node';
 import { OperationError } from '@scholoom/protocol/core';
 import type { LibraryAttachment } from '@scholoom/protocol/library';
+import { MATERIAL_CHUNK } from '@scholoom/protocol/material';
 import type { ProjectMaterial } from '@scholoom/protocol/projects';
 
 export const MATERIAL_LIMIT = 128 * 1024 * 1024;
-export const MATERIAL_CHUNK = 256 * 1024;
+export { MATERIAL_CHUNK };
 export type MaterialContent = {
   path: string;
   hash: string;

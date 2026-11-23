@@ -18,7 +18,7 @@ import {
   ResourceAccess,
 } from '../../packages/editor/dist/node.js';
 import { EditorRecords, readOutput } from '../../packages/editor/dist/resources.js';
-import { MaterialReading } from '../../packages/library/dist/node.js';
+import { MaterialReading } from '../../packages/material-reading/dist/material-reading.js';
 import { fileFingerprint } from '../../packages/platform/dist/node.js';
 import { type CallContext, OperationError } from '../../packages/protocol/dist/core.js';
 import type { EditorCommandInput } from '../../packages/protocol/dist/editor.js';
