@@ -348,6 +348,8 @@ useStatusBarItem('reading', {
 
 正式发布使用对 `@scholoom` 有发布权限且已启用 2FA 的 npm 账号。以 `SCHOOLOOM_LIBRARY_SOURCE_URL` 指定与该版本匹配且可匿名下载的源码快照，重新运行 `pnpm library:pack <空输出目录>`。四个 tarball 的 README 会附上地址。核对 `candidate.json` 中的版本、`sourceUrl`、registry 和 `public`，审批后按 protocol、platform、broker、library 的顺序向 `https://registry.npmjs.org/` 执行 `npm publish <tarball> --access public --registry=https://registry.npmjs.org/`。
 
+需要在 npm 网页统一确认时，可使用 npm CLI 11.15.0 或更高版本，对同一组 tarball 执行 `npm stage publish <tarball> --access public --registry=https://registry.npmjs.org/`。等待 npm 完成检查，再由维护者在 Staged Packages 审批。首次暂存会公开 `0.0.0-stage` 占位版本。 [npm 暂存发布](https://docs.npmjs.com/staged-publishing/)
+
 发布后在仓外空目录按精确版本匿名安装 `@scholoom/library` 和 `@scholoom/broker`，运行消费夹具。记录实际包来源、依赖树、平台和升级结果。
 
 ### 文献库功能

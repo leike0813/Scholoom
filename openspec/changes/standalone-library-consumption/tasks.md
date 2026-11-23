@@ -15,8 +15,8 @@
 ## 3. 跨宿主整合与实际交付
 
 - [x] 3.1 主 Agent 核对 `pnpm check:architecture`、`pnpm typecheck` 与受影响的 `pnpm test:kernel`、`pnpm test:ui` 结果。独立审查比对领域契约、授权绑定、旧库保护、解析可选性和实际包内容。
-- [ ] 3.2 核对对应源码可公开下载，以获准的 `@scholoom` 发布身份将统一版本候选公开发布到 npm。用独立目录和隔离 profile 匿名按版本安装。经公开入口录入题录、摄取附件、关闭重开、在旧库上验证升级并逐字节对照原文件。记录真实来源、版本、平台、依赖树和各项结果，tarball 预检只作开发证据。
-- [ ] 3.3 实际执行后通过 `openspec instructions delivery --change standalone-library-consumption --json` 完成 delivery.md，记录实测、审查、平台范围和剩余事项，再更新任务状态。
+- [x] 3.2 核对对应源码可公开下载，以获准的 `@scholoom` 发布身份将统一版本候选公开发布到 npm。用独立目录和隔离 profile 匿名按版本安装。经公开入口录入题录、摄取附件、关闭重开、在旧库上验证升级并逐字节对照原文件。记录真实来源、版本、平台、依赖树和各项结果，tarball 预检只作开发证据。
+- [x] 3.3 实际执行后通过 `openspec instructions delivery --change standalone-library-consumption --json` 完成 delivery.md，记录实测、审查、平台范围和剩余事项，再更新任务状态。
 
 ## 续做入口
 
