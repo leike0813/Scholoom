@@ -555,11 +555,32 @@
       ]
     },
     {
+      "name": "agent-ui",
+      "package": "@scholoom/agent-ui",
+      "root": "packages/agent-ui",
+      "sourceRoot": "src",
+      "allows": [
+        "@scholoom/protocol/harness",
+        "@scholoom/protocol/projects",
+        "@scholoom/protocol/resources"
+      ],
+      "systemAdapters": [],
+      "provides": [],
+      "consumes": []
+    },
+    {
       "name": "desktop",
       "package": "@scholoom/desktop",
       "root": "apps/desktop",
       "sourceRoot": "src",
-      "allows": ["@scholoom/client", "@scholoom/editor", "@scholoom/kernel", "@scholoom/protocol"],
+      "allows": [
+        "@scholoom/agent-ui",
+        "@scholoom/agent-ui/styles.css",
+        "@scholoom/client",
+        "@scholoom/editor",
+        "@scholoom/kernel",
+        "@scholoom/protocol"
+      ],
       "systemAdapters": [
         {
           "path": "src/main/**",

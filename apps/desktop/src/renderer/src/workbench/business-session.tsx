@@ -1,4 +1,4 @@
-import type { ExternalStoreAdapter, ThreadMessageLike } from '@assistant-ui/react';
+import { type AgentPanelBinding, artifactStateLabel } from '@scholoom/agent-ui';
 import { type KernelClient, KernelClientError } from '@scholoom/client';
 import type {
   BusinessInputs,
@@ -25,7 +25,14 @@ import {
   workbenchInstanceId,
   writeContextDraft,
 } from './context-drafts';
-import { readDraft, draftKey as storedDraftKey, subscribeDraft, writeDraft } from './drafts';
+import {
+  draftVersion,
+  instructionDraft,
+  readDraft,
+  draftKey as storedDraftKey,
+  subscribeDraft,
+  writeDraft,
+} from './drafts';
 import { fileDocument } from './file-document';
 import { FileExplorer } from './file-explorer/Explorer';
 import { LibraryTab } from './library/LibraryTab';
@@ -34,7 +41,6 @@ import { ProjectOnboardingDialog } from './ProjectOnboarding';
 import { ProjectTrustDialog } from './ProjectTrustDialog';
 import { ProgramRunsTab } from './programs/ProgramRunsTab';
 import { ProjectControls } from './project-ui';
-import { artifactStateLabel, toThreadMessages } from './projection';
 import { ResourceView } from './ResourceView';
 import { hasReportDraft } from './reports/report-drafts';
 import {
@@ -44,6 +50,7 @@ import {
   projectTarget,
   type ResourceTarget,
   resourceKey,
+  sameResourceRef,
 } from './resource-controller';
 import { SessionList } from './SessionList';
 import { SessionSearchDialog } from './SessionSearch';
@@ -216,6 +223,7 @@ export function useBusinessSession(
       result = await client.call('workbench.watch', {
         projectId: selected.projectId,
         includeSessions: false,
+        includeCancelToken: true,
         navigationProjectIds: [
           ...new Set([selected.projectId, ...(JSON.parse(navigationKey) as string[])]),
         ].slice(0, 101),
@@ -441,7 +449,6 @@ export function useBusinessSession(
   const closeProjectOnboarding = useCallback(() => setProjectOnboardingOpen(false), []);
   const project = snapshot?.projects.find((item) => item.id === selection.projectId);
   const session = snapshot?.session;
-  const running = snapshot?.run && ['running', 'queued', 'cancelling'].includes(snapshot.run.state);
   const provider = snapshot?.provider;
   const modelOverride = session?.modelConfig;
   const effectiveModel = modelOverride?.model ?? provider?.model;
@@ -493,15 +500,17 @@ export function useBusinessSession(
     }
     configureModel(next.model || next.effort ? next : null);
   };
-  const messages = toThreadMessages(
-    [
+  const loadedMessages = snapshot?.messages;
+  const messages = useMemo(
+    () => [
       ...new Map(
-        [...earlier, ...(snapshot?.messages ?? [])].map((message) => [message.id, message]),
+        [...earlier, ...(loadedMessages ?? [])].map((message) => [message.id, message]),
       ).values(),
     ],
-    snapshot?.artifacts ?? [],
-    { run: snapshot?.run, sessionId: selection.sessionId },
+    [earlier, loadedMessages],
   );
+  const composerKey = draftKey(directory, selection.projectId, selection.sessionId || 'unsent');
+  const composerDraft = useMemo(() => instructionDraft(composerKey), [composerKey]);
   const sendDisabled =
     submittingKeys.has(contextKey) ||
     creating ||
@@ -591,29 +600,47 @@ export function useBusinessSession(
       setSubmittingKeys(new Set(submitting.current));
     }
   };
-  const adapter: ExternalStoreAdapter<ThreadMessageLike> = {
+  const sendAnnotations =
+    !sendDisabled && contextItems.some((item) => item.comment?.trim())
+      ? () => sendInstruction('请处理附加材料中的批注', true)
+      : undefined;
+  const cancelToken = snapshot?.cancelToken;
+  const nextBefore = snapshot?.nextBefore;
+  const connection = delegationConnection.current;
+  const isCurrent = () =>
+    selectedRef.current === selection && delegationConnection.current === connection;
+  const agent: AgentPanelBinding = {
+    key: composerKey,
+    sessionId: selection.sessionId,
+    draft: composerDraft,
     messages,
-    convertMessage: (message) => message,
-    isRunning: !!running,
-    isDisabled: creating || !!session?.archived,
-    isSendDisabled: sendDisabled,
-    onNew: async (message) => {
-      const rawText = message.content
-        .filter((part) => part.type === 'text')
-        .map((part) => (part.type === 'text' ? part.text : ''))
-        .join('\n');
-      try {
-        await sendInstruction(rawText);
-      } catch (reason) {
-        const key = draftKey(directory, selection.projectId, selection.sessionId);
-        writeDraft(key, [readDraft(key), rawText].filter(Boolean).join('\n'));
-        throw reason;
-      }
-    },
-    onCancel: async () => {
-      if (session)
-        await call('session.cancel', { projectId: selection.projectId, sessionId: session.id });
-    },
+    artifacts: snapshot?.artifacts,
+    run: snapshot?.run,
+    inputDisabled: creating || !!session?.archived,
+    send: sendDisabled ? undefined : sendInstruction,
+    sendWithoutText: sendAnnotations,
+    cancel:
+      cancelToken && session && phase === 'connected'
+        ? async () => {
+            if (!isCurrent()) throw new Error('当前会话已变化。');
+            await call('session.cancel', { ...selection, cancelToken });
+          }
+        : undefined,
+    loadEarlier:
+      nextBefore && client && !earlierComplete && phase === 'connected'
+        ? async () => {
+            if (!isCurrent()) return;
+            const page = await call('workbench.snapshot', {
+              ...selection,
+              includeSessions: false,
+              before: earlier[0]?.id ?? nextBefore,
+              limit: 50,
+            });
+            if (!isCurrent()) return;
+            setEarlier((current) => [...page.messages, ...current]);
+            setEarlierComplete(!page.nextBefore);
+          }
+        : undefined,
   };
   const createSession = (projectId = selectedRef.current.projectId) => {
     if (creating) return;
@@ -637,6 +664,12 @@ export function useBusinessSession(
     if (!client || client.getSnapshot().phase !== 'connected') throw new Error('需连接内核。');
     const selected = selectedRef.current;
     const resource = await client.call('resources.describe', { locator: ref });
+    if (
+      !sameResourceRef(resource.ref, ref) ||
+      !resource.capabilities.read ||
+      resource.unavailableReason
+    )
+      throw new Error(resource.unavailableReason ?? '当前无权读取该成果。');
     if (selected === selectedRef.current && stillCurrent())
       setResourceTarget({ locator: resource.ref, name: resource.name, openMode: 'permanent' });
   };
@@ -658,10 +691,6 @@ export function useBusinessSession(
       ? { delegations: { ...delegationAccess, revision: delegationRevision } }
       : {}),
     contextItems,
-    sendAnnotations:
-      !sendDisabled && contextItems.some((item) => item.comment?.trim())
-        ? () => sendInstruction('请处理附加材料中的批注', true)
-        : undefined,
     publishContext,
     contextError: contextReadError || contextError,
     appendContextItems,
@@ -773,10 +802,14 @@ export function useBusinessSession(
             client.call('files.resolve', { projectId: selection.projectId, fileIds }),
         }
       : {}),
-    openMessageResource: openLibraryResource,
+    openMessageResource: async (ref) => {
+      if (!isCurrent()) throw new Error('当前会话已变化。');
+      await openLibraryResource(ref, isCurrent);
+    },
     openMessageFile: async (path, fileId) => {
       if (!client || phase !== 'connected') throw new Error('内核未连接。');
-      const selected = selectedRef.current;
+      if (!isCurrent()) throw new Error('当前会话已变化。');
+      const selected = selection;
       let target = { projectId: selected.projectId, path, ...(fileId ? { fileId } : {}) };
       if (fileId) {
         const location = (
@@ -785,7 +818,7 @@ export function useBusinessSession(
         if (location?.state !== 'present') throw new Error('材料已回收或缺失，请先核查当前位置。');
         target = { ...target, path: location.path };
       }
-      if (selected === selectedRef.current) setFile(target);
+      if (isCurrent()) setFile(target);
     },
     fileRevision: snapshot?.fileRevision ?? 0,
     ...(taskState.port
@@ -862,7 +895,7 @@ export function useBusinessSession(
           },
         }
       : {}),
-    adapter,
+    agent,
     executionContext: {
       project: project?.name ?? '正在读取项目',
       model: effectiveModel ?? '模型未就绪',
@@ -887,7 +920,7 @@ export function useBusinessSession(
       onModelChange: changeModel,
       onEffortChange: changeEffort,
     },
-    draftKey: draftKey(directory, selection.projectId, selection.sessionId || 'unsent'),
+    draftKey: composerKey,
     ...(resourceTarget ? { resourceTarget } : {}),
     resolveResource: async (target) => {
       if (!client || phase !== 'connected') throw new Error('内核未连接。');
@@ -941,7 +974,7 @@ export function useBusinessSession(
           directory={directory}
           target={target}
           onOpenResource={(next) => setResourceTarget(next)}
-          composerKey={draftKey(directory, selection.projectId, selection.sessionId || 'unsent')}
+          composerKey={composerKey}
           enabled={phase === 'connected'}
           viewId={viewId}
           mode={mode ?? 'source'}
@@ -1125,6 +1158,9 @@ export function useBusinessSession(
                     disabled={!!session?.archived}
                     onClick={() =>
                       safe(async () => {
+                        if (selectedRef.current !== selection) return;
+                        const draft = draftKey(directory, recovered.projectId, recovered.sessionId);
+                        const version = draftVersion(draft);
                         const receipt = await call('session.send', recovered);
                         confirmContextDraft(
                           draftKey(
@@ -1135,8 +1171,11 @@ export function useBusinessSession(
                           ),
                           recovered.contextItems ?? [],
                         );
-                        const draft = draftKey(directory, recovered.projectId, recovered.sessionId);
-                        if (readDraft(draft).trim() === recovered.text) writeDraft(draft, '');
+                        if (
+                          draftVersion(draft) === version &&
+                          readDraft(draft).trim() === recovered.text
+                        )
+                          writeDraft(draft, '');
                         const key = draftKey(
                           directory,
                           recovered.projectId,
@@ -1274,31 +1313,6 @@ export function useBusinessSession(
     ...(phase === 'connected' && snapshot && !creating
       ? { createSession: () => createSession() }
       : {}),
-    cancel:
-      running && session
-        ? () =>
-            safe(() =>
-              call('session.cancel', { projectId: selection.projectId, sessionId: session.id }),
-            )
-        : undefined,
-    loadEarlier:
-      snapshot?.nextBefore && client && !earlierComplete
-        ? () =>
-            safe(async () => {
-              const selected = selectedRef.current;
-              const before = earlier[0]?.id ?? snapshot.nextBefore;
-              const page = await call('workbench.snapshot', {
-                projectId: selection.projectId,
-                sessionId: selection.sessionId,
-                includeSessions: false,
-                ...(before ? { before } : {}),
-                limit: 50,
-              });
-              if (selected !== selectedRef.current) return;
-              setEarlier((current) => [...page.messages, ...current]);
-              setEarlierComplete(!page.nextBefore);
-            })
-        : undefined,
     materials: materials,
     selectedMaterials: materials,
     toggleMaterial: (path) => {

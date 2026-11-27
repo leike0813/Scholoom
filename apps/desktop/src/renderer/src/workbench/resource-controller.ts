@@ -44,38 +44,7 @@ export const resourceSourceLabels: Record<ResourceRef['source'], string> = {
   render: '排版产物',
 };
 
-export function sameResourceRef(left: ResourceRef, right: ResourceRef): boolean {
-  if (left.source === 'analysis')
-    return (
-      right.source === 'analysis' &&
-      left.libraryId === right.libraryId &&
-      left.analysisId === right.analysisId &&
-      left.revision === right.revision &&
-      left.role === right.role
-    );
-  if (left.source === 'note')
-    return (
-      right.source === 'note' && left.libraryId === right.libraryId && left.noteId === right.noteId
-    );
-  if (left.source === 'project')
-    return (
-      right.source === 'project' &&
-      left.projectId === right.projectId &&
-      left.fileId === right.fileId
-    );
-  if (left.source === 'library')
-    return (
-      right.source === 'library' &&
-      left.libraryId === right.libraryId &&
-      left.attachmentId === right.attachmentId &&
-      left.materialVersionId === right.materialVersionId
-    );
-  return (
-    right.source === 'render' &&
-    left.projectId === right.projectId &&
-    left.outputId === right.outputId
-  );
-}
+export { sameResourceRef } from '@scholoom/protocol/resources';
 
 export function resourceKey(target: ResourceTarget): string {
   const ref = target.locator;

@@ -158,21 +158,6 @@ export function IconSplit() {
   );
 }
 
-export function IconSend() {
-  return (
-    <Svg>
-      <path
-        d="M8 13V3M3.5 7.5 8 3l4.5 4.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
 export function IconMore() {
   return (
     <Svg>

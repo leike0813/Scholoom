@@ -34,6 +34,7 @@
     "@embedpdf/react-pdf-viewer": "2.15.1",
     "@headless-tree/core": "1.8.0",
     "@headless-tree/react": "1.8.0",
+    "@scholoom/agent-ui": "workspace:*",
     "@scholoom/client": "workspace:*",
     "@scholoom/editor": "workspace:*",
     "@scholoom/kernel": "workspace:*",

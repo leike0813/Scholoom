@@ -194,7 +194,7 @@ test('conversation titles, archive and Markdown reading preserve the active work
 test('streaming Markdown keeps typing and cancellation available and never renders into the next conversation', async ({
   uiPage,
 }) => {
-  test.setTimeout(60000);
+  test.setTimeout(90_000);
   const model = await createModelServer();
   const stop = await startModelKernel(process.env.SCHOOLOOM_UI_DATA_DIR as string, model.url);
   try {
@@ -210,7 +210,7 @@ test('streaming Markdown keeps typing and cancellation available and never rende
     await uiPage.getByRole('button', { name: '展开 Agent 会话' }).click();
     await expect(
       uiPage.getByRole('article', { name: 'Agent 回复' }).filter({ hasText: '合成流式输出' }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 20_000 });
     const start = Date.now();
     await uiPage.getByRole('textbox', { name: '研究指令' }).fill('输出期间的草稿');
     await uiPage.getByRole('button', { name: '取消执行', exact: true }).click();

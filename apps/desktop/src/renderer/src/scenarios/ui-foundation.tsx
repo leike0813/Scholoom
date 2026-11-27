@@ -1,11 +1,12 @@
-import type { AppendMessage, ThreadMessageLike } from '@assistant-ui/react';
+import type { Message } from '@scholoom/protocol';
 import { useState } from 'react';
+import { instructionDraft } from '../workbench/drafts';
 import { Workbench } from '../workbench/Workbench';
 
 const MATERIALS = ['研究计划.md', '示例论文.pdf'] as const;
 const INITIAL_STATE: {
   selectedMaterials: readonly string[];
-  messages: readonly ThreadMessageLike[];
+  messages: readonly Message[];
 } = {
   selectedMaterials: [MATERIALS[0]],
   messages: [],
@@ -13,21 +14,27 @@ const INITIAL_STATE: {
 
 export default function UiFoundationScenario() {
   const [state, setState] = useState(INITIAL_STATE);
+  const [key] = useState(() => `sample:${crypto.randomUUID()}`);
+  const [draft] = useState(() => instructionDraft(key));
 
-  const onNew = async (message: AppendMessage) => {
-    if (message.content.length !== 1 || message.content[0]?.type !== 'text') {
-      throw new Error('The UI sample accepts text instructions only.');
-    }
-    const instruction = message.content[0].text.trim();
+  const send = async (text: string) => {
+    const instruction = text.trim();
     if (!instruction) return;
+    const common = {
+      sessionId: key,
+      state: 'complete' as const,
+      createdAt: new Date().toISOString(),
+      materials: [],
+    };
     setState((current) => ({
       ...current,
       messages: [
-        { id: crypto.randomUUID(), role: 'user', content: instruction },
+        { ...common, id: crypto.randomUUID(), role: 'user', text: instruction },
         {
+          ...common,
           id: crypto.randomUUID(),
           role: 'assistant',
-          content: `示例响应\n材料：${current.selectedMaterials.join('、') || '未附加材料'}\n目标：把指令拆成可检验的子问题。\n证据：标出材料中的对应章节或页码。\n待确认：列出需要补充说明的部分。`,
+          text: `示例响应\n材料：${current.selectedMaterials.join('、') || '未附加材料'}\n目标：把指令拆成可检验的子问题。\n证据：标出材料中的对应章节或页码。\n待确认：列出需要补充说明的部分。`,
         },
       ],
     }));
@@ -52,10 +59,12 @@ export default function UiFoundationScenario() {
               : [...current.selectedMaterials, name],
           }));
         },
-        adapter: {
+        agent: {
+          key,
+          sessionId: key,
+          draft,
           messages: state.messages,
-          onNew,
-          convertMessage: (message) => message,
+          send,
         },
         reset: () => setState(INITIAL_STATE),
       }}

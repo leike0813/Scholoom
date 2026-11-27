@@ -57,8 +57,14 @@ test('standalone sessions accept, observe, cancel and reopen without a project c
     expect(await initial.next()).toMatchObject({ done: false, value: { ...scope } });
     await initial.return?.();
     expect(await initial.next()).toMatchObject({ done: true });
-    expect((await harness.callSession('session.snapshot', scope)).run?.state).toBe('running');
-    await harness.callSession('session.cancel', scope);
+    const running = await harness.callSession('session.snapshot', scope);
+    expect(running.run?.state).toBe('running');
+    const cancelToken = running.cancelToken;
+    expect(cancelToken).toBeTruthy();
+    await harness.callSession('session.cancel', {
+      ...scope,
+      ...(cancelToken ? { cancelToken } : {}),
+    });
     await expect
       .poll(async () => (await harness.callSession('session.snapshot', scope)).run?.state)
       .toBe('cancelled');
@@ -74,11 +80,18 @@ test('standalone sessions accept, observe, cancel and reopen without a project c
     expect(await harness.callSession('session.send', instruction)).toEqual(receipt);
     expect(model.requests).toHaveLength(1);
     model.release();
+    model.hold = true;
     const second = await harness.callSession('session.send', {
       ...instruction,
       instructionId: randomUUID(),
       text: 'MODEL_CHAT a new direction',
     });
+    await expect.poll(() => model.requests.length, { timeout: 20_000 }).toBe(2);
+    await expect(
+      harness.callSession('session.cancel', { ...scope, ...(cancelToken ? { cancelToken } : {}) }),
+    ).rejects.toMatchObject({ code: 'instanceMismatch' });
+    expect((await harness.callSession('session.snapshot', scope)).run?.state).toBe('running');
+    model.release();
     await expect
       .poll(async () => (await harness.callSession('session.snapshot', scope)).run?.state, {
         timeout: 20_000,

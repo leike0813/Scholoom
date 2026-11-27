@@ -1,11 +1,11 @@
 import { useAuiState } from '@assistant-ui/react';
-import type { Artifact, Message, ResourceRef, Run } from '@scholoom/protocol';
+import { graphPrompt, graphResults, graphStateLabel } from '@scholoom/agent-ui';
+import type { Message, ResourceRef, Run } from '@scholoom/protocol';
 import { createContext, useContext, useState } from 'react';
 import { AnalysisSave } from './AnalysisSave';
 import { analysisRoleLabels } from './analysis-labels';
 import { ContextItemLocation } from './ContextItemLocation';
 import { MarkdownText } from './MarkdownText';
-import { graphPrompt, graphResults, graphStateLabel } from './projection';
 import { resourceSourceLabels } from './resource-controller';
 import type { WorkbenchSession } from './session';
 
@@ -20,7 +20,7 @@ const graphRoleLabels: Record<string, string> = {
 export const MessageFiles = createContext<{
   documentKey: string;
   openFile: WorkbenchSession['openMessageFile'];
-  openResource?: ((ref: ResourceRef) => Promise<void>) | undefined;
+  openResource?: WorkbenchSession['openMessageResource'];
   analysisSave?: WorkbenchSession['analysisSave'];
 }>({ documentKey: '', openFile: undefined });
 
@@ -151,51 +151,6 @@ export function GraphRunContent({ run }: { run: Run }) {
       {error ? <p role="alert">{error}</p> : null}
     </section>
   );
-}
-
-export function MessageArtifacts() {
-  const artifacts = useAuiState((state) => state.message.metadata.custom.artifacts) as
-    | readonly Artifact[]
-    | undefined;
-  const { openFile } = useContext(MessageFiles);
-  const [error, setError] = useState('');
-  const open = async (artifact: Artifact) => {
-    setError('');
-    try {
-      await openFile?.(artifact.location?.path ?? artifact.path, artifact.fileId);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '成果无法打开。');
-    }
-  };
-  return artifacts?.length ? (
-    <section aria-label="本轮成果">
-      {artifacts.map((artifact) => (
-        <div className="artifact-card" key={`${artifact.runId}:${artifact.path}`}>
-          <div className="artifact-card__info">
-            <span className="artifact-card__name" title={artifact.path}>
-              {artifact.path.split('/').pop() ?? artifact.path}
-            </span>
-            <span className="artifact-card__path" title={artifact.path}>
-              {artifact.location?.path ?? artifact.path}
-            </span>
-          </div>
-          <button
-            type="button"
-            className="btn"
-            aria-label={`打开成果 ${artifact.path}`}
-            disabled={!openFile || (!!artifact.location && artifact.location.state !== 'present')}
-            onClick={() => void open(artifact)}
-          >
-            打开成果
-          </button>
-          {artifact.location?.state === 'trashed' ? (
-            <span className="artifact-card__note">已回收，可在回收站恢复</span>
-          ) : null}
-        </div>
-      ))}
-      {error ? <p role="alert">{error}</p> : null}
-    </section>
-  ) : null;
 }
 
 export function MessageContent({ text }: { text: string }) {

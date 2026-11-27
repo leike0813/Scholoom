@@ -50,14 +50,6 @@ const realSource: Omit<WorkbenchSession, 'status' | 'connection'> = {
   materials: [],
   selectedMaterials: [],
   toggleMaterial: () => {},
-  adapter: {
-    messages: [],
-    isSendDisabled: true,
-    onNew: async () => {
-      throw new Error('Kernel is not connected.');
-    },
-    convertMessage: (message) => message,
-  },
 };
 
 function toErrorInfo(error: unknown): ErrorInfo {

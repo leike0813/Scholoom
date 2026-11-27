@@ -3,25 +3,41 @@
  * 退回内存草稿，界面行为不变，仅不再跨刷新保留。
  */
 const prefix = 'scholoom.draft.v1:';
-const memory = new Map<string, string>();
+const memory = new Map<string, { text: string; version: number }>();
 const listeners = new Map<string, Set<() => void>>();
+
+export function instructionDraft(key: string) {
+  return {
+    read: () => readDraft(key),
+    version: () => draftVersion(key),
+    write: (text: string) => {
+      writeDraft(key, text);
+    },
+    subscribe: (listener: () => void) => subscribeDraft(key, listener),
+  };
+}
 
 export const draftKey = (...parts: readonly (string | undefined)[]): string =>
   parts.map((part) => part ?? '-').join('|');
 
 export function readDraft(key: string): string {
-  if (memory.has(key)) return memory.get(key) ?? '';
+  const draft = memory.get(key);
+  if (draft) return draft.text;
   try {
-    return window.localStorage.getItem(prefix + key) ?? memory.get(key) ?? '';
+    return window.localStorage.getItem(prefix + key) ?? '';
   } catch {
-    return memory.get(key) ?? '';
+    return '';
   }
+}
+
+export function draftVersion(key: string): number {
+  return memory.get(key)?.version ?? 0;
 }
 
 /** Returns only whether this localStorage operation succeeded, not disk durability. */
 export function writeDraft(key: string, text: string): boolean {
   const previous = readDraft(key);
-  memory.set(key, text);
+  memory.set(key, { text, version: draftVersion(key) + Number(previous !== text) });
   let localStorageWritten = false;
   try {
     if (text) window.localStorage.setItem(prefix + key, text);

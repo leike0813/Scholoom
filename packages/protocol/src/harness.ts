@@ -115,7 +115,7 @@ export const harnessOperations = {
   },
   'session.cancel': {
     semantics: { effect: 'write', returns: 'result', waitMs: 5000 },
-    params: object(session, ['projectId', 'sessionId']),
+    params: object({ ...session, cancelToken: id }, ['projectId', 'sessionId']),
     result: ok,
   },
 } as const;

@@ -17,6 +17,7 @@ const scope = {
   before: id,
   limit: page,
   includeSessions: flag,
+  includeCancelToken: flag,
   navigationProjectIds: { type: 'array', items: id, maxItems: 101, uniqueItems: true },
 } as const;
 

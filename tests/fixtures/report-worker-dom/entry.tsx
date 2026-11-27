@@ -26,7 +26,6 @@ const session: WorkbenchSession = {
   materials: [],
   selectedMaterials: [],
   toggleMaterial: () => {},
-  adapter: { messages: [], onNew: async () => {}, convertMessage: (m) => m },
   resourceTarget: {
     locator: {
       source: 'project',

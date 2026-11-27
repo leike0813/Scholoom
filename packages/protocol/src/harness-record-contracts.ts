@@ -82,6 +82,7 @@ export const harnessSnapshotSchema = object(
     session: sessionSchema,
     messages: array(messageSchema),
     run: runSchema,
+    cancelToken: id,
     artifacts: array(artifactSchema),
     nextBefore: id,
   },

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -81,18 +82,29 @@ export function packWorkspaceCandidate({ usage, roots, sourceUrlVariable, versio
         cpSync(join(packageSource, file), join(build, file), { recursive: true });
       }
     }
-    for (const dependency of Object.keys({
-      ...manifest.dependencies,
-      ...manifest.devDependencies,
-      '@types/node': true,
-    })) {
+    const peerDependencies = manifest.peerDependencies ?? {};
+    const dependencyNames = new Set([
+      ...Object.keys(manifest.dependencies),
+      ...Object.keys(manifest.devDependencies ?? {}),
+      ...Object.keys(peerDependencies),
+      '@types/node',
+    ]);
+    if (peerDependencies.react) {
+      dependencyNames.add('@types/react');
+      dependencyNames.add('@types/react-dom');
+    }
+    for (const dependency of dependencyNames) {
       const linked = join(build, 'node_modules', dependency);
       mkdirSync(dirname(linked), { recursive: true });
+      const packageDependency = join(packageSource, 'node_modules', dependency);
       const target = internal(dependency)
         ? join(stage, 'packages', dependency.slice('@scholoom/'.length))
-        : dependency === '@types/node'
-          ? join(root, 'node_modules', dependency)
-          : join(packageSource, 'node_modules', dependency);
+        : existsSync(packageDependency)
+          ? packageDependency
+          : dependency in peerDependencies || dependency.startsWith('@types/')
+            ? join(root, 'node_modules', dependency)
+            : packageDependency;
+      assert(existsSync(target), `Missing ${dependency} for ${name}.`);
       symlinkSync(realpathSync(target), linked, 'junction');
     }
 
@@ -155,7 +167,8 @@ export function packWorkspaceCandidate({ usage, roots, sourceUrlVariable, versio
       assert(tar('-xOf', tarball, 'package/README.md').includes(sourceUrl));
     }
     for (const entry of Object.values(packed.exports)) {
-      for (const path of [entry.import, entry.types]) {
+      const paths = typeof entry === 'string' ? [entry] : [entry.import, entry.types];
+      for (const path of paths) {
         assert(files.has(`package/${path.slice(2)}`), `Missing ${name} export ${path}`);
       }
     }

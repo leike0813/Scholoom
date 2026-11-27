@@ -1,6 +1,6 @@
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
+import { toolCallView, toolStateDot, toolStateLabel } from '@scholoom/agent-ui';
 import { useState } from 'react';
-import { toolCallView, toolStateDot, toolStateLabel } from '../projection';
 import { DelegationCall } from './DelegationCall';
 
 const actionLabels: Record<string, string> = {

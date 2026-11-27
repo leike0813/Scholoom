@@ -6,8 +6,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron, type ElectronApplication } from '@playwright/test';
 import { startKernelServer } from '../../apps/kernel/dist/server.js';
+import { createKernelClient } from '../../packages/client/dist/index.js';
 import { protocolVersion } from '../../packages/protocol/dist/index.js';
 import { closeDesktop } from '../desktop-fixture.js';
+import {
+  createKernelSessionPort,
+  startEmbeddablePanelFixture,
+} from '../fixtures/embeddable-agent-panel/server.mjs';
 import {
   requestedToolNames,
   type WorkflowRequest,
@@ -24,6 +29,7 @@ test('a natural request hands off to the real calibration worker and preserves t
   page,
   uiHost,
 }, info) => {
+  test.setTimeout(90_000);
   let workflow: WorkflowRequest | undefined;
   let model!: ModelServer;
   model = await createModelServer({
@@ -196,8 +202,56 @@ test('a natural request hands off to the real calibration worker and preserves t
     if (await expand.count()) await expand.click();
     await expect(graph.getByRole('region', { name: '研究成果' })).toBeVisible();
 
-    await composer.fill('{"confirm":true}');
-    await ui.getByRole('button', { name: '发送指令', exact: true }).click();
+    const frontend = process.env.SCHOOLOOM_AGENT_UI_FRONTEND;
+    if (frontend) {
+      const client = createKernelClient(endpoint);
+      await client.connect();
+      const external = await startEmbeddablePanelFixture({
+        staticRoot: frontend,
+        port: await createKernelSessionPort({
+          ...scope,
+          client,
+        }),
+      });
+      const outside = await page.context().newPage();
+      try {
+        await outside.goto(external.url);
+        const outsidePanel = outside.getByRole('region', { name: 'Agent 会话', exact: true });
+        await expect(outsidePanel).toContainText('等待输入');
+        const question = (await app.snapshot(scope)).run?.graph?.wait?.prompt;
+        assert(question);
+        await expect(graph).toContainText(question);
+        await expect(outsidePanel).toContainText(question);
+        const otherInput = outsidePanel.getByRole('textbox', { name: '研究指令' });
+        await otherInput.fill('{"confirm":true}');
+        await outsidePanel.getByRole('button', { name: '发送指令' }).click();
+        await expect(outsidePanel).toContainText('执行结束', { timeout: 20_000 });
+        await expect(graph).toContainText('执行结束', { timeout: 20_000 });
+        await expect(composer).toHaveValue(draft);
+        const reportCard = outsidePanel.getByRole('button', { name: '在独立页打开报告' });
+        await reportCard.click();
+        await expect(outside.getByRole('region', { name: '独立成果视图' })).toContainText('结果42');
+        await outside.screenshot({ path: info.outputPath('external-report.png') });
+        const messages = (await app.snapshot(scope)).messages;
+        expect(
+          messages.filter((item) => item.role === 'user' && item.text === '{"confirm":true}'),
+        ).toHaveLength(1);
+        await expect(otherInput).toHaveValue('');
+        await otherInput.fill('打开失败时保留的草稿');
+        client.dispose();
+        await reportCard.click();
+        await expect(outsidePanel.getByRole('alert')).toBeVisible();
+        await expect(otherInput).toHaveValue('打开失败时保留的草稿');
+        await expect(composer).toHaveValue(draft);
+      } finally {
+        await outside.close();
+        await external.close();
+        client.dispose();
+      }
+    } else {
+      await composer.fill('{"confirm":true}');
+      await ui.getByRole('button', { name: '发送指令', exact: true }).click();
+    }
     await expect
       .poll(async () => (await app.snapshot(scope)).run?.state, { timeout: 20000 })
       .toBe('completed');

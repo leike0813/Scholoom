@@ -1,0 +1,21 @@
+{
+  "name": "scholoom-agent-ui-consumer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@scholoom/agent-ui": "0.1.0-agent-ui.0",
+    "@scholoom/protocol": "0.1.0-agent-ui.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2",
+    "vite": "7.3.6"
+  }
+}

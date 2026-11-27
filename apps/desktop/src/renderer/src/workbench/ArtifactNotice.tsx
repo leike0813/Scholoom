@@ -1,6 +1,6 @@
 import type { Artifact } from '@scholoom/protocol';
 import { useState } from 'react';
-import { artifactStateLabel } from './projection';
+import { artifactStateLabel } from '@scholoom/agent-ui';
 
 export function ArtifactNotice({
   artifact,

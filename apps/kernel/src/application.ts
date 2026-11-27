@@ -985,12 +985,12 @@ export class KernelApplication extends ManualApplication {
     this.research.releaseProject(projectId);
   }
   async snapshot(input: BusinessParams<'workbench.snapshot'>): Promise<WorkbenchSnapshot> {
-    const { navigationProjectIds: _navigationProjectIds, ...scope } = input;
+    const { navigationProjectIds: _navigationProjectIds, includeCancelToken, ...scope } = input;
     const port = this.modulePort(
       { moduleId: 'kernel', role: 'host', principal: { kind: 'system', id: 'projection' } },
       'kernel',
     );
-    return {
+    const snapshot: WorkbenchSnapshot = {
       revision: this.revision,
       provider: await port.call('models.status', {}),
       projects: await port.call('projects.list', {}),
@@ -999,6 +999,8 @@ export class KernelApplication extends ManualApplication {
         : {}),
       ...(await port.call('harness.snapshot', scope)),
     };
+    if (!includeCancelToken) delete snapshot.cancelToken;
+    return snapshot;
   }
 
   readonly handlers: Pick<Handlers<BusinessInputs, BusinessOutputs>, RuntimeMethod> = {

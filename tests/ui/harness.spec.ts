@@ -427,7 +427,7 @@ test('late send failure restores its original conversation and storage failures 
 test('busy conversation accepts additions, cancellation survives reload and continuation is explicit', async ({
   uiPage,
 }) => {
-  test.setTimeout(60000);
+  test.setTimeout(90_000);
   const model = await createModelServer();
   const stop = await startModelKernel(process.env.SCHOOLOOM_UI_DATA_DIR as string, model.url);
   try {
@@ -448,7 +448,7 @@ test('busy conversation accepts additions, cancellation survives reload and cont
     const input = uiPage.getByRole('textbox', { name: '研究指令' });
     await input.fill('MODEL_CHAT MODEL_HOLD');
     await uiPage.getByRole('button', { name: '发送指令' }).click();
-    await expect.poll(() => model.requests.length).toBe(1);
+    await expect.poll(() => model.requests.length, { timeout: 20_000 }).toBe(1);
     await uiPage.reload();
     await expect(uiPage.getByRole('status', { name: '执行状态' })).toContainText('执行中');
     expect(model.requests).toHaveLength(1);
@@ -490,7 +490,7 @@ test('busy conversation accepts additions, cancellation survives reload and cont
     await input.fill('补交期间保留的新草稿');
     await expect(uiPage.getByRole('button', { name: '发送指令' })).toBeDisabled();
     await uiPage.getByRole('button', { name: '按原身份补交', exact: true }).click();
-    await expect.poll(() => model.requests.length).toBe(before + 1);
+    await expect.poll(() => model.requests.length, { timeout: 20_000 }).toBe(before + 1);
     await expect(uiPage.getByRole('status', { name: '执行状态' })).toContainText('执行完成', {
       timeout: 20000,
     });

@@ -4,6 +4,11 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "noEmit": true,
+    "paths": {
+      "@scholoom/agent-ui": ["./packages/agent-ui/dist/index.d.ts"],
+      "@scholoom/protocol": ["./packages/protocol/dist/index.d.ts"],
+      "@scholoom/protocol/*": ["./packages/protocol/dist/*.d.ts"]
+    },
     "types": ["node"]
   },
   "include": ["playwright*.config.ts", "tests/**/*.ts", "scripts/**/*.ts"],

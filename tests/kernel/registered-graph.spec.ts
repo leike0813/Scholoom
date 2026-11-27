@@ -285,9 +285,20 @@ for (const boundary of [
         return;
       }
       if (boundary !== 'lost-wait' && boundary !== 'lost-wait-ack') {
+        const waitingBefore = await app.snapshot({ ...scope, includeCancelToken: true });
+        const cancelToken = waitingBefore.cancelToken;
+        assert(cancelToken);
+        expect((await app.snapshot(scope)).cancelToken).toBeUndefined();
         const ambiguous = { ...first, instructionId: randomUUID(), text: 'Maybe later.' };
         await app.harness.send(ambiguous);
         await expect.poll(async () => (await app.snapshot(scope)).run?.state).toBe('waiting');
+        const waitingAgain = await app.snapshot({ ...scope, includeCancelToken: true });
+        expect(waitingAgain.run?.graph?.wait?.waitId).toBe(waitingBefore.run?.graph?.wait?.waitId);
+        expect(waitingAgain.cancelToken).toBeTruthy();
+        expect(waitingAgain.cancelToken).not.toBe(cancelToken);
+        await expect(app.call('session.cancel', { ...scope, cancelToken })).rejects.toMatchObject({
+          code: 'instanceMismatch',
+        });
         expect(
           (await app.snapshot(scope)).messages.find(
             (message) => message.id === ambiguous.instructionId,

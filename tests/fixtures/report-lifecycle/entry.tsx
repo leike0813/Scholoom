@@ -491,7 +491,6 @@ function Fixture() {
     materials: [],
     selectedMaterials: [],
     toggleMaterial: () => {},
-    adapter: { messages: [], onNew: async () => {}, convertMessage: (message) => message },
     ...business,
     controls: undefined,
     projectOnboardingDialog: undefined,

@@ -174,7 +174,6 @@ function Fixture() {
     materials: [],
     selectedMaterials: [],
     toggleMaterial: () => {},
-    adapter: { messages: [], onNew: async () => {}, convertMessage: (message) => message },
     resourceTarget: target,
     renderResource: () => (
       <section className="input-host">

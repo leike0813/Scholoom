@@ -5,7 +5,7 @@ import {
   graphPrompt,
   graphResults,
   toThreadMessages,
-} from '../../apps/desktop/src/renderer/src/workbench/projection.js';
+} from '../../packages/agent-ui/dist/index.js';
 import { build } from '../../packages/editor/node_modules/esbuild/lib/main.js';
 import type { ResourceDescriptor, Run } from '../../packages/protocol/src/index.js';
 

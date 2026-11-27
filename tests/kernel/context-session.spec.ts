@@ -36,12 +36,12 @@ test('business session preserves later drafts across rejected, delayed and unkno
         function App(){
           const session=useBusinessSession(client,'connected');
           const [,update]=React.useState(0);
-          const send=()=>{session.adapter.onNew({content:[{type:'text',text:'Synthetic instruction'}]}).catch(()=>{}).finally(()=>update(value=>value+1));};
+          const send=()=>{session.agent?.send?.('Synthetic instruction').catch(()=>{}).finally(()=>update(value=>value+1));};
           return <><button onClick={()=>session.selectSession('first')}>选择一</button><button onClick={()=>session.selectSession('second')}>选择二</button>
             <button onClick={()=>session.appendContextItem({kind:'text',itemId:'item-'+(++counter),ref:{source:'project',projectId:'project',fileId:'file'},basis:'v1',quote:'Quote '+counter,contentState:'saved'})}>附加</button>
-            <button disabled={session.adapter.isSendDisabled} onClick={send}>发送测试指令</button>
+            <button disabled={!session.agent?.send} onClick={send}>发送测试指令</button>
             {session.notices.map(notice=><div key={notice.id}>{notice.content}</div>)}
-            <output aria-label="会话数据">{JSON.stringify({key:session.draftKey,session:session.activeSessionId,items:session.contextItems,disabled:session.adapter.isSendDisabled,pending:readDraft(session.draftKey+'|pending')})}</output>
+            <output aria-label="会话数据">{JSON.stringify({key:session.draftKey,session:session.activeSessionId,items:session.contextItems,disabled:!session.agent?.send,pending:readDraft(session.draftKey+'|pending')})}</output>
           </>;
         }
         createRoot(document.getElementById('root')).render(<App/>);`,

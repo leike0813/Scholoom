@@ -328,13 +328,21 @@ useStatusBarItem('reading', {
 
 非 React 接入使用 `registerItem(owner, item, activate?)` 返回的句柄更新、显隐及释放；`update` 第二参数为 `null` 时清除动作，省略则保留。停用整个贡献者时调用 `disposeOwner`；工作台实例销毁时服务终结。订阅快照只包含当前可见条目，禁止把研究事实存入注册表。
 
-日常反馈和最终产品都在 `apps/desktop/src/renderer/src/workbench/Workbench.tsx` 上演进，共用 `styles.css`（语义 token + 浅色/深色双主题，默认跟随系统，左区标题行可手动切换）。工作台为三区骨架：左区（操作菜单、项目一级与会话二级导航树、内核状态）、中间区（tab 组 + Agent 面板）、右区（文件树、材料、任务）；左右区可折叠为图标轨（`Ctrl/Cmd+B`、`Ctrl/Cmd+Alt+B`）。Agent 面板固定在中间区：折叠态 dock 在底部（tool 消息固定顶部、最新 agent 消息截头留尾、精简 composer），点击展开为占满中间区的 overlay（完整消息流与 composer，Esc 收起）。tab 组支持激活、关闭与"向右拆分"按钮，文件、设置和题录库 tab 已接入真实内容，PDF 阅读器及共享阅读记录也已接入。外壳组件在 `workbench/shell/`，布局与视觉契约见 `docs/ui-design/`。`main.tsx` 只选择 session 来源。`workbench/session.ts` 定义界面输入：连接状态、材料及选择、可选的会话/文件树/任务数据、回调和 assistant-ui ExternalStoreAdapter；消息由来源提供，草稿由 assistant-ui Composer 管理，发送、消息呈现和重置都经过工作台的同一路径。真实来源经 `packages/client` 获取业务事实；领域 DTO 仍以 `packages/protocol` 的 schema 为准。
+日常反馈和最终产品都在 `apps/desktop/src/renderer/src/workbench/Workbench.tsx` 上演进，共用 `styles.css`（语义 token + 浅色/深色双主题，默认跟随系统，左区标题行可手动切换）。工作台为三区骨架：左区（操作菜单、项目一级与会话二级导航树、内核状态）、中间区（tab 组 + Agent 面板）、右区（文件树、材料、任务）；左右区可折叠为图标轨（`Ctrl/Cmd+B`、`Ctrl/Cmd+Alt+B`）。Agent 面板固定在中间区：折叠态 dock 在底部（tool 消息固定顶部、最新 agent 消息截头留尾、精简 composer），点击展开为占满中间区的 overlay（完整消息流与 composer，Esc 收起）。tab 组支持激活、关闭与"向右拆分"按钮，文件、设置和题录库 tab 已接入真实内容，PDF 阅读器及共享阅读记录也已接入。外壳组件在 `workbench/shell/`，布局与视觉契约见 `docs/ui-design/`。`main.tsx` 只选择 session 来源。`workbench/session.ts` 定义界面输入：连接状态、材料及选择、可选的会话／文件树／任务数据和公共面板绑定。Workbench 用同一个 `AgentPanel` 渲染两种形态。原 `drafts.ts` 保存每个接收者的输入，`useBusinessSession` 继续负责受理、待确认请求和附加项。真实来源经 `packages/client` 获取业务事实；领域 DTO 仍以 `packages/protocol` 的 schema 为准。
 
 真实首页默认空 tab；连接不等于模型及授权就绪。设置 tab 集中模型、授权、备份与归档会话管理。左区顶部动作提供查找会话、添加项目、文献库与设置；查找会话打开跨最近项目的弹窗搜索，添加项目打开弹窗并以“打开／新建”两种模式完成，每个项目行在扩展菜单右侧提供新建所属会话按钮；菜单支持打开项目与从侧栏移除（经确认，不删目录、不停止执行）；会话、文件编辑、发送和取消复用共同客户端。开发态显式打开 `?scenario=ui-foundation` 才加载隔离样例；它仍只保留最新一轮，使用固定材料和回复，不读文件、不调模型、不持久化；生产构建忽略样例参数。
 
 添加项目弹窗的目录选择按宿主分路：Electron 经窄 preload 桥 `pickDirectory` 调用主进程系统目录选择器（只启用打开／新建目录，取消返回 `null`）；浏览器宿主没有系统路径选择能力，使用内核 `project.browseDirectories` RPC 在弹窗内浏览目录——只列目录不列文件，realpath 后要求普通目录，排除符号链接、隐藏项与应用私有配置目录，按名称排序并受单页上限约束，返回真实路径。目录浏览、项目准入和写作产物读取均以真实根核对范围，系统目录别名不改变访问权限。跨最近项目的会话查找走 `session.search`，由内核一次有界合并返回，UI 不做逐项目查询。
 
 项目目录移动后经“打开项目”重新定位，宿主先协调原项目执行收尾，再关闭并重建 harness／research 仓储及私有目录绑定；会话、工具记录和成果身份随项目保留。无法排除旧执行写者时拒绝替换仓储，保留停止未知诊断。Windows 对打开中的 SQLite 文件有系统移动限制，移动前应关闭使用该项目的内核；Linux 的实跑不代表其他平台已验收。
+
+### 独立嵌入会话面板
+
+`@scholoom/agent-ui` 提供 React 面板和独立样式入口 `@scholoom/agent-ui/styles.css`。宿主传入一个已选会话的消息、执行状态、草稿读写和显式动作。草稿的 `version()` 随内容修改变化，受理后仅清除发送时的版本。结果卡片由宿主按角色或资源类型注册，打开回调收到原引用，由宿主核对权限和版本后处理。前端包可独立安装，连接、凭据和实际执行由受信宿主提供。
+
+工作台通过 `WorkbenchAgentPanel` 接入同一面板，保留窗口草稿键、待确认指令、业务 Markdown、委派和科研成果。工作台订阅用 `includeCancelToken` 取得当前可取消执行的依据，再经 `session.cancel` 提交。执行方在取消前复核依据，迟到请求返回 `instanceMismatch`。独立 Node 会话的 `session.snapshot` 直接提供同一依据。
+
+本地候选、仓外安装及静态双宿主测试入口见[嵌入验收夹具](../tests/fixtures/embeddable-agent-panel/README.md)。
 
 ## 本地文献库
 

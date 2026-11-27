@@ -27,6 +27,40 @@ export { analysisLimits } from './library-analysis-contracts.js';
 export * from './resource-contracts.js';
 export type ResourceEvidence = FromSchema<typeof resourceEvidenceSchema>;
 export type ResourceSaveResult = FromSchema<typeof resourceSaveResultSchema>;
+
+export function sameResourceRef(left: ResourceRef, right: ResourceRef): boolean {
+  if (left.source === 'analysis')
+    return (
+      right.source === 'analysis' &&
+      left.libraryId === right.libraryId &&
+      left.analysisId === right.analysisId &&
+      left.revision === right.revision &&
+      left.role === right.role
+    );
+  if (left.source === 'note')
+    return (
+      right.source === 'note' && left.libraryId === right.libraryId && left.noteId === right.noteId
+    );
+  if (left.source === 'project')
+    return (
+      right.source === 'project' &&
+      left.projectId === right.projectId &&
+      left.fileId === right.fileId
+    );
+  if (left.source === 'library')
+    return (
+      right.source === 'library' &&
+      left.libraryId === right.libraryId &&
+      left.attachmentId === right.attachmentId &&
+      left.materialVersionId === right.materialVersionId
+    );
+  return (
+    right.source === 'render' &&
+    left.projectId === right.projectId &&
+    left.outputId === right.outputId
+  );
+}
+
 export const resourceCreationOperations = {
   'resources.create': {
     params: object(

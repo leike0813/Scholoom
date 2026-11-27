@@ -1,12 +1,11 @@
-import { ComposerPrimitive, useAui, useAuiState } from '@assistant-ui/react';
 import type { Effort } from '@scholoom/protocol';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { CommentEditor } from '../ArtifactAnnotation';
 import { ContextItemLocation } from '../ContextItemLocation';
 import { useContextContribution } from '../context-contributions';
 import { resourceSourceLabels } from '../resource-controller';
 import type { WorkbenchSession } from '../session';
-import { IconChevronDown, IconSend, IconTune } from './icons';
+import { IconChevronDown, IconTune } from './icons';
 import { Menu } from './menu';
 
 type Context = NonNullable<WorkbenchSession['executionContext']>;
@@ -57,7 +56,6 @@ export function InstructionContextItems() {
     </section>
   );
 }
-
 function PickerOption({
   name,
   value,
@@ -206,58 +204,5 @@ export function ExecutionContext({
       ) : null}
       <div className="composer-env">{context ? `项目：${context.project}` : '项目未就绪'}</div>
     </section>
-  );
-}
-
-export function InstructionInput(props: ComponentProps<typeof ComposerPrimitive.Input>) {
-  const aui = useAui();
-  const { sendAnnotations } = useContextContribution();
-  return (
-    <ComposerPrimitive.Input
-      {...props}
-      onKeyDownCapture={(event) => {
-        if (
-          event.key === 'Enter' &&
-          (event.ctrlKey || event.metaKey) &&
-          !event.shiftKey &&
-          !event.nativeEvent.isComposing &&
-          ((aui.thread.getState().isRunning && aui.composer.getState().canSend) ||
-            (!aui.composer.getState().text.trim() && sendAnnotations))
-        ) {
-          event.preventDefault();
-          event.stopPropagation();
-          if (!aui.composer.getState().text.trim() && sendAnnotations)
-            void sendAnnotations().catch(() => {});
-          else aui.composer.send();
-        }
-      }}
-    />
-  );
-}
-
-export function InstructionSend() {
-  const aui = useAui();
-  const { sendAnnotations } = useContextContribution();
-  const canSend = useAuiState(
-    (state) =>
-      !state.thread.isDisabled &&
-      (state.composer.canSend || (!state.composer.text.trim() && !!sendAnnotations)),
-  );
-  // 指令由内核持久受理，执行中也直接发送，不另设浏览器队列。
-  return (
-    <button
-      type="button"
-      className="send-btn"
-      aria-label="发送指令"
-      title="发送指令"
-      disabled={!canSend}
-      onClick={() => {
-        if (!aui.composer.getState().text.trim() && sendAnnotations)
-          void sendAnnotations().catch(() => {});
-        else aui.composer.send();
-      }}
-    >
-      <IconSend />
-    </button>
   );
 }

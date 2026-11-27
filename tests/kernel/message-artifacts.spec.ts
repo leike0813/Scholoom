@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { toThreadMessages } from '../../apps/desktop/src/renderer/src/workbench/projection.js';
+import { toThreadMessages } from '../../packages/agent-ui/dist/index.js';
 import type { Artifact, Message } from '../../packages/protocol/src/index.js';
 
 function reply(id: string, runId?: string): Message {

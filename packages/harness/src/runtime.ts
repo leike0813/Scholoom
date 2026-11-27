@@ -114,7 +114,12 @@ import type { HarnessRecords } from './records.js';
 import { publishExecutionStage, RemoteAgent } from './remote-agent.js';
 import * as tables from './schema.js';
 
-type Active = { controller: AbortController; done: Promise<void> };
+type Active = {
+  runId: string;
+  cancelToken: string;
+  controller: AbortController;
+  done: Promise<void>;
+};
 type Notify = (projectId?: string, sessionId?: string, sessionsChanged?: boolean) => void;
 export type HarnessTool = {
   name: string;
@@ -707,7 +712,7 @@ export class Harness {
     if (method === 'session.check') return this.getSession(projectId, sessionId);
     if (method === 'session.snapshot')
       return this.snapshot(projectId, sessionId, before, limit, false);
-    this.cancel(projectId, sessionId);
+    this.cancel(projectId, sessionId, (input as NodeSessionInputs['session.cancel']).cancelToken);
     return { ok: true };
   }
 
@@ -1076,6 +1081,8 @@ export class Harness {
       .onConflictDoUpdate({ target: tables.runs.id, set: { value } })
       .run();
     if (this.latestRun(project, value.sessionId)?.id !== value.id) return;
+    if (value.state !== 'waiting')
+      this.waitCancellation.delete(activeKey(project, value.sessionId));
     const session = this.session(project, value.sessionId);
     this.records(project)
       .update(tables.sessions)
@@ -1567,13 +1574,39 @@ export class Harness {
     };
   }
 
-  cancel(projectId: string, sessionId: string): void {
+  private readonly waitCancellation = new Map<string, { runId: string; token: string }>();
+
+  private cancellation(project: HarnessProject, run: Run) {
+    const key = activeKey(project, run.sessionId);
+    const handoff = this.handoffs.get(key);
+    const candidate = this.active.get(key) ?? handoff;
+    const active = candidate?.runId === run.id ? candidate : undefined;
+    if (run.state === 'waiting') {
+      let wait = this.waitCancellation.get(key);
+      if (!wait || wait.runId !== run.id) {
+        wait = { runId: run.id, token: randomUUID() };
+        this.waitCancellation.set(key, wait);
+      }
+      return { active, token: wait.token };
+    }
+    if (
+      active &&
+      (['queued', 'running'].includes(run.state) ||
+        (handoff === active && run.state === 'completed'))
+    )
+      return { active, token: active.cancelToken };
+    if (active) return { active };
+    return {};
+  }
+
+  cancel(projectId: string, sessionId: string, token?: string): void {
     const project = this.projects.get(projectId);
     this.session(project, sessionId);
     const run = this.latestRun(project, sessionId);
-    const active =
-      this.active.get(activeKey(project, sessionId)) ??
-      this.handoffs.get(activeKey(project, sessionId));
+    const cancellation = run ? this.cancellation(project, run) : undefined;
+    if (token !== undefined && token !== cancellation?.token)
+      throw new OperationError('instanceMismatch', '执行已变化，请刷新后核对。');
+    const active = cancellation?.active;
     const workflow = run && this.workflowRequest(project, run.id);
     if (run && workflow?.state === 'queued')
       this.saveWorkflowRequest(project, run.id, { ...workflow, state: 'cancelled' });
@@ -1588,10 +1621,7 @@ export class Harness {
       this.setRun(project, { ...run, state: 'cancelled' });
   }
 
-  private readonly handoffs = new Map<
-    string,
-    { controller: AbortController; done: Promise<void> }
-  >();
+  private readonly handoffs = new Map<string, Active>();
 
   private schedule(
     project: HarnessProject,
@@ -1604,6 +1634,7 @@ export class Harness {
       throw new OperationError('instanceMismatch', '项目位置已变化，停止旧资源上的调度。');
     }
     const controller = new AbortController();
+    const cancelToken = randomUUID();
     let entered = false;
     const cancelReservation = () => {
       if (!entered) reservation.release();
@@ -1656,8 +1687,9 @@ export class Harness {
           workflow?.state === 'queued' &&
           this.options.researchHandoff
         ) {
-          const owned = { controller, done };
+          const owned = { runId: run.id, cancelToken: randomUUID(), controller, done };
           this.handoffs.set(key, owned);
+          this.notify(project.id, run.sessionId);
           try {
             this.saveWorkflowRequest(project, run.id, { ...workflow, state: 'starting' });
             const receipt = await this.options.researchHandoff(
@@ -1699,7 +1731,10 @@ export class Harness {
                 error: '科研工作未能确认启动，请核查当前进展后继续。',
               });
           } finally {
-            if (this.handoffs.get(key) === owned) this.handoffs.delete(key);
+            if (this.handoffs.get(key) === owned) {
+              this.handoffs.delete(key);
+              this.notify(project.id, run.sessionId);
+            }
           }
           return;
         }
@@ -1709,7 +1744,7 @@ export class Harness {
           actual?.state === 'completed' &&
           this.hasPendingInstructions(project, run.sessionId)
         )
-          void this.scheduleNext(project, run.sessionId, actual.attempt + 1);
+          void this.scheduleNext(project, actual);
       });
     void done.catch((error) =>
       publishExecutionStage(
@@ -1719,22 +1754,32 @@ export class Harness {
         error,
       ),
     );
-    this.active.set(activeKey(project, run.sessionId), { controller, done });
+    this.active.set(activeKey(project, run.sessionId), {
+      runId: run.id,
+      cancelToken,
+      controller,
+      done,
+    });
     this.setRun(project, { ...run, state: 'queued' });
   }
 
-  private async scheduleNext(
-    project: HarnessProject,
-    sessionId: string,
-    attempt: number,
-  ): Promise<void> {
+  private async scheduleNext(project: HarnessProject, previous: Run): Promise<void> {
+    const { sessionId } = previous;
     try {
       const modelConfig = await this.runConfig(this.session(project, sessionId));
-      if (this.stopped) return;
+      const current = this.latestRun(project, sessionId);
+      if (
+        this.stopped ||
+        current?.id !== previous.id ||
+        current.state !== 'completed' ||
+        this.active.has(activeKey(project, sessionId)) ||
+        !this.hasPendingInstructions(project, sessionId)
+      )
+        return;
       this.schedule(project, {
         id: randomUUID(),
         sessionId,
-        attempt,
+        attempt: previous.attempt + 1,
         state: 'queued',
         modelConfig,
       });
@@ -4297,7 +4342,11 @@ export class Harness {
     }
     result.messages = bounded.reverse();
     const run = this.latestRun(project, sessionId);
-    if (run) result.run = run;
+    if (run) {
+      result.run = run;
+      const { token } = this.cancellation(project, run);
+      if (token !== undefined) result.cancelToken = token;
+    }
     if (this.options.projectPort)
       result.artifacts = await this.port(project, sessionId)['project.artifacts']({
         projectId,
@@ -4346,6 +4395,7 @@ export class Harness {
     for (const item of active) item.controller.abort(new Error('Kernel stopping'));
     await Promise.allSettled(active.map((item) => item.done));
     await settleTools(this.sessionCalls);
+    this.waitCancellation.clear();
     try {
       for (const records of this.repositories.values()) records.close();
       this.repositories.clear();
@@ -4369,5 +4419,7 @@ export class Harness {
     this.initialized.delete(project);
     for (const [key, value] of this.pendingArtifacts)
       if (value.projectId === projectId) this.pendingArtifacts.delete(key);
+    for (const key of this.waitCancellation.keys())
+      if (key.startsWith(`${projectId}:`)) this.waitCancellation.delete(key);
   }
 }

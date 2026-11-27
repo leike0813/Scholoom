@@ -1,9 +1,4 @@
 import {
-  AssistantRuntimeProvider,
-  ThreadPrimitive,
-  useExternalStoreRuntime,
-} from '@assistant-ui/react';
-import {
   type CSSProperties,
   useCallback,
   useEffect,
@@ -12,13 +7,10 @@ import {
   useState,
 } from 'react';
 import { ContextContributionProvider } from './context-contributions';
-import { readDraft, subscribeDraft, writeDraft } from './drafts';
 import { projectTarget, resourceKey } from './resource-controller';
 import { StatusBarProvider } from './StatusBarContext';
 import type { WorkbenchSession } from './session';
 import { ActivityPane, ActivityRail, type ThemeMode } from './shell/ActivityPane';
-import { AgentDock } from './shell/AgentDock';
-import { AgentOverlay } from './shell/AgentOverlay';
 import { AuxiliaryPane, AuxiliaryRail, type AuxiliaryTabId } from './shell/AuxiliaryPane';
 import { DelegationContext } from './shell/DelegationCall';
 import { PaneHandle } from './shell/PaneHandle';
@@ -36,6 +28,7 @@ import { supportsManuscriptRendering, type TaskRef } from '@scholoom/protocol';
 import type { ResourceTarget } from './resource-controller';
 import { TaskList } from './tasks/TaskList';
 import { TaskPanel } from './tasks/TaskPanel';
+import { WorkbenchAgentPanel } from './WorkbenchAgentPanel';
 
 const THEME_ORDER: readonly ThemeMode[] = ['system', 'light', 'dark'];
 const isGlobalTab = (tab: TabItem) =>
@@ -44,31 +37,6 @@ const isGlobalTab = (tab: TabItem) =>
   tab.resource?.locator.source === 'analysis' ||
   tab.kind === 'library' ||
   tab.kind === 'settings';
-
-function ComposerDraft({
-  storageKey,
-  runtime,
-}: {
-  storageKey: string | undefined;
-  runtime: ReturnType<typeof useExternalStoreRuntime>;
-}) {
-  useLayoutEffect(() => {
-    if (!storageKey) return;
-    void runtime.thread.composer.reset();
-    runtime.thread.composer.setText(readDraft(storageKey));
-    const unsubscribeStore = subscribeDraft(storageKey, () =>
-      runtime.thread.composer.setText(readDraft(storageKey)),
-    );
-    const unsubscribeComposer = runtime.thread.composer.subscribe(() =>
-      writeDraft(storageKey, runtime.thread.composer.getState().text),
-    );
-    return () => {
-      unsubscribeStore();
-      unsubscribeComposer();
-    };
-  }, [runtime, storageKey]);
-  return null;
-}
 
 export function Workbench({ session }: { session: WorkbenchSession }) {
   return (
@@ -79,8 +47,6 @@ export function Workbench({ session }: { session: WorkbenchSession }) {
 }
 
 function WorkbenchContent({ session }: { session: WorkbenchSession }) {
-  const runtime = useExternalStoreRuntime(session.adapter);
-
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const [auxiliaryTab, setAuxiliaryTab] = useState<AuxiliaryTabId>('files');
@@ -227,13 +193,9 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
     };
   }, [fileIds, session.fileRevision, session.projectId]);
 
-  const overlayRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const expandRef = useRef<HTMLButtonElement>(null);
   const wasExpandedRef = useRef(false);
-
-  const reset = useCallback(() => {
-    session.reset?.();
-    runtime.thread.composer.setText('');
-  }, [session, runtime]);
 
   useEffect(() => {
     if (theme === 'system') {
@@ -245,9 +207,9 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
 
   useEffect(() => {
     if (agentExpanded) {
-      overlayRef.current?.querySelector('textarea')?.focus();
+      inputRef.current?.focus();
     } else if (wasExpandedRef.current) {
-      document.getElementById('dock-transcript')?.focus();
+      expandRef.current?.focus();
     }
     wasExpandedRef.current = agentExpanded;
   }, [agentExpanded]);
@@ -366,7 +328,6 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [agentExpanded, splitGroup]);
 
-  const activeSession = session.sessions?.find((item) => item.id === session.activeSessionId);
   const taskCreation = session.taskCreation;
   const activeGroup = groups.find((group) => group.id === activeGroupId);
   const activeResource = activeGroup?.tabs.find((tab) => tab.id === activeGroup.activeId)?.resource;
@@ -594,223 +555,203 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
   }, [session.resourceTarget, flushGroup]);
 
   const content = (
-    <AssistantRuntimeProvider runtime={runtime}>
-      <ComposerDraft storageKey={session.draftKey} runtime={runtime} />
-      <main
-        className="shell"
-        style={
-          {
-            '--pane-left-w': `${leftWidth}px`,
-            '--pane-right-w': `${rightWidth}px`,
-            '--dock-h': `${dockHeight}px`,
-          } as CSSProperties
-        }
-      >
-        {leftCollapsed ? (
-          <ActivityRail
-            onExpand={() => setLeftCollapsed(false)}
-            openLibrary={openLibrary}
-            openSessionSearch={session.openSessionSearch}
-            openProjectOnboarding={session.openProjectOnboarding}
-          />
-        ) : (
-          <ActivityPane
-            status={session.status}
-            connection={session.connection}
-            sessions={session.sessions ?? []}
-            activeSessionId={session.activeSessionId}
-            selectSession={session.selectSession}
-            createSession={session.createSession}
-            theme={theme}
-            onCycleTheme={() =>
-              setTheme((current) => {
-                const index = THEME_ORDER.indexOf(current);
-                return THEME_ORDER[(index + 1) % THEME_ORDER.length] ?? 'system';
-              })
-            }
-            onCollapse={() => setLeftCollapsed(true)}
-            sessionNavigation={session.sessionNavigation}
-            openSettings={session.controls ? settings : undefined}
-            openLibrary={openLibrary}
-            openSessionSearch={session.openSessionSearch}
-            openProjectOnboarding={session.openProjectOnboarding}
-          />
-        )}
-
-        {!leftCollapsed && (
-          <PaneHandle
-            label="调整左区宽度"
-            orientation="vertical"
-            className="pane-handle--left"
-            varName="--pane-left-w"
-            value={leftWidth}
-            defaultValue={260}
-            min={220}
-            max={360}
-            sign={1}
-            reserve={() => rightRef.current + 490}
-            onChange={setLeftWidth}
-          />
-        )}
-
-        <ThreadPrimitive.Root className="center">
-          <TabGroups
-            groups={groups}
-            onActivate={activateTab}
-            onClose={closeTab}
-            onSplit={splitGroup}
-            renderResource={
-              session.renderResource
-                ? (target, mode, onDirty, viewId) =>
-                    session.renderResource?.(target, mode, onDirty, viewId)
-                : undefined
-            }
-            onPin={pinTab}
-            renderSettings={session.controls}
-            renderLibrary={session.library}
-            renderTask={(task, viewId) => (
-              <TaskPanel
-                key={`${task.projectId}:${task.taskId}:${task.fileId}`}
-                session={session}
-                task={task}
-                viewId={viewId}
-                onOpenResource={openTaskResource}
-              />
-            )}
-            renderPrograms={session.programs}
-            onOpenPrograms={
-              session.programs
-                ? () =>
-                    openTab({
-                      id: `programs:${session.projectId}`,
-                      title: '项目程序运行',
-                      kind: 'programs',
-                    })
-                : undefined
-            }
-            onView={(groupIndex, mode) => {
-              taskNavigation.current++;
-              const group = groupsRef.current[groupIndex];
-              const target = group?.tabs.find((tab) => tab.id === group.activeId)?.resource;
-              void (
-                target && session.flushResource ? session.flushResource(target) : Promise.resolve()
-              ).then(
-                () => view(groupIndex, mode),
-                () => {},
-              );
-            }}
-            contextName={session.executionContext?.project}
-            onOpenSettings={session.controls ? settings : undefined}
-          />
-          {agentExpanded ? (
-            <AgentOverlay
-              ref={overlayRef}
-              title={session.activeSessionTitle ?? activeSession?.title ?? 'Agent 会话'}
-              messageKey={`${session.projectId ?? 'sample'}:${session.activeSessionId ?? ''}`}
-              openFile={session.openMessageFile}
-              openResource={session.openMessageResource}
-              analysisSave={session.analysisSave}
-              context={session.executionContext}
-              reset={session.reset ? reset : undefined}
-              onCollapse={() => setAgentExpanded(false)}
-              cancel={session.cancel}
-              loadEarlier={session.loadEarlier}
-            />
-          ) : (
-            <>
-              <PaneHandle
-                label="调整 Agent 面板高度"
-                orientation="horizontal"
-                varName="--dock-h"
-                value={dockHeight}
-                defaultValue={180}
-                min={120}
-                max={320}
-                sign={-1}
-                onChange={setDockHeight}
-              />
-              <AgentDock
-                messages={session.adapter.messages ?? []}
-                context={session.executionContext}
-                reset={session.reset ? reset : undefined}
-                onExpand={() => setAgentExpanded(true)}
-                cancel={session.cancel}
-              />
-            </>
-          )}
-        </ThreadPrimitive.Root>
-
-        {!rightCollapsed && (
-          <PaneHandle
-            label="调整右区宽度"
-            orientation="vertical"
-            className="pane-handle--right"
-            varName="--pane-right-w"
-            value={rightWidth}
-            defaultValue={300}
-            min={260}
-            max={420}
-            sign={-1}
-            reserve={() => leftRef.current + 490}
-            onChange={setRightWidth}
-          />
-        )}
-
-        {rightCollapsed ? (
-          <AuxiliaryRail onExpand={() => setRightCollapsed(false)} />
-        ) : (
-          <AuxiliaryPane
-            activeTab={auxiliaryTab}
-            onTabChange={setAuxiliaryTab}
-            libraryDetails={session.libraryDetails}
-            fileTree={session.fileTree ?? []}
-            tasks={session.tasks ?? []}
-            taskNavigator={
-              session.taskPort && session.projectId ? (
-                <>
-                  {taskError ? <p role="alert">{taskError}</p> : null}
-                  {session.taskWatchError ? (
-                    <p role="alert">自动更新暂不可用：{session.taskWatchError}</p>
-                  ) : null}
-                  <TaskList
-                    port={session.taskPort}
-                    projectId={session.projectId}
-                    selectionKey={`${activeGroup?.id ?? ''}:${activeGroup?.activeId ?? ''}`}
-                    revision={session.taskRevision ?? 0}
-                    {...(session.taskDraftKey ? { draftKey: session.taskDraftKey } : {})}
-                    onOpen={(task) => void openTask(task)}
-                    {...(taskCreation
-                      ? { creation: ({ operationId }) => taskCreation(operationId) }
-                      : {})}
-                  />
-                </>
-              ) : undefined
-            }
-            materials={session.materials}
-            selectedMaterials={session.selectedMaterials}
-            toggleMaterial={session.toggleMaterial}
-            onCollapse={() => setRightCollapsed(true)}
-            fileNavigator={
-              typeof session.fileNavigator === 'function'
-                ? session.fileNavigator(activeFile)
-                : session.fileNavigator
-            }
-          />
-        )}
-        <StatusBar
-          key={`${session.projectId ?? 'sample'}:${session.activeSessionId ?? ''}`}
-          session={session}
+    <main
+      className="shell"
+      style={
+        {
+          '--pane-left-w': `${leftWidth}px`,
+          '--pane-right-w': `${rightWidth}px`,
+          '--dock-h': `${dockHeight}px`,
+        } as CSSProperties
+      }
+    >
+      {leftCollapsed ? (
+        <ActivityRail
+          onExpand={() => setLeftCollapsed(false)}
+          openLibrary={openLibrary}
+          openSessionSearch={session.openSessionSearch}
+          openProjectOnboarding={session.openProjectOnboarding}
         />
-        {session.sessionSearchDialog}
-        {session.projectOnboardingDialog}
-        {session.projectTrustDialog}
-      </main>
-    </AssistantRuntimeProvider>
+      ) : (
+        <ActivityPane
+          status={session.status}
+          connection={session.connection}
+          sessions={session.sessions ?? []}
+          activeSessionId={session.activeSessionId}
+          selectSession={session.selectSession}
+          createSession={session.createSession}
+          theme={theme}
+          onCycleTheme={() =>
+            setTheme((current) => {
+              const index = THEME_ORDER.indexOf(current);
+              return THEME_ORDER[(index + 1) % THEME_ORDER.length] ?? 'system';
+            })
+          }
+          onCollapse={() => setLeftCollapsed(true)}
+          sessionNavigation={session.sessionNavigation}
+          openSettings={session.controls ? settings : undefined}
+          openLibrary={openLibrary}
+          openSessionSearch={session.openSessionSearch}
+          openProjectOnboarding={session.openProjectOnboarding}
+        />
+      )}
+
+      {!leftCollapsed && (
+        <PaneHandle
+          label="调整左区宽度"
+          orientation="vertical"
+          className="pane-handle--left"
+          varName="--pane-left-w"
+          value={leftWidth}
+          defaultValue={260}
+          min={220}
+          max={360}
+          sign={1}
+          reserve={() => rightRef.current + 490}
+          onChange={setLeftWidth}
+        />
+      )}
+
+      <div className="center">
+        <TabGroups
+          groups={groups}
+          onActivate={activateTab}
+          onClose={closeTab}
+          onSplit={splitGroup}
+          renderResource={
+            session.renderResource
+              ? (target, mode, onDirty, viewId) =>
+                  session.renderResource?.(target, mode, onDirty, viewId)
+              : undefined
+          }
+          onPin={pinTab}
+          renderSettings={session.controls}
+          renderLibrary={session.library}
+          renderTask={(task, viewId) => (
+            <TaskPanel
+              key={`${task.projectId}:${task.taskId}:${task.fileId}`}
+              session={session}
+              task={task}
+              viewId={viewId}
+              onOpenResource={openTaskResource}
+            />
+          )}
+          renderPrograms={session.programs}
+          onOpenPrograms={
+            session.programs
+              ? () =>
+                  openTab({
+                    id: `programs:${session.projectId}`,
+                    title: '项目程序运行',
+                    kind: 'programs',
+                  })
+              : undefined
+          }
+          onView={(groupIndex, mode) => {
+            taskNavigation.current++;
+            const group = groupsRef.current[groupIndex];
+            const target = group?.tabs.find((tab) => tab.id === group.activeId)?.resource;
+            void (
+              target && session.flushResource ? session.flushResource(target) : Promise.resolve()
+            ).then(
+              () => view(groupIndex, mode),
+              () => {},
+            );
+          }}
+          contextName={session.executionContext?.project}
+          onOpenSettings={session.controls ? settings : undefined}
+        />
+        {!agentExpanded ? (
+          <PaneHandle
+            label="调整 Agent 面板高度"
+            orientation="horizontal"
+            varName="--dock-h"
+            value={dockHeight}
+            defaultValue={180}
+            min={120}
+            max={320}
+            sign={-1}
+            onChange={setDockHeight}
+          />
+        ) : null}
+        <WorkbenchAgentPanel
+          session={session}
+          expanded={agentExpanded}
+          setExpanded={setAgentExpanded}
+          inputRef={inputRef}
+          expandRef={expandRef}
+        />
+      </div>
+
+      {!rightCollapsed && (
+        <PaneHandle
+          label="调整右区宽度"
+          orientation="vertical"
+          className="pane-handle--right"
+          varName="--pane-right-w"
+          value={rightWidth}
+          defaultValue={300}
+          min={260}
+          max={420}
+          sign={-1}
+          reserve={() => leftRef.current + 490}
+          onChange={setRightWidth}
+        />
+      )}
+
+      {rightCollapsed ? (
+        <AuxiliaryRail onExpand={() => setRightCollapsed(false)} />
+      ) : (
+        <AuxiliaryPane
+          activeTab={auxiliaryTab}
+          onTabChange={setAuxiliaryTab}
+          libraryDetails={session.libraryDetails}
+          fileTree={session.fileTree ?? []}
+          tasks={session.tasks ?? []}
+          taskNavigator={
+            session.taskPort && session.projectId ? (
+              <>
+                {taskError ? <p role="alert">{taskError}</p> : null}
+                {session.taskWatchError ? (
+                  <p role="alert">自动更新暂不可用：{session.taskWatchError}</p>
+                ) : null}
+                <TaskList
+                  port={session.taskPort}
+                  projectId={session.projectId}
+                  selectionKey={`${activeGroup?.id ?? ''}:${activeGroup?.activeId ?? ''}`}
+                  revision={session.taskRevision ?? 0}
+                  {...(session.taskDraftKey ? { draftKey: session.taskDraftKey } : {})}
+                  onOpen={(task) => void openTask(task)}
+                  {...(taskCreation
+                    ? { creation: ({ operationId }) => taskCreation(operationId) }
+                    : {})}
+                />
+              </>
+            ) : undefined
+          }
+          materials={session.materials}
+          selectedMaterials={session.selectedMaterials}
+          toggleMaterial={session.toggleMaterial}
+          onCollapse={() => setRightCollapsed(true)}
+          fileNavigator={
+            typeof session.fileNavigator === 'function'
+              ? session.fileNavigator(activeFile)
+              : session.fileNavigator
+          }
+        />
+      )}
+      <StatusBar
+        key={`${session.projectId ?? 'sample'}:${session.activeSessionId ?? ''}`}
+        session={session}
+      />
+      {session.sessionSearchDialog}
+      {session.projectOnboardingDialog}
+      {session.projectTrustDialog}
+    </main>
   );
   return (
     <ContextContributionProvider
       items={session.contextItems}
-      sendAnnotations={session.sendAnnotations}
       appendContextItems={session.appendContextItems}
       removeContextItem={session.removeContextItem}
       updateContextComment={session.updateContextComment}

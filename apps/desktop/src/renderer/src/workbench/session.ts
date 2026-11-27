@@ -1,4 +1,4 @@
-import type { ExternalStoreAdapter, ThreadMessageLike } from '@assistant-ui/react';
+import type { AgentPanelBinding } from '@scholoom/agent-ui';
 import type {
   ContextItem,
   DelegationRecord,
@@ -88,7 +88,6 @@ export interface WorkbenchSession {
   connection?: WorkbenchConnection;
   /** 用户显式附加、随下一条指令发送的上下文；与实时选择快照分别表达。 */
   contextItems?: readonly ContextItem[] | undefined;
-  sendAnnotations?: (() => Promise<void>) | undefined;
   appendContextItems?: ((items: readonly ContextItem[]) => boolean) | undefined;
   appendContextItem?: ((item: ContextItem) => void) | undefined;
   removeContextItem?: ((itemId: string) => void) | undefined;
@@ -99,7 +98,7 @@ export interface WorkbenchSession {
   materials: readonly string[];
   selectedMaterials: readonly string[];
   toggleMaterial: (name: string) => void;
-  adapter: ExternalStoreAdapter<ThreadMessageLike>;
+  agent?: AgentPanelBinding;
   reset?: () => void;
   draftKey?: string;
   controls?: ReactNode;
@@ -165,8 +164,6 @@ export interface WorkbenchSession {
   libraryDetails?: ReactNode;
   programs?: ReactNode;
   createSession?: () => void;
-  cancel?: (() => void) | undefined;
-  loadEarlier?: (() => void) | undefined;
   /**
    * composer 执行上下文：项目、权限只读段与模型/推理强度选择。
    * 提供 modelOptions 与 onModelChange 时启用真实选择；null 选择表示“跟随默认”（清除会话覆盖）。

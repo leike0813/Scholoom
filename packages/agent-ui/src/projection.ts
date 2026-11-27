@@ -1,12 +1,11 @@
 import type { ThreadMessageLike } from '@assistant-ui/react';
-import type {
-  Artifact,
-  Message,
-  ResourceCreationOutputs,
-  ResourceSaveResult,
-  Run,
-} from '@scholoom/protocol';
-import { sameResourceRef } from './resource-controller.js';
+import type { Message, Run } from '@scholoom/protocol/harness';
+import type { Artifact } from '@scholoom/protocol/projects';
+import {
+  type ResourceCreationOutputs,
+  type ResourceSaveResult,
+  sameResourceRef,
+} from '@scholoom/protocol/resources';
 
 export interface GraphResultView {
   role?: string;

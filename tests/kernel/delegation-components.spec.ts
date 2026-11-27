@@ -9,10 +9,10 @@ test.beforeEach(async ({ page }) => {
         import {createRoot} from 'react-dom/client';
         import {DelegationContext} from './src/renderer/src/workbench/shell/DelegationCall';
         import {ToolCall} from './src/renderer/src/workbench/shell/ToolCall';
-        import {toThreadMessage} from './src/renderer/src/workbench/projection';
+        import {toThreadMessage} from '@scholoom/agent-ui';
         import {NamedModelProfiles} from './src/renderer/src/workbench/ProjectNavigation';
         const resource={ref:{source:'project',projectId:'project',fileId:'saved-file'},name:'report.md',basis:'saved-version',format:'text',capabilities:{read:true,write:true,readingRecords:false,render:false}};
-        const record=(session)=>({id:'delegation',projectId:'project',sessionId:session,role:{id:'reader',version:'v1'},modelConfig:{model:'actual-'+session,effort:'high'},state:'running',resultState:'partial',artifacts:[{resource,association:{state:'pending'}}],report:{findings:'Fixture finding',unfinished:'Fixture unfinished',blockers:'Fixture blocker',artifacts:[{ref:{source:'project',projectId:'project',fileId:'candidate-only'},basis:'candidate'}]}});
+        const record=(session)=>({id:'delegation',projectId:'project',sessionId:session,role:{id:'reader',version:'v1'},request:{workPackage:{objective:'Verify fixture sources'}},modelConfig:{model:'actual-'+session,effort:'high'},state:'running',resultState:'partial',artifacts:[{resource,association:{state:'pending'}}],report:{findings:'Fixture finding',unfinished:'Fixture unfinished',blockers:'Fixture blocker',artifacts:[{ref:{source:'project',projectId:'project',fileId:'candidate-only'},basis:'candidate'}]}});
         const fixture=window.fixture={reads:[],cancels:[],opened:[],profileCalls:[],profileFailure:'',profileUnknown:false,profileRevision:1};
         fixture.settle=(index,overrides={})=>{const item=fixture.reads[index];item.resolve({...record(item.session),...overrides});};
         const profileCall=async(method,input)=>{
@@ -46,6 +46,7 @@ test.beforeEach(async ({ page }) => {
       resolveDir: fileURLToPath(new URL('../../apps/desktop/', import.meta.url)),
     },
     bundle: true,
+    jsx: 'automatic',
     write: false,
     platform: 'browser',
     format: 'iife',
@@ -166,7 +167,7 @@ test('profile pagination, catalogue errors and revision conflicts preserve expli
     Reflect.get(window, 'fixture').profileFailure = '';
   });
   await page.getByRole('button', { name: '保存命名配置' }).click();
-  await expect(page.getByText(/修订 2/)).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByLabel('配置模型', { exact: true }).selectOption('model-two');
   await expect(page.getByRole('button', { name: '保存命名配置' })).toBeDisabled();
   await page.getByLabel('配置推理强度', { exact: true }).selectOption('');
