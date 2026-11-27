@@ -7,7 +7,7 @@
 | `apps/kernel` | 内核宿主装配、CLI、物理容器升级和投影 | 绑定所属仓储与窄端口，不保留领域副本 |
 | `packages/projects` | 项目、文件身份、条件保存、回收及成果关联 | 受控原生入口 `/node`，宿主注入容器初始化 |
 | `packages/library` | 题录、附件、阅读记录、批次及材料解析适配 | 受控原生入口 `/node`，项目材料经窄端口取得 |
-| `packages/harness` | 会话仓储、执行监督、工具收据、checkpoint 和受管执行桥 | `/execution` 运行实际图及 SDK；项目、文献、科研端口可独立替换 |
+| `packages/harness` | 会话仓储、执行监督、工具收据、checkpoint 和受管执行桥 | `/node` 装配会话，`/worker` 启动受管执行 |
 | `packages/research` | 方法内容、尝试、实际读取与交付检查 | 仅访问自身表，生产经 broker 使用领域与 harness 契约 |
 | `packages/editor` | 人工科研写作的开放格式转换、受管排版与产物 | `ManualApplication` 独立装配，不加载 harness、会话或模型；行为以当前 editor OpenSpec 为准 |
 | `packages/programs` | 项目程序环境、计划授权、持久运行、日志及输出观察 | 人工与 Agent 共用同源契约，运行机制复用 platform，记录仅访问自有表 |
@@ -29,7 +29,7 @@ Electron 工作台和 CLI 共用独立 Node 内核，浏览器开发入口经同
 
 执行控制映射也由 `generate:contracts` 产生 schema 引用。名额申请／释放、健康、停止、checkpoint 消费确认、图初始化、模型事件及工具接续共用声明派生的参数、提供者签名、结果和等待语义，并在 IPC 两侧校验。动态工具的输入仍从原注册 schema 解析，Zod 默认值在宿主执行前应用；模型描述复用 models schema。SDK 消息与 Command 的原生类型适配留在 harness 内。
 
-`startExecutionWorker` 将共同 IPC、健康和停止机制留在 harness；`KernelApplication` 为根执行及能力子执行注入静态 `apps/kernel/src/execution-worker.ts` 入口，客户端载荷不能指定入口。宿主与 worker 共用 `execution-graphs.ts` 的源码注册集合，`ExecutionGraphs` 在构造图前核对身份、版本和配置 schema。生产综合图见下文“科研 Graph”；固定 StateGraph 仅在 `tests/fixtures/domain-execution-worker` 的宿主与 worker 同源装配，定向测试为 `graph-registration.spec.ts`、`registered-graph.spec.ts`。
+`startExecutionWorker` 管理 IPC、健康和停止。内核用同一公开会话入口注入项目仓储，并在 `harness-tools.ts` 装配科研提示和领域工具。根执行及能力子执行使用内核的静态 `execution-worker.ts`，其中注册配套模型适配和 `execution-graphs.ts` 的源码图。宿主绑定适配身份及模型，适配凭据只经过私有执行通道。普通执行、图内 Agent 和压缩使用同一请求准入，供应商适配负责逐次申请并释放名额。固定 StateGraph 由 `tests/fixtures/domain-execution-worker` 注册，相关检查见 `graph-registration.spec.ts`、`registered-graph.spec.ts`。
 
 宿主经内部 broker `harness.startGraph` 选择 registered 图，后续沿普通 `session.send` 发送新指令。尝试保存图身份、版本、配置、材料依据、状态格式及 checkpoint 绑定；公共 `workbench.watch/snapshot` 返回 `graphProgress` 和 waiting／waitId。工厂的 `resume` 将新消息映射为已声明等待 schema 的输入与指令身份；不匹配时保留等待和未消费消息，不转为默认 Agent。图使用宿主提供的 `InstructionSaver`，先保存 `instructionIds`／`graphResume` 再确认消费；等待须对应实际 checkpoint 的 interrupt。重启只读取记录，不自动推进；旧版本不可用或 checkpoint 缺失时保留原尝试与成果，显式新版本另建尝试。registered 执行共用当前实例授权、进程准入、模型额度、取消和真实资源端口，无模型图不要求模型凭据。
 
@@ -43,7 +43,7 @@ registered 图的消息接续复用 `InstructionContext`，保留文字、原项
 
 框架文件上传／下载已加入同一内部契约映射，以 base64 传输 SDK 字节并保留帧上限；连续压缩的历史追加经过实际 IPC 验证。会话临时资源位于 `.scholoom/harness/sessions/<sessionId>/scratch`；旧共享资源复制后保留原件，清单无法核对时持续提示 `context_incomplete`，新会话失败重试不继承旧共享目录。恢复核查最多 1000 个已保存引用，超限明确未完整核查，临时资源缺失不抹去摘要和领域成果。
 
-框架文件桥其余操作也逐项使用同源声明；SDK 适配同时接受 `BackendProtocolV2` 类型检查。`ProjectBackend` 已迁入 harness，只消费项目契约派生的六个方法，生产端口由宿主经 broker 绑定项目范围；独立测试可替换端口。预期文件身份传到 projects 的原有保存临界区，领域权限不转移到 broker。harness 宿主 facade 中其余领域引用仍沿 4.2 迁入。
+框架文件桥仍使用同源声明，SDK 适配同时接受 `BackendProtocolV2` 类型检查。`ProjectBackend` 消费项目契约派生的六个方法，生产端口由宿主经 broker 绑定项目范围。预期文件身份传到 projects 的原有保存临界区。独立目录端口复用同一后端的搜索和编辑依据，由平台能力核对目录范围、文件身份和条件发布。
 
 模型并发与 32 次根预算由宿主持有，父子进程、框架压缩和每次安全重试共用计数；子执行结束不返还已用预算。受控 HTTP／IPC 测试覆盖两会话串行、流结束释放、排队期间撤权及实例失效。凭据只交对应执行的内部模型适配，受管进程使用环境白名单；合成秘密测试核对 argv、环境、公开状态、运行记录、checkpoint 和项目备份，真实凭据与跨平台分发仍需各自验收。
 
@@ -80,7 +80,7 @@ Agent、能力子执行与 PDF 共用宿主持有的进程容量，默认活动 
 | 文献 | 沿共同 `ResourceRef`／材料版本提供所属读取；参考 `resource-access.spec.ts` 的真实项目、库及解析组合，以及 `literature-integration.spec.ts` 的摄取路径，仅替换外部摄取来源 |
 | 项目 | 沿 `HarnessProjectPort`／`ProjectFilePort` 取用项目能力；`project-backend.spec.ts` 提供窄端口替身，`resource-creation.spec.ts` 验证真实 `resources.create/creation` 的首次创建与原操作核查 |
 | 科研方法 | 宿主与 worker 共用 `ExecutionGraphs` 的定义及工厂；照 `registered-graph.spec.ts` 向测试 `KernelApplication` 注入 `executionGraphs/workerEntry`，引用同一 `graphs.mjs`，等待输入按声明 schema 适配；`research-module.spec.ts` 独立检查方法仓储 |
-| Agent | 沿 `HarnessStorage`、领域端口及私有 worker 入口组合；参考 `harness-module.spec.ts`、`execution-isolation.spec.ts`，外部模型复用 `tests/model-server.ts` 的 loopback 受控响应 |
+| Agent | 沿 [独立 Agent 会话](#独立-agent-会话)组合。回环模型替身见 `tests/model-server.ts` |
 | 科研计算 | `ProgramRuns`／`ProgramEnvironments` 在 ManualApplication 装配；`program-runs.spec.ts` 验证真实 Node／Python、运行记录与输出，`program-environments.spec.ts` 以相同端口替换执行和记录依赖；共同命令机制参考 `managed-commands.spec.ts` |
 | 阅读交互 | 沿共同资源和 editor 端口接入，参考 `resource-access.spec.ts`、`editor-runtime.spec.ts` 及 `tests/ui/resource-opening.spec.ts`；UI 使用共同 renderer URL 配置 |
 | Zotero 生态 | `host-connection.spec.ts`验证公共监督及初始化恢复；`zotero-host-supervision.spec.ts`验证原包监督；`zotero-host.spec.ts`的可信注入组合已验最多100条普通期刊补键／两格式／回执，Linux普通离线布局已验CLI／共用bootstrap、补键／重启导出及完整关闭。`cli-runtime.spec.ts`验证私有设置的普通冷启动／题名／接续及N1；真实用户库仍禁用，Windows原包及正式分发另验 |
@@ -120,6 +120,14 @@ SCHOOLOOM_UI_PORT=5343 node node_modules/@playwright/test/cli.js test --config p
 依赖和工具版本以 `package.json`、`pnpm-lock.yaml`、`.nvmrc` 为准。pnpm 的依赖安装脚本授权集中在 `pnpm-workspace.yaml`。Electron 42 起取消依赖的自动运行时下载，项目使用官方 `install-electron` 命令显式准备二进制，见 [上游安装说明](https://github.com/electron/electron/blob/main/docs/tutorial/installation.md)。
 
 `pnpm dev:desktop` 使用 electron-vite；`pnpm dev:browser` 使用同一 React renderer。浏览器入口没有 Electron bridge，界面业务功能经共同客户端实现。
+
+### 独立 Agent 会话
+
+受信 Node 宿主从 `@scholoom/harness/node` 调用 `createHarness`。独立组合提供稳定的 `projectId`、单独的私有状态目录、静态 worker 入口和模型。宿主用 `callSession` 创建、查询、发送和取消，通过 `watchSession` 得到限于当前会话的更新提示，再读取分页快照。停止观察会释放订阅，`close()` 会收尾活动执行并关闭仓储。重开用原工作域和状态目录，新方向用新指令 ID，重复发送原指令会返回原受理回执。
+
+宿主可单独选择目录读、搜索、新建和条件覆盖，也可以只注册草稿等自有工具。目录工具按宿主选择公开，实际访问按当前调用身份和授权核对。私有状态目录与工具目录须各自独立，已有文件修改使用完整读取依据。产品项目继续沿内核的原有容器迁移与 broker 授权。
+
+独立模型通过本宿主的静态 worker 注册 `ModelAdapter`。配套模型可用 `@scholoom/models/execution` 的 `ModelAccess` 和 `anthropicAdapter`，自有适配可通过 `createHostModel` 接入共同的默认预算，每次推进最多 32 次请求。自有适配应为每次真实请求及重试申请名额，在流结束、失败或取消时释放。宿主监督 worker 退出并清理其余名额。仓外安装、类型编译与两个组合的运行入口见 [消费夹具](../tests/fixtures/standalone-harness-consumer/README.md)。
 
 ## 文件研究任务
 

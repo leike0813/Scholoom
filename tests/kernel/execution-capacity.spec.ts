@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { KernelApplication } from '../../apps/kernel/dist/application.js';
-import { Harness } from '../../packages/harness/dist/node.js';
+import { researchSessionTools } from '../../apps/kernel/dist/harness-tools.js';
+import { createHarness } from '../../packages/harness/dist/node.js';
 import { MaterialReading } from '../../packages/material-reading/dist/material-reading.js';
-import { ModelConfigStore } from '../../packages/models/dist/node.js';
 import {
   ManagedNode,
   ProcessAdmission,
@@ -26,18 +26,17 @@ test('real queued executions can be cancelled and overflow is rejected before a 
     environment: { MINIMAX_CN_API_KEY: 'synthetic' },
   });
   const admission = new ProcessAdmission(1, 1);
-  const harness = new Harness(
-    app.harnessStorage(),
-    app.models,
-    new ModelConfigStore(join(profile, 'credentials')),
-    (context) => app.researchTools(context),
-    (context) => app.libraryTools(context),
-    () => {},
-    (context) => app.harnessProject(context),
-    (context) => app.projectFiles(context),
-    (context) => app.researchProgress(context),
-    admission,
-  );
+  const harness = createHarness({
+    projects: app.harnessStorage(),
+    model: app.models,
+    libraryTools: (context) => app.libraryTools(context),
+    projectPort: (context) => app.harnessProject(context),
+    projectFiles: (context) => app.projectFiles(context),
+    researchProgress: (context) => app.researchProgress(context),
+    tools: (scope) => researchSessionTools(app, scope),
+    processes: admission,
+    workerEntry: new URL('../../apps/kernel/dist/execution-worker.js', import.meta.url),
+  });
   try {
     await app.initialize();
     await harness.initialize();
@@ -91,18 +90,17 @@ test('a capability cannot wait for its parent process slot and is refused before
     environment: { MINIMAX_CN_API_KEY: 'synthetic' },
   });
   const admission = new ProcessAdmission(1, 0);
-  const harness = new Harness(
-    app.harnessStorage(),
-    app.models,
-    new ModelConfigStore(join(profile, 'credentials')),
-    (context) => app.researchTools(context),
-    (context) => app.libraryTools(context),
-    () => {},
-    (context) => app.harnessProject(context),
-    (context) => app.projectFiles(context),
-    (context) => app.researchProgress(context),
-    admission,
-  );
+  const harness = createHarness({
+    projects: app.harnessStorage(),
+    model: app.models,
+    libraryTools: (context) => app.libraryTools(context),
+    projectPort: (context) => app.harnessProject(context),
+    projectFiles: (context) => app.projectFiles(context),
+    researchProgress: (context) => app.researchProgress(context),
+    tools: (scope) => researchSessionTools(app, scope),
+    processes: admission,
+    workerEntry: new URL('../../apps/kernel/dist/execution-worker.js', import.meta.url),
+  });
   try {
     await app.initialize();
     const project = await app.projects.create(join(root, 'project'));

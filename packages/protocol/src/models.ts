@@ -115,25 +115,47 @@ export type ModelsOutputs = {
   [M in keyof typeof modelsOperations]: FromSchema<(typeof modelsOperations)[M]['result']>;
 };
 
-// Only the owned execution channel carries this descriptor, including its selected secret.
-export const modelDescriptorSchema = object(
+// Only the owned execution channel carries this selection, including the adapter material.
+export const modelSelectionSchema = object(
   {
+    /** Host-bound adapter identity; a selection never names an executable module. */
+    adapter: id,
     model: id,
     effort: effortSchema,
-    apiKey: { type: 'string', minLength: 1, maxLength: 4096 },
-    endpoint: id,
+    /** Adapter-owned material resolved by the host, such as a private credential. */
+    material: { type: 'object', additionalProperties: true },
   },
-  ['model', 'apiKey', 'endpoint'],
+  ['adapter', 'model'],
 );
-export type ModelDescriptor = FromSchema<typeof modelDescriptorSchema>;
-const descriptorValidator = compileContract({ params: modelDescriptorSchema, result: true }).params;
-export const isModelDescriptor = (value: unknown): value is ModelDescriptor =>
-  descriptorValidator(value) === true;
+export type ModelSelection = FromSchema<typeof modelSelectionSchema>;
+const selectionValidator = compileContract({ params: modelSelectionSchema, result: true }).params;
+export const isModelSelection = (value: unknown): value is ModelSelection =>
+  selectionValidator(value) === true;
+
+/** Request budget shared by one execution tree; every admitted request consumes one unit. */
+export type ModelBudget = { consume(): void };
+
+/** Host-side admission for one model request; sessions, compaction and graphs share it. */
+export type ModelAdmission = {
+  acquire(): Promise<string>;
+  release(leaseId: string): void;
+};
+
+/** Host-side model handle: the selection that crosses to the worker plus the shared budget. */
+export type ModelExecution = {
+  readonly selection: ModelSelection;
+  readonly budget?: ModelBudget;
+  acquire(requestSignal?: AbortSignal, deadlineMs?: number): Promise<string>;
+  release(leaseId: string): void;
+};
 
 export const modelAdmissionOperations = {
   'model.acquire': {
     params: object(
-      { materials: { type: 'array', items: resourceEvidenceSchema, maxItems: 1000 } },
+      {
+        materials: { type: 'array', items: resourceEvidenceSchema, maxItems: 1000 },
+        deadlineMs: { ...count, maximum: Number.MAX_SAFE_INTEGER },
+      },
       [],
     ),
     result: object({ leaseId: id }, ['leaseId']),

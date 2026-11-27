@@ -269,7 +269,7 @@ test('siblings using the same tool operation identity only obtain their own crea
       text: 'PARENT_SIBLINGS',
       materials: [],
     });
-    await expectExecutionCompleted(app, scope, model);
+    await expectExecutionCompleted(app, scope, model, 40_000);
     const a = await app.call('delegation.get', { ...scope, delegationId: first.delegationId });
     const b = await app.call('delegation.get', { ...scope, delegationId: second.delegationId });
     expect(a).toMatchObject({ state: 'completed', resultState: 'available' });

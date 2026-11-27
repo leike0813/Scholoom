@@ -1,5 +1,6 @@
 import { ChatAnthropic } from '@langchain/anthropic';
-import type { ModelDescriptor } from '@scholoom/protocol/models';
+import { OperationError } from '@scholoom/protocol/core';
+import type { ModelAdmission, ModelSelection } from '@scholoom/protocol/models';
 import { adaptiveThinking, minimaxTokenLimits } from './catalog.js';
 
 // Match the Anthropic SDK's default while covering the response body as well.
@@ -11,32 +12,43 @@ class MiniMaxChatAnthropic extends ChatAnthropic {
   }
 }
 
-export interface ModelBudget {
-  readonly consume: () => void;
-}
+export type {
+  ModelAdmission,
+  ModelBudget,
+  ModelExecution,
+  ModelSelection,
+} from '@scholoom/protocol/models';
 
-export interface ModelExecution {
-  descriptor: ModelDescriptor;
-  budget?: ModelBudget;
-  acquire: () => Promise<string>;
-  release: (leaseId: string) => void;
-}
+/** Adapter-owned material this provider needs: the private credential and its endpoint. */
+type AnthropicMaterial = { apiKey?: string; endpoint?: string };
 
-export type { ModelDescriptor } from '@scholoom/protocol/models';
-export type ModelAdmission = Pick<ModelExecution, 'acquire' | 'release'>;
+/** Identity the host binds when registering this adapter in the worker entry. */
+export const anthropicAdapterId = 'anthropic';
 
 export function createExecutionModel(
-  descriptor: ModelDescriptor,
+  selection: ModelSelection,
   signal: AbortSignal,
   admission: ModelAdmission,
 ): ChatAnthropic {
+  const material = (selection.material ?? {}) as AnthropicMaterial;
+  if (typeof material.apiKey !== 'string' || !material.apiKey || material.apiKey.length > 4096)
+    throw new OperationError('credentialUnavailable', '模型凭据不可用。');
+  const endpoint = typeof material.endpoint === 'string' ? URL.parse(material.endpoint) : null;
+  if (
+    !endpoint ||
+    endpoint.username ||
+    endpoint.password ||
+    (endpoint.protocol !== 'https:' &&
+      (endpoint.protocol !== 'http:' || endpoint.hostname !== '127.0.0.1'))
+  )
+    throw new OperationError('invalidRequest', '配套模型需要有效的 HTTPS 或回环 HTTP 端点。');
   return new MiniMaxChatAnthropic({
-    model: descriptor.model,
-    apiKey: descriptor.apiKey,
-    anthropicApiUrl: descriptor.endpoint,
+    model: selection.model,
+    apiKey: material.apiKey,
+    anthropicApiUrl: endpoint.href,
     maxTokens: 16384,
-    ...(adaptiveThinking.has(descriptor.model) ? { thinking: { type: 'adaptive' as const } } : {}),
-    ...(descriptor.effort ? { outputConfig: { effort: descriptor.effort } } : {}),
+    ...(adaptiveThinking.has(selection.model) ? { thinking: { type: 'adaptive' as const } } : {}),
+    ...(selection.effort ? { outputConfig: { effort: selection.effort } } : {}),
     maxRetries: 0,
     clientOptions: {
       timeout: modelRequestTimeoutMs,
@@ -49,7 +61,11 @@ export function createExecutionModel(
             ...(init?.signal ? [init.signal] : []),
           ]);
           try {
-            const response = await fetch(input, { ...init, signal: requestSignal });
+            const response = await fetch(input, {
+              ...init,
+              signal: requestSignal,
+              redirect: 'error',
+            });
             if ([500, 502, 503, 529].includes(response.status)) {
               await response.body?.cancel();
               throw Object.assign(new Error('Temporary model failure'), {

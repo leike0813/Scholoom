@@ -4,7 +4,6 @@ import { isAIMessage, isBaseMessage, ToolMessage } from '@langchain/core/message
 import type { StreamEvent } from '@langchain/core/tracers/log_stream';
 import { Command, isCommand } from '@langchain/langgraph';
 import { RpcPeer } from '@scholoom/broker/rpc';
-import { createExecutionModel, modelFailure } from '@scholoom/models/execution';
 import { OperationError } from '@scholoom/protocol/core';
 import {
   type ExecutionControlInputs,
@@ -31,6 +30,7 @@ import {
   ExecutionGraphs,
   type GraphDriver,
 } from './graph-registry.js';
+import { genericFailure, type ModelAdapter, type ModelAdapters } from './model-adapter.js';
 
 export { callExecutionControl } from './control.js';
 
@@ -42,6 +42,7 @@ export {
   type GraphDriver,
   type GraphFactory,
 } from './graph-registry.js';
+export type { ModelAdapter, ModelAdapters } from './model-adapter.js';
 export { readStructuredResult } from './structured-output.js';
 
 type AgentInitialization = Exclude<
@@ -50,7 +51,10 @@ type AgentInitialization = Exclude<
 >;
 
 /** Starts host IPC for the current worker process. Entry modules call it; importing it has no effect. */
-export function startExecutionWorker(graphs = new ExecutionGraphs()): void {
+export function startExecutionWorker(
+  graphs = new ExecutionGraphs(),
+  adapters: ModelAdapters = {},
+): void {
   registerHarnessProfile('anthropic', {
     generalPurposeSubagent: { enabled: false },
     excludedTools: ['task', 'execute', 'delete'],
@@ -62,6 +66,7 @@ export function startExecutionWorker(graphs = new ExecutionGraphs()): void {
   const handlers = new Map<string, () => Promise<FrameworkToolResult>>();
   let iterator: AsyncIterator<StreamEvent> | undefined;
   let graphDriver: GraphDriver | undefined;
+  let activeAdapter: ModelAdapter | undefined;
   let graphAttemptId: string | undefined;
   let database: Database.Database | undefined;
   let initialized = false;
@@ -84,18 +89,26 @@ export function startExecutionWorker(graphs = new ExecutionGraphs()): void {
     selection?: AgentNodeOptions,
     inheritedSaver?: InstructionSaver,
   ) => {
-    const model = createExecutionModel(input.model, signal.signal, {
-      acquire: async () =>
-        (
-          await callExecutionControl(peer, 'model.acquire', {
-            ...(selection?.materials ? { materials: [...selection.materials] } : {}),
-          })
-        ).leaseId,
-      release: (leaseId) => {
-        void callExecutionControl(peer, 'model.release', { leaseId }).catch(() => signal.abort());
+    const adapter = Object.hasOwn(adapters, input.model.adapter)
+      ? adapters[input.model.adapter]
+      : undefined;
+    if (!adapter) throw new OperationError('unavailable', '所选模型适配未装配。');
+    activeAdapter = adapter;
+    const model = adapter.create(input.model, {
+      signal: signal.signal,
+      admission: {
+        acquire: async () =>
+          (
+            await callExecutionControl(peer, 'model.acquire', {
+              ...(selection?.materials ? { materials: [...selection.materials] } : {}),
+            })
+          ).leaseId,
+        release: (leaseId) => {
+          void callExecutionControl(peer, 'model.release', { leaseId }).catch(() => signal.abort());
+        },
       },
     });
-    const backend = executionFiles(peer, () => context.getStore());
+    const backend = executionFiles(peer, () => context.getStore(), input.fileTools !== undefined);
     const instructionState = z.object({
       instructionIds: z.array(z.string()).max(100).default([]),
       instructionRunId: z.string().default(''),
@@ -218,21 +231,24 @@ export function startExecutionWorker(graphs = new ExecutionGraphs()): void {
         },
       }),
     );
-    if (selection)
+    const allowedTools =
+      selection?.tools ??
+      (input.fileTools ? [...input.fileTools, ...input.tools.map(({ name }) => name)] : undefined);
+    if (allowedTools)
       middleware.unshift(
         createMiddleware<typeof instructionState>({
           name: 'ScholoomAgentTools',
           wrapModelCall: (request, handler) =>
             handler({
               ...request,
-              ...(selection.responseFormat ? { toolChoice: 'auto' as const } : {}),
+              ...(selection?.responseFormat ? { toolChoice: 'auto' as const } : {}),
               tools: request.tools.filter(
-                (tool) => typeof tool.name === 'string' && selection.tools.includes(tool.name),
+                (tool) => typeof tool.name === 'string' && allowedTools.includes(tool.name),
               ),
             }),
           wrapToolCall: (request, handler) => {
-            if (!selection.tools.includes(request.toolCall.name))
-              throw new OperationError('permissionDenied', '节点工具不在可信源码选择范围。');
+            if (!allowedTools.includes(request.toolCall.name))
+              throw new OperationError('permissionDenied', '工具不在宿主选择范围。');
             return handler(request);
           },
         }),
@@ -506,7 +522,7 @@ export function startExecutionWorker(graphs = new ExecutionGraphs()): void {
       } catch (error) {
         throw new OperationError(
           error instanceof OperationError ? error.code : 'modelFailed',
-          modelFailure(error),
+          activeAdapter?.failure?.(error) ?? genericFailure(error),
         );
       }
     },

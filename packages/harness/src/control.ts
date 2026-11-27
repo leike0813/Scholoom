@@ -17,8 +17,11 @@ export async function callExecutionControl<A extends CallArguments<ExecutionCont
     throw new OperationError('invalidRequest', '执行控制参数不符合契约。');
   const [method, input] = args;
   const contract = executionControlOperations[method];
-  const result = await peer.request(method, input, {
-    waitMs: operationWait(contract, input),
+  const waitMs = operationWait(contract, input);
+  const params =
+    method === 'model.acquire' ? { ...input, deadlineMs: Date.now() + waitMs - 1000 } : input;
+  const result = await peer.request(method, params, {
+    waitMs,
     lossCode: contract.semantics.effect === 'write' ? 'outcomeUnknown' : 'unavailable',
     control:
       method === 'model.release' || method === 'execution.health' || method === 'execution.stop',

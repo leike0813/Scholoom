@@ -1,12 +1,50 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { ManualApplication } from '../../apps/kernel/dist/manual.js';
+import { openDirectoryFiles } from '../../packages/harness/dist/directory-files.js';
 import { ProjectBackend } from '../../packages/harness/dist/node.js';
 import { type CallContext, OperationError } from '../../packages/protocol/dist/core.js';
 import type { ProjectFilePort } from '../../packages/protocol/dist/projects.js';
+
+type DirectoryAccess = 'read' | 'write' | 'create' | 'overwrite' | 'send';
+
+const directoryContext: CallContext = {
+  moduleId: 'harness',
+  role: 'execution',
+  principal: { kind: 'agent', id: 'session' },
+  projectId: 'directory',
+  sessionId: 'session',
+  runId: 'run',
+  instanceId: 'instance',
+};
+
+async function directoryBackend(root: string, grant: (access: DirectoryAccess) => boolean) {
+  const port = await openDirectoryFiles({
+    root,
+    context: directoryContext,
+    authorize: (access) => {
+      if (!grant(access)) throw new OperationError('permissionDenied', '授权已撤销。');
+    },
+  });
+  const used: string[] = [];
+  const saved: string[] = [];
+  const backend = new ProjectBackend(
+    port,
+    'directory',
+    new AbortController().signal,
+    (path) => {
+      used.push(path);
+    },
+    (path) => {
+      saved.push(path);
+    },
+  );
+  return { backend, used, saved };
+}
 
 function deferred() {
   let resolve!: () => void;
@@ -442,5 +480,164 @@ test('a moved expected report directory does not prevent saving an unrelated fil
     expect((await project.read('kept/result.md')).content).toBe('original report');
   } finally {
     await app.close();
+  }
+});
+
+test('a selected directory serves read, search and conditional write', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-directory-'));
+  const outside = await mkdtemp(join(tmpdir(), 'scholoom-outside-'));
+  try {
+    await writeFile(join(root, 'input.md'), 'original evidence');
+    await mkdir(join(root, 'notes'));
+    await writeFile(join(root, 'notes', 'second.md'), 'second material');
+    await writeFile(join(outside, 'secret.md'), 'secret content');
+    await symlink(join(outside, 'secret.md'), join(root, 'escape.md'));
+    const { backend, used, saved } = await directoryBackend(root, () => true);
+
+    expect((await backend.read('/input.md')).content).toBe('original evidence');
+    expect(used).toEqual(['input.md']);
+    expect((await backend.glob('*.md')).files?.map((file) => file.path) ?? []).toEqual([
+      '/input.md',
+    ]);
+    expect((await backend.grep('material')).matches?.map((match) => match.path) ?? []).toEqual([
+      '/notes/second.md',
+    ]);
+    expect((await backend.edit('/input.md', 'original', 'updated')).occurrences).toBe(1);
+    expect(await readFile(join(root, 'input.md'), 'utf8')).toBe('updated evidence');
+    expect((await backend.write('/summary.md', 'summary text')).error).toBeUndefined();
+    expect(await readFile(join(root, 'summary.md'), 'utf8')).toBe('summary text');
+    expect(saved).toEqual(['input.md', 'summary.md']);
+  } finally {
+    await rm(root, { recursive: true });
+    await rm(outside, { recursive: true });
+  }
+});
+
+test('links out of the selected directory are refused for read, search and write', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-directory-link-'));
+  const outside = await mkdtemp(join(tmpdir(), 'scholoom-outside-link-'));
+  try {
+    await writeFile(join(root, 'input.md'), 'original evidence');
+    await writeFile(join(outside, 'secret.md'), 'secret content');
+    await symlink(join(outside, 'secret.md'), join(root, 'escape.md'));
+    await symlink(outside, join(root, 'escape-dir'));
+    const { backend } = await directoryBackend(root, () => true);
+
+    expect((await backend.read('/escape.md')).error).toContain('permissionDenied');
+    expect((await backend.read('/escape-dir/secret.md')).error).toContain('permissionDenied');
+    expect((await backend.ls('/')).files?.map((file) => file.path) ?? []).not.toContain(
+      '/escape.md',
+    );
+    expect((await backend.grep('secret')).matches).toEqual([]);
+    expect((await backend.write('/escape.md', 'overwritten')).error).toContain('permissionDenied');
+    expect(await readFile(join(outside, 'secret.md'), 'utf8')).toBe('secret content');
+  } finally {
+    await rm(root, { recursive: true });
+    await rm(outside, { recursive: true });
+  }
+});
+
+test('the host authorization is checked on every call and revocation keeps the file', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-directory-revoke-'));
+  try {
+    await writeFile(join(root, 'input.md'), 'original evidence');
+    const grants = new Set<DirectoryAccess>(['read', 'write', 'create', 'overwrite', 'send']);
+    const { backend } = await directoryBackend(root, (access) => grants.has(access));
+    expect((await backend.read('/input.md')).content).toBe('original evidence');
+
+    grants.delete('send');
+    expect((await backend.read('/input.md')).error).toContain('permissionDenied');
+    grants.add('send');
+    grants.delete('read');
+    expect((await backend.read('/input.md')).error).toContain('permissionDenied');
+    grants.add('read');
+
+    expect((await backend.edit('/input.md', 'original', 'updated')).occurrences).toBe(1);
+    expect(await readFile(join(root, 'input.md'), 'utf8')).toBe('updated evidence');
+  } finally {
+    await rm(root, { recursive: true });
+  }
+});
+
+test('a read basis that no longer matches refuses the write and keeps the current file', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-directory-basis-'));
+  try {
+    await writeFile(join(root, 'input.md'), 'original evidence');
+    const { backend } = await directoryBackend(root, () => true);
+    await backend.read('/input.md');
+    await writeFile(join(root, 'input.md'), 'external replacement');
+
+    expect((await backend.edit('/input.md', 'original', 'updated')).error).toContain(
+      'contentChanged',
+    );
+    expect(await readFile(join(root, 'input.md'), 'utf8')).toBe('external replacement');
+
+    // A file replaced by another identity is refused even with identical content.
+    await backend.read('/input.md');
+    await writeFile(join(root, 'other.md'), 'external replacement');
+    await rename(join(root, 'other.md'), join(root, 'input.md'));
+    expect((await backend.edit('/input.md', 'external', 'updated')).error).toContain(
+      'contentChanged',
+    );
+    expect(await readFile(join(root, 'input.md'), 'utf8')).toBe('external replacement');
+
+    const other = await directoryBackend(root, () => true);
+    await Promise.all([backend.read('/input.md'), other.backend.read('/input.md')]);
+    const concurrent = await Promise.all([
+      backend.edit('/input.md', 'external', 'first'),
+      other.backend.edit('/input.md', 'external', 'second'),
+    ]);
+    expect(concurrent.filter(({ occurrences }) => occurrences === 1)).toHaveLength(1);
+    expect(concurrent.filter(({ error }) => error?.includes('contentChanged'))).toHaveLength(1);
+  } finally {
+    await rm(root, { recursive: true });
+  }
+});
+
+test('creating and overwriting are authorized independently and overwriting needs evidence', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-directory-grant-'));
+  try {
+    await writeFile(join(root, 'input.md'), 'original evidence');
+    const grants = new Set<DirectoryAccess>(['read', 'write', 'send']);
+    const { backend } = await directoryBackend(root, (access) => grants.has(access));
+
+    expect((await backend.write('/created.md', 'new file')).error).toContain('permissionDenied');
+    expect(existsSync(join(root, 'created.md'))).toBe(false);
+    grants.add('create');
+    expect((await backend.write('/created.md', 'new file')).error).toBeUndefined();
+    expect(await readFile(join(root, 'created.md'), 'utf8')).toBe('new file');
+
+    // A write without prior evidence may not replace an existing file.
+    grants.add('overwrite');
+    expect((await backend.write('/input.md', 'replaced')).error).toContain('contentChanged');
+    expect(await readFile(join(root, 'input.md'), 'utf8')).toBe('original evidence');
+
+    // Prior evidence turns the same write into an overwrite.
+    await backend.read('/input.md');
+    grants.delete('overwrite');
+    expect((await backend.edit('/input.md', 'original', 'updated')).error).toContain(
+      'permissionDenied',
+    );
+    expect(await readFile(join(root, 'input.md'), 'utf8')).toBe('original evidence');
+    grants.add('overwrite');
+    expect((await backend.edit('/input.md', 'original', 'updated')).occurrences).toBe(1);
+    expect(await readFile(join(root, 'input.md'), 'utf8')).toBe('updated evidence');
+  } finally {
+    await rm(root, { recursive: true });
+  }
+});
+
+test('a file beyond the read range is truncated and refuses an edit', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'scholoom-directory-range-'));
+  try {
+    await writeFile(join(root, 'large.md'), 'x'.repeat(300000));
+    const { backend } = await directoryBackend(root, () => true);
+
+    const read = await backend.read('/large.md');
+    expect(read.content?.length).toBeLessThanOrEqual(16384);
+    expect((await backend.edit('/large.md', 'x', 'y')).error).toContain('contentChanged');
+    expect((await readFile(join(root, 'large.md'), 'utf8')).length).toBe(300000);
+  } finally {
+    await rm(root, { recursive: true });
   }
 });

@@ -4,8 +4,9 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Handlers } from '@scholoom/broker';
 import {
   type ContextBridge,
+  createHarness,
   type ExecutionGraphs,
-  Harness,
+  type Harness,
   type HarnessProject,
   HarnessRecords,
   type HarnessStorage,
@@ -50,6 +51,7 @@ import {
   researchDelegationRoles,
 } from '@scholoom/research/node';
 import { executionGraphs } from './execution-graphs.js';
+import { researchSessionTools, researchSystemPrompt } from './harness-tools.js';
 import { type FileExecutionFacts, type FoundationMethod, ManualApplication } from './manual.js';
 import type { ReportViewInstallation } from './report-views.js';
 import { researchGraphs } from './research-graphs/index.js';
@@ -364,25 +366,22 @@ export class KernelApplication extends ManualApplication {
       },
       options.researchGraphs ?? researchGraphs,
     );
-    this.harness = new Harness(
-      this.harnessStorage(),
-      {
-        execution: (...args) => this.models.execution(...args),
-        credentials: { status: () => this.models.credentials.status() },
-      },
-      configs,
-      (context) => this.researchTools(context),
-      (context) => this.libraryTools(context),
-      (projectId, sessionId, sessionsChanged) =>
+    this.harness = createHarness({
+      projects: this.harnessStorage(),
+      model: this.models,
+      libraryTools: (context) => this.libraryTools(context),
+      systemPrompt: researchSystemPrompt,
+      tools: (scope) => researchSessionTools(this, scope),
+      notify: (projectId, sessionId, sessionsChanged) =>
         this.changed(projectId, sessionId, sessionsChanged),
-      (context) => this.harnessProject(context),
-      (context) => this.projectFiles(context),
-      (context) => this.researchProgress(context),
-      this.processes,
-      options.workerEntry ?? new URL('./execution-worker.js', import.meta.url),
-      options.executionGraphs ?? executionGraphs,
-      (context) => this.projectTargetRead(context),
-      {
+      projectPort: (context) => this.harnessProject(context),
+      projectFiles: (context) => this.projectFiles(context),
+      researchProgress: (context) => this.researchProgress(context),
+      processes: this.processes,
+      workerEntry: options.workerEntry ?? new URL('./execution-worker.js', import.meta.url),
+      graphs: options.executionGraphs ?? executionGraphs,
+      targetFiles: (context) => this.projectTargetRead(context),
+      contextBridge: {
         read: (source, receiver) => this.workbenchContexts.read(source, receiver),
         resources: options.contextResources ?? ((context) => this.instructionResources(context)),
         catalog: (context) => ({
@@ -396,36 +395,14 @@ export class KernelApplication extends ManualApplication {
           },
         }),
       },
-      (context) => this.executionResources(context),
-      (context) => this.projectTasks(context),
-      {
+      executionResources: (context) => this.executionResources(context),
+      delegationOptions: {
         roles: options.delegationRoles ?? researchDelegationRoles,
         resolveProfile: (id, context) =>
           this.modulePort(context, 'harness').call('models.resolveProfile', { id }),
       },
-      {
-        port: (context) => {
-          const port = this.modulePort(context, 'harness');
-          const methods = {
-            'programs.environments': (input) => port.call('programs.environments', input),
-            'programs.environmentPlan': (input) => port.call('programs.environmentPlan', input),
-            'programs.environmentPlanStatus': (input) =>
-              port.call('programs.environmentPlanStatus', input),
-            'programs.environmentPrepare': (input) =>
-              port.call('programs.environmentPrepare', input),
-            'programs.start': (input) => port.call('programs.start', input),
-            'programs.run': (input) => port.call('programs.run', input),
-            'programs.runs': (input) => port.call('programs.runs', input),
-            'programs.logs': (input) => port.call('programs.logs', input),
-            'programs.cancel': (input) => port.call('programs.cancel', input),
-            'programs.reconcile': (input) => port.call('programs.reconcile', input),
-          } satisfies ProgramToolsPort;
-          return methods;
-        },
-        settle: (context) => this.programs.settleExecution(context),
-      },
-      (context) => this.zoteroTools(context),
-      async (input, check, signal) => {
+      settle: (context) => this.programs.settleExecution(context),
+      researchHandoff: async (input, check, signal) => {
         const checkMaterials = await this.authorizeGraphMaterials(input, { signal });
         this.graphAdmissions.set(signal, () => {
           check();
@@ -448,9 +425,9 @@ export class KernelApplication extends ManualApplication {
           this.graphAdmissions.delete(signal);
         }
       },
-      (input, context) =>
+      literatureRuntimePort: (input, context) =>
         this.modulePort(context, 'harness').call('research.literatureRuntime', input),
-      (graph, context, bind) =>
+      graphMaterials: (graph, context, bind) =>
         this.authorizeGraphMaterials(
           {
             projectId: context.projectId!,
@@ -460,7 +437,7 @@ export class KernelApplication extends ManualApplication {
           context,
           bind ? undefined : graph,
         ),
-      async (input, context) => {
+      roleSaveProof: async (input, context) => {
         const { projectId, sessionId, runId } = context;
         if (
           !projectId ||
@@ -493,7 +470,7 @@ export class KernelApplication extends ManualApplication {
         this.checkFileHistoryContext(context);
         return { ...result, ...(creation ? { creation } : {}) };
       },
-    );
+    });
     this.broker.register('runtime', this.handlers);
     this.broker.register('runtime-internal', {
       'research.literatureRuntime': async (input, context) => {
@@ -954,6 +931,23 @@ export class KernelApplication extends ManualApplication {
       touch: (id) => this.projects.get(id).touch(),
     };
   }
+  harnessProgramTools(context: CallContext): ProgramToolsPort {
+    const port = this.modulePort(context, 'harness');
+    return {
+      'programs.environments': (input) => port.call('programs.environments', input),
+      'programs.environmentPlan': (input) => port.call('programs.environmentPlan', input),
+      'programs.environmentPlanStatus': (input) =>
+        port.call('programs.environmentPlanStatus', input),
+      'programs.environmentPrepare': (input) => port.call('programs.environmentPrepare', input),
+      'programs.start': (input) => port.call('programs.start', input),
+      'programs.run': (input) => port.call('programs.run', input),
+      'programs.runs': (input) => port.call('programs.runs', input),
+      'programs.logs': (input) => port.call('programs.logs', input),
+      'programs.cancel': (input) => port.call('programs.cancel', input),
+      'programs.reconcile': (input) => port.call('programs.reconcile', input),
+    };
+  }
+
   researchTools(context: CallContext): ResearchToolsPort {
     const port = this.modulePort(context, 'harness');
     return {
@@ -1083,9 +1077,8 @@ export class KernelApplication extends ManualApplication {
       this.changed();
       return store.project;
     },
-    'session.create': async (input) => {
-      const p = input;
-      return this.harness.create(p.projectId, p.title);
+    'session.create': async (input: BusinessInputs['session.create']) => {
+      return this.harness.callSession('session.create', input);
     },
     'session.list': async (input) => {
       return this.harness.list(input);
@@ -1105,14 +1098,10 @@ export class KernelApplication extends ManualApplication {
       const p = input;
       return this.harness.configure(p.projectId, p.sessionId, p.modelConfig);
     },
-    'session.send': async (input, context) => {
-      return this.harness.send(input, context.workbenchSource);
-    },
-    'session.cancel': async (input) => {
-      const p = input;
-      this.harness.cancel(p.projectId, p.sessionId);
-      return { ok: true };
-    },
+    'session.send': async (input: BusinessInputs['session.send'], context) =>
+      this.harness.callSession('session.send', input, context.workbenchSource),
+    'session.cancel': async (input: BusinessInputs['session.cancel']) =>
+      this.harness.callSession('session.cancel', input),
   };
   override async close(): Promise<void> {
     await this.harness.close();

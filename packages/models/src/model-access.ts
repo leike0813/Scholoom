@@ -1,27 +1,17 @@
+import { createModelBudget, ModelRequestAdmission } from '@scholoom/platform/node';
 import { OperationError } from '@scholoom/protocol/core';
-import type { ModelDefaults, ProviderStatus } from '@scholoom/protocol/models';
+import type { ModelDefaults, ModelPreference, ProviderStatus } from '@scholoom/protocol/models';
 import type { RunModelConfig } from './catalog.js';
 import { factoryDefaults, minimaxEfforts, minimaxEndpoint, minimaxModels } from './catalog.js';
 import {
+  anthropicAdapterId,
   createExecutionModel,
   type ModelBudget,
   type ModelExecution,
   modelRequestTimeoutMs,
 } from './execution-model.js';
 
-export function createModelBudget(): ModelBudget {
-  let requests = 0;
-  return {
-    consume: () => {
-      if (requests >= 32)
-        throw new OperationError(
-          'resourceLimit',
-          '本次推进达到 32 次模型请求上限；成果已保留，可显式继续。',
-        );
-      requests++;
-    },
-  };
-}
+export { createModelBudget } from '@scholoom/platform/node';
 
 interface CredentialAccess {
   get(): Promise<{ key: string; source: 'saved' | 'environment' }>;
@@ -37,8 +27,7 @@ interface ModelConfigAccess {
 }
 
 export class ModelAccess {
-  private active = 0;
-  private waiters: Array<() => void> = [];
+  private readonly admission = new ModelRequestAdmission();
   constructor(
     readonly credentials: CredentialAccess,
     private readonly configs: ModelConfigAccess,
@@ -84,6 +73,24 @@ export class ModelAccess {
     return this.status();
   }
 
+  async select(preference: ModelPreference = {}, validate = false): Promise<RunModelConfig> {
+    const defaults = validate && preference.model ? undefined : await this.configs.load();
+    const model = preference.model ?? defaults!.model;
+    const option = minimaxModels.find((item) => item.id === model);
+    if (!option) throw new OperationError('invalidRequest', `模型 ${model} 不在当前模型目录。`);
+    if (validate && preference.effort && !option.supportsEffort)
+      throw new OperationError('invalidRequest', `模型 ${model} 不支持推理强度设置。`);
+    const effort = preference.effort ?? defaults?.effort;
+    return { model, ...(option.supportsEffort && effort ? { effort } : {}) };
+  }
+
+  async ready(): Promise<void> {
+    if (!(await this.credentials.status()).configured)
+      throw new OperationError('credentialUnavailable', '请先配置 MiniMax API Key。');
+  }
+
+  readonly failure = modelFailure;
+
   async execution(
     authorize: () => void | Promise<void> = () => {},
     signal: AbortSignal = new AbortController().signal,
@@ -96,37 +103,18 @@ export class ModelAccess {
     if (!option)
       throw new OperationError('invalidRequest', `模型 ${resolved.model} 不在当前模型目录。`);
     const { key } = await this.credentials.get();
-    let nextLease = 0;
-    const leases = new Set<string>();
-    return {
-      budget,
-      descriptor: {
+    return this.admission.execution(
+      {
+        adapter: anthropicAdapterId,
         model: option.id,
         ...(option.supportsEffort ? { effort: resolved.effort ?? factoryDefaults.effort } : {}),
-        apiKey: key,
-        endpoint: this.endpoint,
+        material: { apiKey: key, endpoint: this.endpoint },
       },
-      acquire: async () => {
-        await authorize();
-        await this.acquireSlot(signal, () => {});
-        try {
-          signal.throwIfAborted();
-          await authorize();
-          signal.throwIfAborted();
-          confirm();
-          budget.consume();
-        } catch (error) {
-          this.releaseSlot();
-          throw error;
-        }
-        const lease = String(++nextLease);
-        leases.add(lease);
-        return lease;
-      },
-      release: (leaseId) => {
-        if (leases.delete(leaseId)) this.releaseSlot();
-      },
-    };
+      authorize,
+      signal,
+      confirm,
+      budget,
+    );
   }
 
   async create(
@@ -135,7 +123,7 @@ export class ModelAccess {
     config?: RunModelConfig,
   ) {
     const execution = await this.execution(authorize, signal, config);
-    return createExecutionModel(execution.descriptor, signal, execution);
+    return createExecutionModel(execution.selection, signal, execution);
   }
 
   async call<T>(
@@ -146,7 +134,7 @@ export class ModelAccess {
     const budget = createModelBudget();
     for (let attempt = 0; ; attempt++) {
       signal.throwIfAborted();
-      await this.acquireSlot(signal, authorize);
+      const releaseSlot = await this.admission.reserve(signal, authorize);
       let deferred = false;
       try {
         budget.consume();
@@ -159,7 +147,7 @@ export class ModelAccess {
             if (!released) {
               released = true;
               requestSignal.removeEventListener('abort', release);
-              this.releaseSlot();
+              releaseSlot();
             }
           };
           requestSignal.addEventListener('abort', release, { once: true });
@@ -214,46 +202,9 @@ export class ModelAccess {
           signal.addEventListener('abort', abort, { once: true });
         });
       } finally {
-        if (!deferred) this.releaseSlot();
+        if (!deferred) releaseSlot();
       }
     }
-  }
-
-  private acquireSlot(signal: AbortSignal, authorize: () => void): Promise<void> | void {
-    signal.throwIfAborted();
-    authorize();
-    if (this.active < 1) {
-      this.active++;
-      return;
-    }
-    return new Promise<void>((resolve, reject) => {
-      const wake = () => {
-        signal.removeEventListener('abort', abort);
-        try {
-          signal.throwIfAborted();
-          authorize();
-          this.active++;
-          resolve();
-        } catch (error) {
-          reject(error);
-          this.wakeWaiter();
-        }
-      };
-      const abort = () => {
-        this.waiters = this.waiters.filter((item) => item !== wake);
-        reject(signal.reason);
-      };
-      this.waiters.push(wake);
-      signal.addEventListener('abort', abort, { once: true });
-    });
-  }
-
-  private releaseSlot(): void {
-    this.active--;
-    this.wakeWaiter();
-  }
-  private wakeWaiter(): void {
-    this.waiters.shift()?.();
   }
 }
 

@@ -1,4 +1,5 @@
 import { ExecutionGraphs, startExecutionWorker } from '../../../packages/harness/dist/node.js';
+import { modelAdapters } from '../model-adapter.mjs';
 import { graphs } from './graphs.mjs';
 
 const factory = graphs.resolve({
@@ -25,4 +26,4 @@ export const modelGraphs = new ExecutionGraphs([
     },
   },
 ]);
-if (process.send) startExecutionWorker(modelGraphs);
+if (process.send) startExecutionWorker(modelGraphs, modelAdapters);

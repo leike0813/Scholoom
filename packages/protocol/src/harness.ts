@@ -1,6 +1,6 @@
 import type { FromSchema } from 'json-schema-to-ts';
 import { encodedBytesSchema } from './execution-files.js';
-import type { harnessModuleOperations } from './harness-module-contracts.js';
+import { harnessModuleOperations } from './harness-module-contracts.js';
 import type { Inputs as ModuleInputs, Outputs as ModuleOutputs } from './harness-module-types.js';
 import {
   type harnessSnapshotSchema,
@@ -37,7 +37,7 @@ export type ResearchSessionPort = (
 
 import { modelPreferenceSchema } from './models.js';
 import { projectSchema } from './projects.js';
-import { array, flag, id, object, ok, page, project, session, text } from './schema.js';
+import { array, count, flag, id, object, ok, page, project, session, text } from './schema.js';
 
 export const sessionCursor = object({ updatedAt: text, id }, ['updatedAt', 'id']);
 
@@ -129,6 +129,32 @@ export type HarnessInputs = {
 export type HarnessOutputs = {
   [M in keyof typeof harnessOperations]: FromSchema<(typeof harnessOperations)[M]['result']>;
 };
+
+export const nodeSessionOperations = {
+  'session.create': harnessOperations['session.create'],
+  'session.check': harnessModuleOperations['session.check'],
+  'session.send': harnessOperations['session.send'],
+  'session.cancel': harnessOperations['session.cancel'],
+  'session.snapshot': {
+    ...harnessModuleOperations['harness.snapshot'],
+    params: object({ ...session, before: id, limit: page }, ['projectId', 'sessionId']),
+  },
+} as const;
+type CommonNodeSessionMethods = 'session.create' | 'session.send' | 'session.cancel';
+export type NodeSessionInputs = Pick<HarnessInputs, CommonNodeSessionMethods> & {
+  'session.check': HarnessModuleInputs['session.check'];
+  'session.snapshot': FromSchema<(typeof nodeSessionOperations)['session.snapshot']['params']>;
+};
+export type NodeSessionOutputs = Pick<HarnessOutputs, CommonNodeSessionMethods> & {
+  'session.check': Session;
+  'session.snapshot': HarnessSnapshot;
+};
+export const sessionUpdateSchema = object({ ...session, revision: count }, [
+  'projectId',
+  'sessionId',
+  'revision',
+]);
+export type SessionUpdate = FromSchema<typeof sessionUpdateSchema>;
 
 export const runtimeIdentitySchema = object(
   { hostInstanceId: id, instanceId: id, projectId: id, sessionId: id, runId: id },

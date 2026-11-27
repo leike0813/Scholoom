@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { expect, test } from '@playwright/test';
-import { createTaskTools } from '../../packages/harness/src/task-tools.js';
+import { createTaskTools } from '../../apps/kernel/src/task-tools.js';
 import {
   compileContract,
   type ErrorInfo,

@@ -2,6 +2,7 @@ import { rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { startExecutionWorker } from '../../../packages/harness/dist/node.js';
+import { modelAdapters } from '../model-adapter.mjs';
 import { graphs, pausePublication } from './graphs.mjs';
 
 const barrier = new URL(import.meta.url).searchParams.get('publicationBarrier');
@@ -33,4 +34,4 @@ if (barrier) {
   });
 }
 
-startExecutionWorker(graphs);
+startExecutionWorker(graphs, modelAdapters);

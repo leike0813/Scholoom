@@ -260,24 +260,21 @@
       "sourceRoot": "src",
       "allows": [
         "@scholoom/broker",
-        "@scholoom/models/execution",
         "@scholoom/platform/node",
         "@scholoom/protocol/core",
         "@scholoom/protocol/execution",
-        "@scholoom/protocol/resources",
         "@scholoom/protocol/harness",
         "@scholoom/protocol/resources",
         "@scholoom/protocol/models",
         "@scholoom/protocol/projects",
         "@scholoom/protocol/research",
-        "@scholoom/protocol/programs",
-        "@scholoom/protocol/library",
-        "@scholoom/protocol/zotero",
-        "@scholoom/models"
+        "@scholoom/protocol/library"
       ],
       "systemAdapters": [
         { "path": "src/checkpoint-files.ts", "apis": ["fs", "fs/promises"] },
         { "path": "src/execution-driver.ts", "apis": ["async_hooks"] },
+        { "path": "src/records.ts", "apis": ["fs/promises"] },
+        { "path": "src/node.ts", "apis": ["fs/promises"] },
         { "path": "src/remote-agent.ts", "apis": ["async_hooks", "diagnostics_channel"] },
         { "path": "src/runtime.ts", "apis": ["async_hooks", "fs/promises"] }
       ],

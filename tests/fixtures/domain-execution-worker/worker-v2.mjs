@@ -1,4 +1,5 @@
 import { ExecutionGraphs, startExecutionWorker } from '../../../packages/harness/dist/node.js';
+import { modelAdapters } from '../model-adapter.mjs';
 import { graphs } from './graphs.mjs';
 
 const factory = graphs.resolve({
@@ -12,4 +13,4 @@ const factory = graphs.resolve({
 export const upgraded = new ExecutionGraphs([
   { ...factory, definition: { ...factory.definition, version: '2', stateFormatVersion: '2' } },
 ]);
-if (process.send) startExecutionWorker(upgraded);
+if (process.send) startExecutionWorker(upgraded, modelAdapters);

@@ -86,11 +86,7 @@ export async function claimCheckpoints(internal: string, runIds: string[]): Prom
   try {
     for (const id of [...new Set(runIds)].sort()) {
       const path = join(directory, `${encodeURIComponent(id)}.lock.sqlite`);
-      await exists(path);
-      const lock = new Database(path, { timeout: 0 });
-      locks.push(lock);
-      await chmod(path, 0o600);
-      lock.exec('BEGIN EXCLUSIVE');
+      locks.push(await openWriterLock(path));
     }
     return () => {
       for (const lock of locks) if (lock.open) lock.close();
@@ -98,6 +94,19 @@ export async function claimCheckpoints(internal: string, runIds: string[]): Prom
   } catch {
     for (const lock of locks) if (lock.open) lock.close();
     throw new OperationError('unavailable', 'Checkpoint仍由其他执行持有，停止相关接续。');
+  }
+}
+
+export async function openWriterLock(path: string): Promise<Database.Database> {
+  await exists(path);
+  const lock = new Database(path, { timeout: 0 });
+  try {
+    await chmod(path, 0o600);
+    lock.exec('BEGIN EXCLUSIVE');
+    return lock;
+  } catch (error) {
+    lock.close();
+    throw error;
   }
 }
 

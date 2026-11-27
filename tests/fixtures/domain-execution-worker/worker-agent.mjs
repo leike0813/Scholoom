@@ -1,6 +1,7 @@
 import { appendFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { ExecutionGraphs, startExecutionWorker } from '../../../packages/harness/dist/node.js';
+import { modelAdapters } from '../model-adapter.mjs';
 
 const require = createRequire(new URL('../../../packages/harness/package.json', import.meta.url));
 const { Annotation, MessagesAnnotation, END, START, StateGraph } = require('@langchain/langgraph');
@@ -94,4 +95,4 @@ export const agentGraphs = new ExecutionGraphs([
   },
 ]);
 
-if (process.send) startExecutionWorker(agentGraphs);
+if (process.send) startExecutionWorker(agentGraphs, modelAdapters);

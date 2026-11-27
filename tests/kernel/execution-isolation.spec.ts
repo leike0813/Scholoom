@@ -155,13 +155,23 @@ test('owned execution controls validate real IPC payloads and return the actual 
     await expect(
       peer.request(
         'execution.initialize',
-        { model: { model: 'synthetic', apiKey: 42, endpoint: 'loopback' } },
+        {
+          model: {
+            adapter: 'anthropic',
+            model: 'synthetic',
+            material: { apiKey: 'synthetic', endpoint: 'loopback' },
+          },
+        },
         { waitMs: 1000 },
       ),
     ).rejects.toMatchObject({ code: 'invalidRequest' });
     for (const model of [
       undefined,
-      { model: 'synthetic', apiKey: 'synthetic', endpoint: 'loopback' },
+      {
+        adapter: 'anthropic',
+        model: 'synthetic',
+        material: { apiKey: 'synthetic', endpoint: 'loopback' },
+      },
     ]) {
       await expect(
         callExecutionControl(peer, 'execution.initialize', {

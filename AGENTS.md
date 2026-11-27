@@ -23,6 +23,7 @@
 - 内核启动、停机或运行目录操作先核对[生命周期说明](docs/development.md#内核配置与生命周期)：调试入口共用 `.scholoom-dev/debug/` 受管内核并随最后一个调试宿主退出回收；独立 CLI 与普通产品实例继续驻留，调试入口不接管其占用的配置。配置使用本机文件系统，持锁期间保护同一运行锁文件。
 - 本机与 SSH 远程部署沿[部署决议](.scratch/runtime-architecture/issues/05-local-and-remote-deployment.md#answer)：支持本机或远端完整环境，远端数据及模型凭据随工作机；工作台负责 SSH 引导，材料明确传输，断线与升级保护已受理工作和草稿。当前仅本机接线，远端目标须经 OpenSpec 实施与真实验收。
 - 执行与扩展遵循 [#07](.scratch/scholoom-foundations/issues/07-agent-runtime-boundaries.md#answer)：统一内置 LangGraph harness，不支持 ACP 外部 Agent；多模型共用同一执行机制，harness 消费的 MCP 能力经插件系统管理。
+- 修改会话装配、独立状态目录或模型适配时核对[独立 Agent 会话](docs/development.md#独立-agent-会话)。内核与独立宿主共用会话入口和请求准入，工具及 worker 模型工厂由受信宿主选定。
 - 科研业务流程由 LangGraph Graph／子图承载，步骤、依赖、分支、交付检查与人工等待由图落实；节点指导与资源按职责组织。首批图由 Scholoom 源码定义并注册，用户／项目使用已开放参数，自定义 Graph 后置。设计或迁入业务流程先读[Graph 承载决定](.scratch/domain-development/issues/04-research-methods-scope.md#graph-承载科研业务流程)，将旧 Skill／capability 包拆为流程与节点素材，不能只用通用 Agent 图包住 Skill 中的完整流程指令。
 - 科研图调用以原 invocation／instruction 身份核查受理，历史尝试经内部 `harness.executions` 及宿主生成的 `originInstructionId` 关联；查询保持只读，独立恢复副本先核查材料引用再发起新调用。实际入口与校准图边界见[基本单 Agent harness](docs/development.md#基本单-agent-harness)。 人工启动使用唯一 `research.requestGraph`，可信身份由宿主绑定；任务选项核对与过程材料归项目编排，科研记录不增加任务字段。
 - 对外 MCP 及插件公共发布先核对[外部接口决议](.scratch/runtime-architecture/issues/07-external-interfaces-and-extensions.md#answer)：首批查询与有限工作请求，stdio／Streamable HTTP 及 Tasks 共用领域权威与调用方授权，服务默认关闭；A2A 后置。具体接线经 OpenSpec 实施验证。

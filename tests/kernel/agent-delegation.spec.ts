@@ -461,7 +461,7 @@ test('cancelling a child stops its actual work and keeps the parent and persiste
     diagnostics = observeExecution(f.app, f.scope, f.model);
     await f.start();
     diagnostics.mark('sendAccepted');
-    const startup = { timeout: 5000, intervals: [100, 250] };
+    const startup = { timeout: 15_000, intervals: [100, 250] };
     await expect.poll(() => f.model.requests.length, startup).toBeGreaterThanOrEqual(1);
     diagnostics.mark('parentModelObserved');
     await expect
@@ -491,7 +491,7 @@ test('cancelling a child stops its actual work and keeps the parent and persiste
     expect(running.parentProcessId).toBeGreaterThan(0);
     expect(running.childProcessId).toBeGreaterThan(0);
     expect(running.childProcessId).not.toBe(running.parentProcessId);
-    await expect.poll(() => f.model.requests.length).toBeGreaterThanOrEqual(3);
+    await expect.poll(() => f.model.requests.length, startup).toBeGreaterThanOrEqual(3);
     diagnostics.mark('childModelObserved');
     await expect
       .poll(

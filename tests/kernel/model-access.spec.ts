@@ -35,7 +35,11 @@ interface Boundary {
 }
 
 // Scripted statuses: the last entry repeats, [503, 200] answers 503 once then 200.
-async function boundary(statuses: number[], holdAfterHeaders = false): Promise<Boundary> {
+async function boundary(
+  statuses: number[],
+  holdAfterHeaders = false,
+  redirectTo?: string,
+): Promise<Boundary> {
   const requests: string[] = [];
   const bodies: Array<Record<string, unknown>> = [];
   const waiting = new Set<() => void>();
@@ -69,6 +73,11 @@ async function boundary(statuses: number[], holdAfterHeaders = false): Promise<B
       });
     if (res.destroyed || res.writableEnded) return;
     const status = pending.length > 1 ? (pending.shift() as number) : (pending[0] ?? 200);
+    if (redirectTo) {
+      res.writeHead(status, { location: redirectTo });
+      res.end();
+      return;
+    }
     if (status !== 200) {
       res.writeHead(status, { 'content-type': 'application/json', 'retry-after': '0' });
       res.end(
@@ -167,7 +176,7 @@ test('final synchronous authorization rejects revocation during a queued request
   }
 });
 
-test('different model descriptors, compression and safe retries consume the same root budget', async () => {
+test('different model selections, compression and safe retries consume the same root budget', async () => {
   const server = await boundary([...Array<number>(29).fill(200), 503, 200]);
   const { access: model, cleanup } = await access(server.url);
   const signal = new AbortController().signal;
@@ -181,15 +190,15 @@ test('different model descriptors, compression and safe retries consume the same
       undefined,
       parent.budget,
     );
-    const parentModel = createExecutionModel(parent.descriptor, signal, parent);
-    const childModel = createExecutionModel(child.descriptor, signal, child);
+    const parentModel = createExecutionModel(parent.selection, signal, parent);
+    const childModel = createExecutionModel(child.selection, signal, child);
     for (let index = 0; index < 29; index++) await parentModel.invoke('合成请求');
     await childModel.invoke('合成子请求');
     await parentModel.invoke('合成压缩请求');
     expect(server.requests).toHaveLength(32);
     expect(server.bodies[29]?.model).toBe('MiniMax-M2.7');
     expect(server.bodies[30]?.model).toBe('MiniMax-M2.7');
-    expect(server.bodies[31]?.model).toBe(parent.descriptor.model);
+    expect(server.bodies[31]?.model).toBe(parent.selection.model);
     const sibling = await model.execution(undefined, signal, undefined, undefined, budget);
     for (const execution of [parent, child, sibling])
       await expect(execution.acquire()).rejects.toMatchObject({ code: 'resourceLimit' });
@@ -202,7 +211,7 @@ test('different model descriptors, compression and safe retries consume the same
   }
 });
 
-test('cancelling a queued child preserves the parent lease and charges only admitted requests', async () => {
+test('expiring a queued request preserves the parent lease and charges only admitted requests', async () => {
   const server = await boundary([200]);
   const { access: model, cleanup } = await access(server.url);
   const controller = new AbortController();
@@ -211,12 +220,12 @@ test('cancelling a queued child preserves the parent lease and charges only admi
     const lease = await parent.acquire();
     const child = await model.execution(
       undefined,
-      controller.signal,
+      undefined,
       { model: 'MiniMax-M2.7' },
       undefined,
       parent.budget,
     );
-    const pending = child.acquire();
+    const pending = child.acquire(controller.signal);
     const cancelled = expect(pending).rejects.toThrow('synthetic cancellation');
     child.release(lease);
     let admitted = false;
@@ -242,6 +251,36 @@ test('cancelling a queued child preserves the parent lease and charges only admi
     expect(server.requests).toHaveLength(0);
   } finally {
     await server.close();
+    await cleanup();
+  }
+});
+
+test('stored effort can be resolved after changing to a default model without that capability', async () => {
+  const server = await boundary([200]);
+  const { access: model, cleanup } = await access(server.url);
+  try {
+    await model.setDefaults({ model: 'MiniMax-M3', effort: 'medium' });
+    await expect(model.select({ effort: 'high' })).resolves.toEqual({ model: 'MiniMax-M3' });
+    await expect(model.select({ effort: 'high' }, true)).rejects.toMatchObject({
+      code: 'invalidRequest',
+    });
+  } finally {
+    await server.close();
+    await cleanup();
+  }
+});
+
+test('a model request never follows a redirect outside its selected endpoint', async () => {
+  const target = await boundary([200]);
+  const source = await boundary([307], false, target.url);
+  const { access: model, cleanup } = await access(source.url);
+  try {
+    await expect((await model.create()).invoke('synthetic private prompt')).rejects.toThrow();
+    expect(source.requests).toHaveLength(1);
+    expect(target.requests).toHaveLength(0);
+  } finally {
+    await source.close();
+    await target.close();
     await cleanup();
   }
 });
@@ -306,12 +345,12 @@ test('cancelling a held call releases the single shared slot', async () => {
       undefined,
       parent.budget,
     );
-    const held = createExecutionModel(child.descriptor, controller.signal, child)
+    const held = createExecutionModel(child.selection, controller.signal, child)
       .invoke('合成请求')
       .catch((value: unknown) => value);
     await expect.poll(() => server.requests.length).toBe(1);
     const waiting = createExecutionModel(
-      parent.descriptor,
+      parent.selection,
       new AbortController().signal,
       parent,
     ).invoke('合成请求');

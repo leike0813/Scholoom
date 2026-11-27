@@ -28,6 +28,7 @@
     "dev:host": "pnpm setup:electron && pnpm --filter @scholoom/zotero-host dev",
     "kernel": "node apps/kernel/dist/cli.js",
     "library:pack": "node scripts/pack-library.mjs",
+    "harness:pack": "node scripts/pack-harness.mjs",
     "package:dir": "pnpm build && pnpm --filter @scholoom/desktop package:dir && pnpm --filter @scholoom/zotero-host package:dir"
   },
   "devDependencies": {

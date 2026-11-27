@@ -14,7 +14,7 @@ import type {
   GraphResumeInput,
 } from '../../packages/protocol/dist/execution.js';
 import type { HarnessInputs } from '../../packages/protocol/dist/harness.js';
-import type { ModelDescriptor } from '../../packages/protocol/dist/models.js';
+import type { ModelSelection } from '../../packages/protocol/dist/models.js';
 import {
   type ProjectFilePort,
   type ProjectTargetReadInputs,
@@ -164,14 +164,14 @@ function internalControlTypeChecks(peer: RpcPeer) {
     }),
   };
   void events;
-  const descriptor: ModelDescriptor = {
+  const modelSelection: ModelSelection = {
+    adapter: 'anthropic',
     model: 'model',
-    // @ts-expect-error Model descriptors use the provider's effort declaration.
+    // @ts-expect-error Model selections use the provider's effort declaration.
     effort: 'unbounded',
-    apiKey: 'synthetic',
-    endpoint: 'loopback',
+    material: { apiKey: 'synthetic', endpoint: 'loopback' },
   };
-  void descriptor;
+  void modelSelection;
   const providers: Pick<ExecutionControlProviders, 'model.acquire'> = {
     // @ts-expect-error Internal providers also derive their result from the declaration.
     'model.acquire': () => ({ leaseId: 42 }),

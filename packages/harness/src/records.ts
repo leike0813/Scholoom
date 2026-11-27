@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { chmod, lstat, readFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { OperationError } from '@scholoom/protocol/core';
 import Database from 'better-sqlite3';
@@ -10,13 +12,65 @@ import * as schema from './schema.js';
 export class HarnessRecords {
   private readonly database: Database.Database;
   readonly db;
-  constructor(internal: string) {
-    this.database = new Database(join(internal, 'project.sqlite'), { fileMustExist: true });
+  constructor(internal: string, database?: Database.Database) {
+    this.database =
+      database ?? new Database(join(internal, 'project.sqlite'), { fileMustExist: true });
     this.database.pragma('busy_timeout = 1000');
     this.db = drizzle(this.database, { schema });
   }
   close(): void {
     this.database.close();
+  }
+
+  static async standalone(internal: string, projectId: string) {
+    const filename = join(internal, 'project.sqlite');
+    const existing = await lstat(filename).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+      return undefined;
+    });
+    if (existing && (!existing.isFile() || existing.nlink !== 1))
+      throw new OperationError('permissionDenied', '会话仓储必须是专用的普通文件。');
+    if (!existing) {
+      const sql = await readFile(new URL('./initialize.sql', import.meta.url), 'utf8');
+      const temporary = join(internal, `.initialize-${randomUUID()}.sqlite`);
+      const database = new Database(temporary);
+      try {
+        database.transaction(() => {
+          database.exec(sql);
+          database
+            .prepare('INSERT INTO harness_meta (key, value) VALUES (?, ?)')
+            .run('standalone-domain', projectId);
+          database.pragma('user_version = 1');
+        })();
+        database.close();
+        await chmod(temporary, 0o600);
+        await rename(temporary, filename);
+      } finally {
+        if (database.open) database.close();
+        await unlink(temporary).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+      }
+    }
+    let database: Database.Database | undefined;
+    try {
+      database = new Database(filename, { fileMustExist: true });
+      if (database.pragma('user_version', { simple: true }) !== 1)
+        throw new OperationError('protocolIncompatible', '会话仓储版本不受支持。');
+      const binding = database
+        .prepare("SELECT value FROM harness_meta WHERE key='standalone-domain'")
+        .pluck()
+        .get();
+      if (binding !== projectId)
+        throw new OperationError('instanceMismatch', '会话仓储属于另一个工作域。');
+      const records = new HarnessRecords(internal, database);
+      for (const table of Object.values(schema)) records.db.select().from(table).limit(0).all();
+      return records;
+    } catch (error) {
+      database?.close();
+      if (error instanceof OperationError) throw error;
+      throw new OperationError('protocolIncompatible', '无法读取独立会话仓储结构，原件已保留。');
+    }
   }
 
   confirmConsumption(

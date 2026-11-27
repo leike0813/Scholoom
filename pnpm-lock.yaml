@@ -603,9 +603,6 @@ importers:
       '@scholoom/broker':
         specifier: workspace:*
         version: link:../broker
-      '@scholoom/models':
-        specifier: workspace:*
-        version: link:../models
       '@scholoom/platform':
         specifier: workspace:*
         version: link:../platform

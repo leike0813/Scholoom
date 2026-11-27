@@ -160,10 +160,23 @@ test('graph contracts support deterministic initialization, waiting and explicit
       graph,
       attemptId: 'a',
       input: null,
-      model: { model: 'model', apiKey: 'synthetic', endpoint: 'http://127.0.0.1' },
+      model: {
+        adapter: 'anthropic',
+        model: 'model',
+        material: { apiKey: 'synthetic', endpoint: 'http://127.0.0.1' },
+      },
       checkpointPath: '/owned/checkpoint.sqlite',
     }),
   ).toBe(true);
+  expect(
+    initialize.params({
+      graph,
+      attemptId: 'a',
+      input: null,
+      // A selection names the adapter bound by the trusted host.
+      model: { model: 'model', apiKey: 'synthetic', endpoint: 'http://127.0.0.1' },
+    }),
+  ).toBe(false);
   expect(
     initialize.params({
       graph: { ...graph, modulePath: '/tmp/factory' },

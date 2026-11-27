@@ -15,6 +15,7 @@ export {
   type IsolationProgram,
   provisionSystemReportRoot,
 } from './isolated-reports.js';
+export { createModelBudget, ModelRequestAdmission } from './model-admission.js';
 export {
   atomicPrivateFile,
   ownedPrivateDirectory,
@@ -28,7 +29,12 @@ export {
 } from './private-resource-tree.js';
 export { ManagedNode, processIdentity, processMayBeAlive, sameProcess } from './processes.js';
 export { authenticateReportPeer, openReportChannel, reportStdioChannel } from './report-channel.js';
-export { fileFingerprint, ResourceAccess } from './resources.js';
+export {
+  fileFingerprint,
+  fileIdentity,
+  ResourceAccess,
+  type ResourceFile,
+} from './resources.js';
 export { type SystemReportRequest, systemReportAdapter } from './system-report-controller.js';
 export { SystemReportManager, type SystemReportManagerHost } from './system-report-manager.js';
 export {

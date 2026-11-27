@@ -12,8 +12,6 @@ import {
   ToolMessage,
 } from '@langchain/core/messages';
 import { isCommand } from '@langchain/langgraph';
-import { minimaxModels } from '@scholoom/models';
-import { type ModelAccess, modelFailure, type RunModelConfig } from '@scholoom/models/execution';
 import {
   atomicPrivateFile,
   failure,
@@ -49,44 +47,34 @@ import type {
   HarnessSnapshot,
   InstructionContext,
   Message,
+  NodeSessionInputs,
+  NodeSessionOutputs,
   Run,
   Session,
+  SessionUpdate,
 } from '@scholoom/protocol/harness';
 import {
   delegationInternalOperations,
   delegationReferenceSchema,
   harnessModuleOperations,
   isContextItems,
-  workbenchContextInternalOperations,
+  nodeSessionOperations,
 } from '@scholoom/protocol/harness';
-import {
-  isLibraryToolCall,
-  type LibraryToolPort,
-  libraryOperations,
-  libraryToolMethods,
-} from '@scholoom/protocol/library';
-import type { ModelDefaults, ModelPreference, ModelProfile } from '@scholoom/protocol/models';
-import type { ProgramToolsPort } from '@scholoom/protocol/programs';
-import {
-  type Artifact,
-  type HarnessProjectPort,
-  type ProjectFilePort,
-  type ProjectTargetReadInputs,
-  type ProjectTargetReadPort,
-  projectTargetReadOperations,
-  type TaskPort,
-} from '@scholoom/protocol/projects';
+import type { LibraryToolPort } from '@scholoom/protocol/library';
 import type {
-  ResearchGraphStart,
-  ResearchProgressPort,
-  ResearchRequest,
-  ResearchToolsPort,
-} from '@scholoom/protocol/research';
-import {
-  researchGraphStartSchema,
-  researchOperations,
-  researchRequestSchema,
-} from '@scholoom/protocol/research';
+  ModelExecution,
+  ModelPreference,
+  ModelProfile,
+  RunModelConfig,
+} from '@scholoom/protocol/models';
+import type {
+  Artifact,
+  HarnessProjectPort,
+  ProjectFilePort,
+  ProjectTargetReadPort,
+} from '@scholoom/protocol/projects';
+import type { ResearchGraphStart, ResearchProgressPort } from '@scholoom/protocol/research';
+import { researchGraphStartSchema } from '@scholoom/protocol/research';
 import type {
   ExecutionResourcePort,
   ResourceEvidence,
@@ -95,9 +83,13 @@ import type {
   ResourceSaveResult,
 } from '@scholoom/protocol/resources';
 import { resourceCreationOperations, resourceOperations } from '@scholoom/protocol/resources';
-import type { ZoteroPort } from '@scholoom/protocol/zotero';
 import type Database from 'better-sqlite3';
-import { CompositeBackend, FilesystemBackend, registerHarnessProfile } from 'deepagents';
+import {
+  type BackendProtocolV2,
+  CompositeBackend,
+  FilesystemBackend,
+  StateBackend,
+} from 'deepagents';
 import { and, desc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
 import { createMiddleware, tool as defineTool } from 'langchain';
 import { z } from 'zod';
@@ -110,7 +102,6 @@ import {
   sessionScratch,
 } from './checkpoint-files.js';
 import { configuredDelegationRoles, Delegations, defaultDelegationRole } from './delegations.js';
-import { createFileChangeTools } from './file-change-tools.js';
 import { ExecutionGraphs } from './graph-registry.js';
 import {
   authorizeContextItems,
@@ -118,22 +109,98 @@ import {
   contextItemContent,
   readInstructionContext,
 } from './instruction-context.js';
-import { programTools } from './program-tools.js';
 import { ProjectBackend } from './project-backend.js';
 import type { HarnessRecords } from './records.js';
 import { publishExecutionStage, RemoteAgent } from './remote-agent.js';
 import * as tables from './schema.js';
-import { createTaskTools } from './task-tools.js';
-import { zoteroTools } from './zotero-tools.js';
-
-registerHarnessProfile('anthropic', {
-  generalPurposeSubagent: { enabled: false },
-  excludedTools: ['task', 'execute', 'delete'],
-  excludedMiddleware: ['AnthropicPromptCachingMiddleware', 'CacheBreakpointMiddleware'],
-});
 
 type Active = { controller: AbortController; done: Promise<void> };
 type Notify = (projectId?: string, sessionId?: string, sessionsChanged?: boolean) => void;
+export type HarnessTool = {
+  name: string;
+  description: string;
+  schema: object;
+  func: (input: never) => string | Promise<string>;
+};
+export type HarnessToolScope = {
+  context: CallContext & { projectId: string; sessionId: string; signal: AbortSignal };
+  check: () => void;
+  checkFileHistory: () => void;
+  fail: (error: ErrorInfo) => void;
+  notify: () => void;
+  projectPort: () => HarnessProjectPort;
+  contextResources: () => ReturnType<NonNullable<ContextBridge['resources']>> | undefined;
+  rememberContext: (evidence: readonly ResourceEvidence[]) => void;
+  rememberCatalog: (libraryId: string) => void;
+  rememberLibrary: () => void;
+  rememberTarget: (projectId: string) => void;
+  readWorkbenchContext: (instructionId?: string) => ReturnType<typeof readInstructionContext>;
+  runCapability: <T>(task: () => Promise<T>) => Promise<T>;
+  queueGraph?: (
+    request: Pick<ResearchGraphStart, 'graphId' | 'version' | 'config' | 'materials' | 'text'>,
+  ) => Promise<{ state: string; invocationId: string; instructionId: string }>;
+};
+export type HarnessModel = {
+  select: (preference?: ModelPreference, validate?: boolean) => Promise<RunModelConfig>;
+  ready: () => void | Promise<void>;
+  failure: (error: unknown) => string;
+  execution: (
+    authorize: () => void | Promise<void>,
+    signal: AbortSignal,
+    config?: RunModelConfig,
+    confirm?: () => void,
+    budget?: ModelExecution['budget'],
+  ) => Promise<ModelExecution>;
+};
+export type HarnessOptions = {
+  projects: HarnessStorage;
+  model: HarnessModel;
+  workerEntry: URL;
+  notify?: Notify;
+  systemPrompt?: string;
+  processes?: ProcessAdmission;
+  graphs?: ExecutionGraphs;
+  tools?: (scope: HarnessToolScope) => readonly HarnessTool[];
+  directoryBackend?: (
+    context: CallContext,
+    onError: (error: ErrorInfo) => void,
+  ) => Promise<BackendProtocolV2>;
+  fileTools?: readonly string[];
+  authorize?: (context: CallContext) => void | Promise<void>;
+  projectPort?: (context: CallContext) => HarnessProjectPort;
+  releaseStorage?: () => void;
+  projectFiles?: (context: CallContext) => ProjectFilePort;
+  libraryTools?: (context: CallContext) => LibraryToolPort;
+  researchProgress?: (context: CallContext) => ResearchProgressPort;
+  targetFiles?: (context: CallContext) => ProjectTargetReadPort & {
+    check: (targetIds: Iterable<string>) => void;
+  };
+  contextBridge?: ContextBridge;
+  executionResources?: (context: CallContext) => ExecutionResourcePort;
+  delegationOptions?: {
+    roles?: readonly DelegationRole[];
+    resolveProfile?: (id: string, context: CallContext) => Promise<ModelProfile>;
+  };
+  settle?: (context: CallContext) => Promise<void>;
+  researchHandoff?: (
+    input: ResearchGraphStart,
+    check: () => void,
+    signal: AbortSignal,
+  ) => Promise<{ invocationId: string; instructionId: string; runId: string }>;
+  literatureRuntimePort?: (
+    input: import('@scholoom/protocol/research').ResearchModuleInputs['research.literatureRuntime'],
+    context: CallContext,
+  ) => Promise<import('@scholoom/protocol/research').LiteratureRuntimeResult>;
+  graphMaterials?: (
+    graph: Extract<GraphExecution, { kind: 'registered' }>,
+    context: CallContext,
+    bind: boolean,
+  ) => Promise<Pick<GraphBinding, 'libraryId'> & { check(): void }>;
+  roleSaveProof?: (
+    input: ExecutionControlInputs['resources.verifySave'],
+    context: CallContext,
+  ) => Promise<ExecutionControlOutputs['resources.verifySave']>;
+};
 export type HarnessProject = {
   readonly id: string;
   readonly internal: string;
@@ -149,6 +216,12 @@ const now = () => new Date().toISOString();
 const historyPrefix = '/conversation_history/';
 const executionsContract = compileContract(harnessModuleOperations['harness.executions']);
 const waitContract = compileContract({ params: graphWaitSchema, result: true });
+const sessionContracts = new Map(
+  Object.entries(nodeSessionOperations).map(([name, operation]) => [
+    name,
+    compileContract(operation),
+  ]),
+);
 const settleTools = async (pending: Set<Promise<unknown>>) => {
   while (pending.size) await Promise.allSettled([...pending]);
 };
@@ -327,7 +400,8 @@ export class Harness {
     sessionId?: string,
     signal?: AbortSignal,
   ): HarnessProjectPort {
-    return this.projectPort({
+    if (!this.options.projectPort) throw new OperationError('unavailable', '项目服务不可用。');
+    return this.options.projectPort({
       moduleId: 'harness',
       role: 'host',
       principal: { kind: 'system', id: 'host' },
@@ -352,7 +426,7 @@ export class Harness {
       .where(eq(tables.meta.key, `catalog-library-context:${sessionId}`))
       .get()?.value;
     if (!libraryId) return;
-    const catalog = this.contextBridge?.catalog?.(context);
+    const catalog = this.options.contextBridge?.catalog?.(context);
     if (!catalog) throw new OperationError('unavailable', '题录选择授权提供者不可用。');
     catalog.check(libraryId);
   }
@@ -422,7 +496,7 @@ export class Harness {
   recordReportUse(context: CallContext, evidence: readonly ResourceEvidence[]): void {
     let childInstanceId: string | undefined;
     if (context.role === 'host') {
-      const resources = this.contextBridge?.resources?.(context);
+      const resources = this.options.contextBridge?.resources?.(context);
       if (!resources) throw new OperationError('unavailable', '报告来源授权提供者不可用。');
       resources.check(evidence);
     } else {
@@ -555,55 +629,138 @@ export class Harness {
       resourceBasis?: string;
     }
   >();
-  constructor(
-    private readonly projects: HarnessStorage,
-    private readonly model: Pick<ModelAccess, 'execution'> & {
-      credentials: Pick<ModelAccess['credentials'], 'status'>;
-    },
-    private readonly configs: { load: () => Promise<ModelDefaults> },
-    private readonly researchTools: (context: CallContext) => ResearchToolsPort,
-    private readonly libraryTools: (context: CallContext) => LibraryToolPort,
-    private readonly notify: Notify,
-    private readonly projectPort: (context: CallContext) => HarnessProjectPort,
-    private readonly projectFiles: (context: CallContext) => ProjectFilePort,
-    private readonly researchProgress: (context: CallContext) => ResearchProgressPort,
-    private readonly processes = new ProcessAdmission(),
-    private readonly workerEntry?: URL,
-    private readonly graphs = new ExecutionGraphs(),
-    private readonly targetFiles?: (context: CallContext) => ProjectTargetReadPort & {
-      check: (targetIds: Iterable<string>) => void;
-    },
-    private readonly contextBridge?: ContextBridge,
-    private readonly executionResources?: (context: CallContext) => ExecutionResourcePort,
-    private readonly taskPort?: (context: CallContext) => TaskPort,
-    private readonly delegationOptions: {
-      roles?: readonly DelegationRole[];
-      resolveProfile?: (id: string, context: CallContext) => Promise<ModelProfile>;
-    } = {},
-    private readonly programs?: {
-      port(context: CallContext): ProgramToolsPort;
-      settle(context: CallContext): Promise<void>;
-    },
-    private readonly zotero?: (context: CallContext) => ZoteroPort,
-    private readonly researchHandoff?: (
-      input: ResearchGraphStart,
-      check: () => void,
-      signal: AbortSignal,
-    ) => Promise<{ invocationId: string; instructionId: string; runId: string }>,
-    private readonly literatureRuntimePort?: (
-      input: import('@scholoom/protocol/research').ResearchModuleInputs['research.literatureRuntime'],
-      context: CallContext,
-    ) => Promise<import('@scholoom/protocol/research').LiteratureRuntimeResult>,
-    private readonly graphMaterials?: (
-      graph: Extract<GraphExecution, { kind: 'registered' }>,
-      context: CallContext,
-      bind: boolean,
-    ) => Promise<Pick<GraphBinding, 'libraryId'> & { check(): void }>,
-    private readonly roleSaveProof?: (
-      input: ExecutionControlInputs['resources.verifySave'],
-      context: CallContext,
-    ) => Promise<ExecutionControlOutputs['resources.verifySave']>,
-  ) {}
+  constructor(private readonly options: HarnessOptions) {}
+
+  private get projects() {
+    return this.options.projects;
+  }
+  private get model() {
+    return this.options.model;
+  }
+  private readonly defaultProcesses = new ProcessAdmission();
+  private get processes() {
+    return this.options.processes ?? this.defaultProcesses;
+  }
+  private readonly defaultGraphs = new ExecutionGraphs();
+  private get graphs() {
+    return this.options.graphs ?? this.defaultGraphs;
+  }
+  private get delegationOptions() {
+    return this.options.delegationOptions ?? {};
+  }
+  private readonly sessionWatches = new Set<{
+    scope: NodeSessionInputs['session.check'];
+    update: (revision: number) => void;
+    close: () => void;
+  }>();
+  private revision = 0;
+  private readonly sessionCalls = new Set<Promise<unknown>>();
+  private readonly notify: Notify = (projectId, sessionId, sessionsChanged) => {
+    if (projectId && sessionId) {
+      const revision = ++this.revision;
+      for (const watch of this.sessionWatches)
+        if (watch.scope.projectId === projectId && watch.scope.sessionId === sessionId)
+          watch.update(revision);
+    }
+    this.options.notify?.(projectId, sessionId, sessionsChanged);
+  };
+
+  callSession(
+    method: 'session.create',
+    input: NodeSessionInputs['session.create'],
+  ): Promise<NodeSessionOutputs['session.create']>;
+  callSession(
+    method: 'session.check',
+    input: NodeSessionInputs['session.check'],
+  ): Promise<NodeSessionOutputs['session.check']>;
+  callSession(
+    method: 'session.send',
+    input: NodeSessionInputs['session.send'],
+    source?: CallContext['workbenchSource'],
+  ): Promise<NodeSessionOutputs['session.send']>;
+  callSession(
+    method: 'session.cancel',
+    input: NodeSessionInputs['session.cancel'],
+  ): Promise<NodeSessionOutputs['session.cancel']>;
+  callSession(
+    method: 'session.snapshot',
+    input: NodeSessionInputs['session.snapshot'],
+  ): Promise<NodeSessionOutputs['session.snapshot']>;
+  async callSession(
+    method: keyof NodeSessionInputs,
+    input: unknown,
+    source?: CallContext['workbenchSource'],
+  ): Promise<unknown> {
+    if (this.stopped) throw new OperationError('shuttingDown', '会话宿主已关闭。');
+    if (!sessionContracts.get(method)?.params(input))
+      throw new OperationError('invalidRequest', '会话操作的参数无效。');
+    if (method === 'session.create') {
+      const { projectId, title } = input as NodeSessionInputs['session.create'];
+      return this.create(projectId, title);
+    }
+    if (method === 'session.send')
+      return track(
+        this.sessionCalls,
+        this.send(input as NodeSessionInputs['session.send'], source),
+      );
+    const { projectId, sessionId, before, limit } = input as NodeSessionInputs['session.snapshot'];
+    if (method === 'session.check') return this.getSession(projectId, sessionId);
+    if (method === 'session.snapshot')
+      return this.snapshot(projectId, sessionId, before, limit, false);
+    this.cancel(projectId, sessionId);
+    return { ok: true };
+  }
+
+  /** The observer holds at most one unread revision, and releases independently of the run. */
+  watchSession(scope: NodeSessionInputs['session.check']): AsyncIterableIterator<SessionUpdate> {
+    if (this.stopped) throw new OperationError('shuttingDown', '会话宿主已关闭。');
+    if (!sessionContracts.get('session.check')?.params(scope))
+      throw new OperationError('invalidRequest', '会话观察范围无效。');
+    scope = { ...scope };
+    this.getSession(scope.projectId, scope.sessionId);
+    const done = { done: true, value: undefined } as const;
+    let latest: number | undefined = this.revision;
+    let waiting: ((result: IteratorResult<SessionUpdate>) => void) | undefined;
+    const value = (revision: number) => ({ done: false, value: { ...scope, revision } }) as const;
+    const watch = {
+      scope,
+      update: (revision: number) => {
+        if (waiting) {
+          const resolve = waiting;
+          waiting = undefined;
+          resolve(value(revision));
+        } else latest = revision;
+      },
+      close: () => {
+        this.sessionWatches.delete(watch);
+        waiting?.(done);
+        waiting = undefined;
+      },
+    };
+    if (this.sessionWatches.size >= 100)
+      throw new OperationError('resourceLimit', '会话观察者数量已达上限。');
+    this.sessionWatches.add(watch);
+    return {
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      next: async () => {
+        if (!this.sessionWatches.has(watch)) return done;
+        if (waiting) throw new OperationError('invalidRequest', '会话观察已在等待更新。');
+        if (latest === undefined)
+          return new Promise((resolve) => {
+            waiting = resolve;
+          });
+        const revision = latest;
+        latest = undefined;
+        return value(revision);
+      },
+      return: async () => {
+        watch.close();
+        return done;
+      },
+    };
+  }
 
   async initialize(): Promise<void> {
     for (const project of this.projects.all()) {
@@ -785,13 +942,7 @@ export class Harness {
     const project = this.projects.get(projectId);
     const previous = this.session(project, sessionId);
     const preference = modelConfig ?? {};
-    if (preference.model && !minimaxModels.some((item) => item.id === preference.model))
-      throw new OperationError('invalidRequest', `模型 ${preference.model} 不在当前模型目录。`);
-    if (preference.effort) {
-      const model = preference.model ?? (await this.configs.load()).model;
-      if (!minimaxModels.find((item) => item.id === model)?.supportsEffort)
-        throw new OperationError('invalidRequest', `模型 ${model} 不支持推理强度设置。`);
-    }
+    if (preference.model || preference.effort) await this.model.select(preference, true);
     const value: Session = { ...previous };
     if (preference.model || preference.effort)
       value.modelConfig = {
@@ -810,12 +961,17 @@ export class Harness {
   }
 
   private async runConfig(session: Session): Promise<RunModelConfig> {
-    const defaults = await this.configs.load();
-    const model = session.modelConfig?.model ?? defaults.model;
-    const option = minimaxModels.find((item) => item.id === model);
-    if (!option) throw new OperationError('invalidRequest', `模型 ${model} 不在当前模型目录。`);
-    const effort = session.modelConfig?.effort ?? defaults.effort;
-    return option.supportsEffort ? { model, effort } : { model };
+    return this.model.select(session.modelConfig);
+  }
+
+  private async authorize(context: CallContext, access: 'read' | 'send' = 'send'): Promise<void> {
+    context.signal?.throwIfAborted();
+    if (this.options.projectPort)
+      await this.port(this.projects.get(context.projectId!), context.sessionId, context.signal)[
+        'project.check'
+      ]({ projectId: context.projectId!, access });
+    if (access === 'send') await this.options.authorize?.(context);
+    context.signal?.throwIfAborted();
   }
 
   private session(project: HarnessProject, id: string): Session {
@@ -1067,13 +1223,15 @@ export class Harness {
       sessionId: session.id,
     };
     try {
-      await this.port(project)['project.check']({ projectId: project.id, access: 'send' });
-      await authorizeContextItems(this.contextBridge, admissionContext, input.contextItems ?? []);
-      if (
-        (!registered || factory?.definition.requiresModel) &&
-        !(await this.model.credentials.status()).configured
-      )
-        throw new OperationError('credentialUnavailable', '请先配置 MiniMax API Key。');
+      await this.authorize(admissionContext);
+      await authorizeContextItems(
+        this.options.contextBridge,
+        admissionContext,
+        input.contextItems ?? [],
+      );
+      if (!registered || factory?.definition.requiresModel) await this.model.ready();
+      if (!this.options.projectPort && (input.materialFileIds?.length || input.materials.length))
+        throw new OperationError('invalidRequest', '请在指令正文中引用目录路径。');
       if (input.materialFileIds && input.materialFileIds.length !== input.materials.length)
         throw new OperationError('invalidRequest', '材料身份数量不一致。');
       for (const [index, path] of input.materials.entries()) {
@@ -1084,10 +1242,12 @@ export class Harness {
         await this.port(project)['project.path']({ projectId: project.id, path });
       }
     } catch (error) {
+      if (this.stopped) throw new OperationError('shuttingDown', '会话宿主已关闭。');
       const accepted = this.acceptedInstruction(project, input, selection);
       if (accepted) return accepted;
       throw error;
     }
+    if (this.stopped) throw new OperationError('shuttingDown', '会话宿主已关闭。');
     let run = this.latestRun(project, input.sessionId);
     registered = selectedGraph(run);
     factory = registered ? this.graphs.resolve(registered) : undefined;
@@ -1119,6 +1279,7 @@ export class Harness {
         registered && !factory?.definition.requiresModel
           ? undefined
           : await this.runConfig(session);
+      if (this.stopped) throw new OperationError('shuttingDown', '会话宿主已关闭。');
       busy = this.active.has(activeKey(project, input.sessionId));
       run = this.latestRun(project, input.sessionId);
       registered = selectedGraph(run);
@@ -1156,9 +1317,13 @@ export class Harness {
       ) {
         const before = this.latestRun(project, session.id);
         try {
-          if (!this.graphMaterials)
+          if (!this.options.graphMaterials)
             throw new OperationError('unavailable', '图材料宿主核验尚未接线。');
-          graphAuthority = await this.graphMaterials(registered, admissionContext, !!selection);
+          graphAuthority = await this.options.graphMaterials(
+            registered,
+            admissionContext,
+            !!selection,
+          );
         } catch (error) {
           const replay = this.acceptedInstruction(project, input, selection);
           if (replay) return replay;
@@ -1187,6 +1352,7 @@ export class Harness {
       };
     }
     const accepted = run as Run;
+    if (this.stopped) throw new OperationError('shuttingDown', '会话宿主已关闭。');
     if (this.released.has(project) || this.projects.get(project.id) !== project)
       throw new OperationError('instanceMismatch', '项目位置已变化，请重新发送。');
     const reservation = busy ? undefined : this.processes.reserve(true);
@@ -1206,7 +1372,7 @@ export class Harness {
             this.saveWorkflowRequest(project, previousRun.id, { ...workflow, state: 'cancelled' });
         }
         if (input.contextItems?.length) {
-          const resources = this.contextBridge?.resources?.(admissionContext);
+          const resources = this.options.contextBridge?.resources?.(admissionContext);
           if (!resources) throw new OperationError('unavailable', '执行资源授权适配尚未接线。');
           resources.check(input.contextItems);
         }
@@ -1325,6 +1491,82 @@ export class Harness {
     this.projects.touch(project.id);
   }
 
+  private async queueGraph(
+    project: HarnessProject,
+    run: Run,
+    fileContext: CallContext,
+    request: Parameters<NonNullable<HarnessToolScope['queueGraph']>>[0],
+  ) {
+    this.checkExecutionContext(fileContext);
+    if (
+      this.records(project)
+        .select()
+        .from(tables.instances)
+        .where(eq(tables.instances.id, fileContext.instanceId!))
+        .get()?.value.parentInstanceId
+    )
+      throw new OperationError('permissionDenied', '子执行不能切换所属科研流程。');
+    this.graphs.resolve({
+      kind: 'registered',
+      graphId: request.graphId,
+      version: request.version,
+      config: request.config,
+      materials: request.materials,
+      workDomain: fileContext.workDomain!,
+    });
+    const input: ResearchGraphStart = {
+      ...request,
+      projectId: project.id,
+      sessionId: run.sessionId,
+      invocationId: randomUUID(),
+      instructionId: randomUUID(),
+    };
+    if (
+      !compileContract({
+        params: researchGraphStartSchema,
+        result: true,
+      }).params(input)
+    )
+      throw new OperationError('invalidRequest', '科研工作输入不符合约定。');
+    const resources = this.options.executionResources?.(fileContext);
+    if (!resources) throw new OperationError('unavailable', '科研材料端口未接线。');
+    for (const material of request.materials) {
+      const current = await resources.describe(material.ref);
+      if (
+        !isDeepStrictEqual(current.ref, material.ref) ||
+        current.basis !== material.basis ||
+        !current.capabilities.read
+      )
+        throw new OperationError('contentChanged', '科研材料已变化或不可读，请重新核对。');
+    }
+    this.checkExecutionContext(fileContext);
+    if (this.hasPendingInstructions(project, run.sessionId))
+      throw new OperationError('invalidRequest', '收到新的研究要求，请先核对最新指令。');
+    const prior = this.workflowRequest(project, run.id);
+    if (prior) {
+      const {
+        projectId: _project,
+        sessionId: _session,
+        invocationId: _invocation,
+        instructionId: _instruction,
+        ...original
+      } = prior.input;
+      if (!isDeepStrictEqual(original, request))
+        throw new OperationError('invalidRequest', '当前推进已安排另一项科研工作。');
+      return {
+        state: prior.state,
+        invocationId: prior.input.invocationId,
+        instructionId: prior.input.instructionId,
+      };
+    }
+    this.saveWorkflowRequest(project, run.id, { input, state: 'queued' });
+    return {
+      state: 'queued',
+      invocationId: input.invocationId,
+      instructionId: input.instructionId,
+    };
+  }
+
   cancel(projectId: string, sessionId: string): void {
     const project = this.projects.get(projectId);
     this.session(project, sessionId);
@@ -1393,7 +1635,7 @@ export class Harness {
                 ? 'interrupted'
                 : 'cancelled'
               : 'failed',
-            error: modelFailure(error),
+            error: this.model.failure(error),
             remoteOutcome: 'unknown',
           });
         }
@@ -1412,13 +1654,13 @@ export class Harness {
           actual.state === 'completed' &&
           !this.hasPendingInstructions(project, run.sessionId) &&
           workflow?.state === 'queued' &&
-          this.researchHandoff
+          this.options.researchHandoff
         ) {
           const owned = { controller, done };
           this.handoffs.set(key, owned);
           try {
             this.saveWorkflowRequest(project, run.id, { ...workflow, state: 'starting' });
-            const receipt = await this.researchHandoff(
+            const receipt = await this.options.researchHandoff(
               workflow.input,
               () => {
                 controller.signal.throwIfAborted();
@@ -1488,6 +1730,7 @@ export class Harness {
   ): Promise<void> {
     try {
       const modelConfig = await this.runConfig(this.session(project, sessionId));
+      if (this.stopped) return;
       this.schedule(project, {
         id: randomUUID(),
         sessionId,
@@ -1555,7 +1798,7 @@ export class Harness {
       };
       const factory = this.graphs.resolve(graph);
       const graphAuthority = binding.libraryId
-        ? await this.graphMaterials?.(graph, context, false)
+        ? await this.options.graphMaterials?.(graph, context, false)
         : undefined;
       if (binding.libraryId && !graphAuthority)
         throw new OperationError('unavailable', '原库身份核验尚未接线。');
@@ -1672,7 +1915,7 @@ export class Harness {
           const messages = pending.map((item) => ({ id: item.id, ...instruction(item.id) }));
           for (const message of messages)
             await authorizeContextItems(
-              this.contextBridge,
+              this.options.contextBridge,
               admissionContext,
               message.contextItems ?? [],
             );
@@ -1802,7 +2045,11 @@ export class Harness {
         input?.instructionIds ?? (resume ? restored.map((item) => item.instructionId) : ids);
       const instructions = submitted.map(instruction);
       for (const item of [...restored, ...instructions]) {
-        await authorizeContextItems(this.contextBridge, admissionContext, item.contextItems ?? []);
+        await authorizeContextItems(
+          this.options.contextBridge,
+          admissionContext,
+          item.contextItems ?? [],
+        );
         allowed.add(item.instructionId);
       }
       this.instructionEvidence(
@@ -1826,7 +2073,7 @@ export class Harness {
             .get();
           if (!allowed.has(item.instructionId) && owned?.consumed)
             throw new OperationError('invalidRequest', '指令未由当前执行采用。');
-          await authorizeContextItems(this.contextBridge, context, item.contextItems ?? []);
+          await authorizeContextItems(this.options.contextBridge, context, item.contextItems ?? []);
         }
         this.instructionEvidence(
           project,
@@ -1834,7 +2081,7 @@ export class Harness {
           contexts.flatMap((item) => item.contextItems ?? []),
         );
         await authorizeContextItems(
-          this.contextBridge,
+          this.options.contextBridge,
           context,
           this.instructionEvidence(project, run.sessionId),
         );
@@ -1847,7 +2094,7 @@ export class Harness {
           throw new OperationError('invalidRequest', '等待输入尚未保存到 checkpoint。');
         // Recheck instance and synchronous resource authority after asynchronous authorization.
         this.checkExecutionContext(context);
-        const resources = this.contextBridge?.resources?.(context);
+        const resources = this.options.contextBridge?.resources?.(context);
         const evidence = this.instructionEvidence(project, run.sessionId);
         if (!resources && evidence.length)
           throw new OperationError('unavailable', '执行资源同步授权不可用。');
@@ -1879,14 +2126,16 @@ export class Harness {
               this.catalogContext(project, run.sessionId, context);
               await this.port(project)['project.check']({ projectId: project.id, access: 'send' });
               await authorizeContextItems(
-                this.contextBridge,
+                this.options.contextBridge,
                 context,
                 this.instructionEvidence(project, run.sessionId),
               );
-              if (!this.executionResources)
+              if (!this.options.executionResources)
                 throw new OperationError('unavailable', '图资源提供者不可用。');
               for (const evidence of modelScope.getStore() ?? graph.materials) {
-                const descriptor = await this.executionResources(context).describe(evidence.ref);
+                const descriptor = await this.options
+                  .executionResources(context)
+                  .describe(evidence.ref);
                 if (descriptor.basis !== evidence.basis)
                   throw new OperationError('contentChanged', '图材料已变化。');
               }
@@ -1896,7 +2145,8 @@ export class Harness {
                 .where(eq(tables.meta.key, `library-context:${run.sessionId}`))
                 .get();
               if (libraryUsed) {
-                const library = this.libraryTools(context);
+                const library = this.options.libraryTools?.(context);
+                if (!library) throw new OperationError('unavailable', '原文献库授权端口不可用。');
                 await library.call('library.check', { access: 'read' });
                 await library.call('library.check', { access: 'send' });
               }
@@ -1907,7 +2157,7 @@ export class Harness {
                   .where(eq(tables.meta.key, `target-read-context:${run.sessionId}`))
                   .get()?.value ?? '[]',
               ) as string[];
-              this.targetFiles?.(context).check(targets);
+              this.options.targetFiles?.(context).check(targets);
               graphAuthority?.check();
             },
             signal,
@@ -1916,7 +2166,7 @@ export class Harness {
               this.checkExecutionContext(context);
               graphAuthority?.check();
               this.catalogContext(project, run.sessionId, context);
-              const resources = this.contextBridge?.resources?.(context);
+              const resources = this.options.contextBridge?.resources?.(context);
               if (!resources)
                 throw new OperationError('unavailable', '图资源同步授权提供者不可用。');
               const libraryUsed = !!this.records(project)
@@ -1939,25 +2189,25 @@ export class Harness {
                   .get()?.value ?? '[]',
               ) as string[];
               if (targets.length) {
-                if (!this.targetFiles)
+                if (!this.options.targetFiles)
                   throw new OperationError('unavailable', '目标只读端口不可用。');
-                this.targetFiles(context).check(targets);
+                this.options.targetFiles(context).check(targets);
               }
             },
           )
         : undefined;
-      const executionResources = this.executionResources;
-      const roleSaveProof = this.roleSaveProof;
+      const executionResources = this.options.executionResources;
+      const roleSaveProof = this.options.roleSaveProof;
       const remoteOptions = {
         diagnosticScope: { projectId: project.id, sessionId: run.sessionId, runId: run.id },
-        ...(this.literatureRuntimePort && binding.originInstructionId
+        ...(this.options.literatureRuntimePort && binding.originInstructionId
           ? {
               literatureRuntime: (
                 request: import('@scholoom/protocol/execution').ExecutionControlInputs['execution.literatureRuntime'],
                 runtimeSignal: AbortSignal,
               ) => {
                 this.checkExecutionContext(context);
-                return this.literatureRuntimePort!(
+                return this.options.literatureRuntimePort!(
                   { ...request, originInstructionId: binding.originInstructionId! },
                   { ...context, signal: runtimeSignal },
                 );
@@ -1967,21 +2217,29 @@ export class Harness {
         ...(model
           ? {
               model,
-              acquireModel: (materials: readonly ResourceEvidence[] | undefined) =>
-                modelScope.run(materials ?? graph.materials, () => model.acquire()),
+              acquireModel: (
+                materials: readonly ResourceEvidence[] | undefined,
+                requestSignal: AbortSignal,
+                deadlineMs: number,
+              ) =>
+                modelScope.run(materials ?? graph.materials, () =>
+                  model.acquire(requestSignal, deadlineMs),
+                ),
             }
           : {}),
-        backend: new ProjectBackend(
-          this.projectFiles(context),
-          project.id,
-          signal,
-          () => {},
-          () => {},
-        ),
+        backend: this.options.projectFiles
+          ? new ProjectBackend(
+              this.options.projectFiles(context),
+              project.id,
+              signal,
+              () => {},
+              () => {},
+            )
+          : new StateBackend(),
         signal,
         instanceId,
         reservation,
-        ...(this.workerEntry ? { workerEntry: this.workerEntry } : {}),
+        ...(this.options.workerEntry ? { workerEntry: this.options.workerEntry } : {}),
         registered: {
           graph,
           attemptId: run.id,
@@ -1991,7 +2249,7 @@ export class Harness {
           stateFormatVersion: binding.stateFormatVersion,
           checkpointRef: binding.checkpointRef,
           checkpointPath: opened.path,
-          ...(model ? { model: model.descriptor } : {}),
+          ...(model ? { model: model.selection } : {}),
           input,
           instructionIds: submitted,
           instructions,
@@ -2029,7 +2287,7 @@ export class Harness {
             .run();
           this.setRun(project, { ...run, state: 'running' });
           await authorizeContextItems(
-            this.contextBridge,
+            this.options.contextBridge,
             context,
             this.instructionEvidence(project, run.sessionId),
           );
@@ -2102,7 +2360,7 @@ export class Harness {
                 ? 'interrupted'
                 : 'cancelled'
               : 'failed',
-        error: modelFailure(error),
+        error: this.model.failure(error),
         remoteOutcome: 'unknown',
       });
     } finally {
@@ -2120,7 +2378,7 @@ export class Harness {
     prepared?: {
       instanceId: string;
       opened: Awaited<ReturnType<typeof openCheckpoint>>;
-      model: Awaited<ReturnType<ModelAccess['execution']>>;
+      model: ModelExecution;
       remote: Pick<
         ConstructorParameters<typeof RemoteAgent>[0],
         | 'registered'
@@ -2172,7 +2430,14 @@ export class Harness {
     try {
       publishExecutionStage(diagnosticScope, 'execution.prepare.request', instanceId);
       signal.throwIfAborted();
-      await this.port(project)['project.check']({ projectId: project.id, access: 'send' });
+      await this.authorize({
+        moduleId: 'harness',
+        role: 'host',
+        principal: { kind: 'agent', id: run.sessionId },
+        projectId: project.id,
+        sessionId: run.sessionId,
+        signal,
+      });
       const libraryContextKey = `library-context:${run.sessionId}`;
       const targetContextKey = `target-read-context:${run.sessionId}`;
       const targetChecks = new Set<string>();
@@ -2190,12 +2455,16 @@ export class Harness {
           .get()?.value ?? '[]',
       );
       for (const targetProjectId of previousTargets) targetChecks.add(targetProjectId);
-      let library: LibraryToolPort;
+      let library: LibraryToolPort | undefined;
       const authorizeModel = async () => {
         this.checkExecutionContext(executionContext);
         this.catalogContext(project, run.sessionId, executionContext);
-        await this.port(project)['project.check']({ projectId: project.id, access: 'send' });
-        await authorizeContextItems(this.contextBridge, executionContext, contextEvidence());
+        await this.authorize(executionContext);
+        await authorizeContextItems(
+          this.options.contextBridge,
+          executionContext,
+          contextEvidence(),
+        );
         if (
           this.records(project)
             .select()
@@ -2203,6 +2472,7 @@ export class Harness {
             .where(eq(tables.meta.key, libraryContextKey))
             .get()
         ) {
+          if (!library) throw new OperationError('unavailable', '原文献库授权端口不可用。');
           await library.call('library.check', { access: 'read' });
           await library.call('library.check', { access: 'send' });
         }
@@ -2225,7 +2495,7 @@ export class Harness {
             .from(tables.meta)
             .where(eq(tables.meta.key, libraryContextKey))
             .get();
-          const resources = this.contextBridge?.resources?.(executionContext);
+          const resources = this.options.contextBridge?.resources?.(executionContext);
           const evidence = contextEvidence();
           if (resources) resources.check(evidence, libraryUsed);
           else if (evidence.length || libraryUsed)
@@ -2406,7 +2676,7 @@ export class Harness {
           error instanceof Error ? error.message : 'Checkpoint不兼容，从持久事实回退。';
         this.setRun(project, run);
       }
-      const fileContext: CallContext = {
+      const fileContext: HarnessToolScope['context'] = {
         moduleId: 'harness',
         role: 'execution',
         principal: { kind: 'agent', id: run.sessionId },
@@ -2422,31 +2692,32 @@ export class Harness {
         signal,
       };
       executionContext = fileContext;
-      library = this.libraryTools(fileContext);
-      const backend = new CompositeBackend(
-        trackBackend(
-          new ProjectBackend(
-            this.projectFiles(fileContext),
-            project.id,
-            signal,
-            (path, fileId) => {
-              used.set(fileId, path);
-            },
-            saved,
-            (error) => {
-              const context = toolContext.getStore();
-              if (context) context.error = error;
-            },
-          ),
-          inFlightTools,
-        ),
-        {
-          [historyPrefix]: scratchBackend(),
-          '/large_tool_results/': scratchBackend(),
-        },
+      library = this.options.libraryTools?.(fileContext);
+      const onBackendError = (error: ErrorInfo) => {
+        const context = toolContext.getStore();
+        if (context) context.error = error;
+      };
+      const directory = await this.options.directoryBackend?.(fileContext, onBackendError);
+      const fileBackend = trackBackend(
+        this.options.projectFiles
+          ? new ProjectBackend(
+              this.options.projectFiles(fileContext),
+              project.id,
+              signal,
+              (path, fileId) => {
+                used.set(fileId, path);
+              },
+              saved,
+              onBackendError,
+            )
+          : (directory ?? new StateBackend()),
+        inFlightTools,
       );
-      const research = this.researchTools(fileContext);
-      const targets = this.targetFiles?.(fileContext);
+      const backend = new CompositeBackend(fileBackend, {
+        [historyPrefix]: scratchBackend(),
+        '/large_tool_results/': scratchBackend(),
+      });
+      const targets = this.options.targetFiles?.(fileContext);
       const checkpointPath = opened.path;
       checkpointDb = opened.database;
       const scratchScope = this.records(project)
@@ -2506,7 +2777,7 @@ export class Harness {
         stateSchema: z.object({ instructionIds: z.array(z.string()).max(100).default([]) }),
         beforeModel: async (state) => {
           signal.throwIfAborted();
-          await this.port(project)['project.check']({ projectId: project.id, access: 'send' });
+          await this.authorize(fileContext);
           const present = new Set(state.messages.map((message) => message.id));
           const pending = this.records(project)
             .select()
@@ -2539,7 +2810,11 @@ export class Harness {
               .get()?.value;
             if (!stored) continue;
             if (stored.contextItems?.length) {
-              await authorizeContextItems(this.contextBridge, fileContext, stored.contextItems);
+              await authorizeContextItems(
+                this.options.contextBridge,
+                fileContext,
+                stored.contextItems,
+              );
               rememberContext(stored.contextItems);
             }
             if (!stored.materialFileIds?.length && !stored.contextItems?.length) continue;
@@ -2557,7 +2832,7 @@ export class Harness {
               .get()?.value;
             if (!message) continue;
             await authorizeContextItems(
-              this.contextBridge,
+              this.options.contextBridge,
               fileContext,
               message.contextItems ?? [],
             );
@@ -2603,10 +2878,7 @@ export class Harness {
           wrapToolCall: (request, handler) => {
             const done = (async () => {
               toolSignal.throwIfAborted();
-              await this.port(project)['project.check']({
-                projectId: project.id,
-                access: 'send',
-              });
+              await this.authorize(fileContext);
               toolSignal.throwIfAborted();
               const callId = request.toolCall.id;
               const key = `tool:${namespace}:${callId}`;
@@ -2688,7 +2960,7 @@ export class Harness {
               try {
                 result = await toolContext.run(context, () => handler(request));
               } catch (error) {
-                const output = toolPreview(modelFailure(error));
+                const output = toolPreview(this.model.failure(error));
                 this.putMessage(project, {
                   ...message,
                   state:
@@ -2768,340 +3040,402 @@ export class Harness {
             }
           },
           onStop: async () => {
-            await this.programs?.settle({ ...fileContext, instanceId: id });
+            await this.options.settle?.({ ...fileContext, instanceId: id });
             update('exited');
           },
         };
       };
       const { signal: _progressSignal, ...progressContext } = fileContext;
       const delegations = this.delegationManager(project);
-      delegations.bind({
-        context: { ...fileContext, signal: childSignal },
-        modelConfig: run.modelConfig ?? {
-          model: model.descriptor.model,
-          ...(model.descriptor.effort ? { effort: model.descriptor.effort } : {}),
-        },
-        tools: defaultDelegationRole.tools,
-        check: () => this.checkExecutionContext(fileContext),
-        authorize: async (request) => {
-          await this.port(project)['project.check']({ projectId: project.id, access: 'send' });
-          await authorizeContextItems(
-            this.contextBridge,
-            fileContext,
-            request.workPackage.materials,
-          );
-          this.contextBridge?.resources?.(fileContext).check(request.workPackage.materials);
-        },
-        reserve: () => {
-          ManagedNode.requireAvailable();
-          return this.processes.reserve();
-        },
-        resolveProfile: async (id) => {
-          if (!this.delegationOptions.resolveProfile)
-            throw new OperationError('unavailable', '命名模型提供者尚未接入。');
-          return this.delegationOptions.resolveProfile(id, fileContext);
-        },
-        launch: async (record, childReservation, delegationSignal) => {
-          const childInstanceId = record.childInstanceId!;
-          const childContext: CallContext = {
-            ...fileContext,
-            instanceId: childInstanceId,
-            signal: delegationSignal,
-          };
-          const check = () => this.checkExecutionContext(childContext);
-          const reports = () =>
-            this.instructionEvidence(project, run.sessionId, [], childInstanceId);
-          const evidence = () => {
-            const current = delegations.get(run.sessionId, record.id);
-            return [...current.request.workPackage.materials, ...current.reads, ...reports()];
-          };
-          const authorize = async () => {
-            check();
-            this.checkReportContext(childContext, reports());
+      if (this.options.delegationOptions)
+        delegations.bind({
+          context: { ...fileContext, signal: childSignal },
+          modelConfig: run.modelConfig ?? {
+            model: model.selection.model,
+            ...(model.selection.effort ? { effort: model.selection.effort } : {}),
+          },
+          tools: defaultDelegationRole.tools,
+          check: () => this.checkExecutionContext(fileContext),
+          authorize: async (request) => {
             await this.port(project)['project.check']({ projectId: project.id, access: 'send' });
-            await authorizeContextItems(this.contextBridge, childContext, evidence());
-            check();
-          };
-          const confirm = () => {
-            check();
-            this.checkReportContext(childContext, reports());
-            const resources = this.contextBridge?.resources?.(childContext);
-            if (!resources && evidence().length)
-              throw new OperationError('unavailable', '材料授权提供者不可用。');
-            resources?.check(evidence());
-          };
-          const childModel = await this.model.execution(
-            authorize,
-            delegationSignal,
-            record.modelConfig,
-            confirm,
-            model.budget,
-          );
-          const childScratch = join(
-            project.internal,
-            'harness',
-            'sessions',
-            encodeURIComponent(run.sessionId),
-            'delegations',
-            record.id,
-            'scratch',
-          );
-          await prepareScratch(childScratch, join(project.internal, 'scratch'), false);
-          const rawBackend = new FilesystemBackend({ rootDir: childScratch, virtualMode: true });
-          const guarded = (enabled: boolean) =>
-            new Proxy(rawBackend, {
-              get(target, property, receiver) {
-                const value = Reflect.get(target, property, receiver);
-                if (typeof value !== 'function') return value;
-                return async (...args: unknown[]) => {
-                  check();
-                  if (!enabled) {
-                    const error = {
-                      code: 'permissionDenied' as const,
-                      message: '该文件工具不在委派范围；使用明确资源工具。',
-                    };
-                    const context = toolContext.getStore();
-                    if (context) context.error = error;
-                    if (property === 'uploadFiles' || property === 'downloadFiles')
-                      return (args[0] as Array<string | [string, unknown]>).map((item) => ({
-                        path: typeof item === 'string' ? item : item[0],
-                        error: 'permission_denied',
-                      }));
-                    return { error: `${error.code}: ${error.message}` };
-                  }
-                  const result = await value.apply(target, args);
-                  if (result?.error) {
-                    const context = toolContext.getStore();
-                    if (context) context.error = { code: 'unavailable', message: result.error };
-                  }
-                  return result;
-                };
-              },
-            });
-          const childTools = new Set<Promise<unknown>>();
-          if (!this.executionResources)
-            throw new OperationError('unavailable', '执行资源提供者不可用。');
-          let resourcePort: ExecutionResourcePort | undefined;
-          const resources = () =>
-            (resourcePort ??= delegations.resources(
-              childContext,
-              this.executionResources!(childContext),
-              check,
-              (item) => this.recordResourceUse(childContext, item.ref),
-            ));
-          const call = (handler: (input: never) => Promise<unknown>) => async (input: never) => {
-            try {
-              return JSON.stringify(await handler(input));
-            } catch (error) {
-              const info = failure(error);
-              const context = toolContext.getStore();
-              if (context) context.error = info;
-              return JSON.stringify({ error: info });
-            }
-          };
-          const tools = [
-            {
-              permission: 'resource.read',
-              name: 'read_context_resource',
-              description: '按工作包明确资源和原basis分片读取。',
-              schema: resourceOperations['resources.read'].params,
-              func: call((input) => resources().read(input)),
-            },
-            {
-              permission: 'resource.describe',
-              name: 'describe_delegation_resource',
-              description: '核对工作包已登记资源，不按新路径发现材料。',
-              schema: resourceOperations['resources.describe'].params,
-              func: call((input: ResourceInputs['resources.describe']) =>
-                resources().describe(input.locator),
-              ),
-            },
-            {
-              permission: 'resource.document',
-              name: 'read_delegation_document',
-              description: '按工作包明确材料依据读取解析正文，使用共同文档请求。',
-              schema: resourceOperations['resources.document'].params,
-              func: call((input: ResourceInputs['resources.document']) =>
-                resources().document(input, input.request.method, input.request.input as never),
-              ),
-            },
-            {
-              permission: 'resource.create',
-              name: 'create_delegation_resource',
-              description:
-                '仅在明确输出路径新建实际成果。使用稳定operationId，未知先核查，返回实际resource和关联状态。',
-              schema: resourceCreationOperations['resources.create'].params,
-              func: call((input) => resources().create(input)),
-            },
-            {
-              permission: 'resource.creation',
-              name: 'check_delegation_creation',
-              description: '核查本委派原创建结果，不重写文件。',
-              schema: resourceCreationOperations['resources.creation'].params,
-              func: call((input) => resources().creation(input)),
-            },
-            {
-              permission: 'resource.save',
-              name: 'save_delegation_resource',
-              description: '仅修改明确授予修订职责的输出资源，带读取basis。',
-              schema: resourceOperations['resources.save'].params,
-              func: call((input) => resources().save(input)),
-            },
-          ].filter((tool) =>
-            record.tools.includes(tool.permission as (typeof record.tools)[number]),
-          );
-          const lifecycle = instanceLifecycle(childInstanceId, instanceId);
-          const child = new RemoteAgent({
-            ...(this.workerEntry ? { workerEntry: this.workerEntry } : {}),
-            model: childModel,
-            signal: delegationSignal,
-            instanceId: childInstanceId,
-            reservation: childReservation,
-            ...lifecycle,
-            onStart: (owned) => {
-              lifecycle.onStart(owned);
-              const parentProcessId = this.records(project)
-                .select()
-                .from(tables.instances)
-                .where(eq(tables.instances.id, instanceId))
-                .get()?.value.processId;
-              delegations.started(run.sessionId, record.id, owned.identity?.pid, parentProcessId);
-            },
-            backend: trackBackend(
-              new CompositeBackend(guarded(false), {
-                '/large_tool_results/': guarded(record.tools.includes('scratch')),
-                [historyPrefix]: guarded(record.tools.includes('scratch')),
-              }),
-              childTools,
-            ),
-            resources,
-            middleware: [
-              createToolMiddleware(
-                `${run.id}:delegation:${record.id}`,
-                childTools,
-                delegationSignal,
-                record.id,
-              ),
-            ],
-            systemPrompt: `${record.role.guidance}\n你是独立子执行，只处理明确工作包，不委派、不创建任务。实际成果必须经资源工具保存，再用report_delegation提交发现、真实成果引用、未完成项和障碍。SDK文件工具仅可用自己的/large_tool_results/临时区，临时文件不算成果。`,
-            tools: [
-              ...tools,
+            await authorizeContextItems(
+              this.options.contextBridge,
+              fileContext,
+              request.workPackage.materials,
+            );
+            this.options.contextBridge
+              ?.resources?.(fileContext)
+              .check(request.workPackage.materials);
+          },
+          reserve: () => {
+            ManagedNode.requireAvailable();
+            return this.processes.reserve();
+          },
+          resolveProfile: async (id) => {
+            if (!this.delegationOptions.resolveProfile)
+              throw new OperationError('unavailable', '命名模型提供者尚未接入。');
+            return this.delegationOptions.resolveProfile(id, fileContext);
+          },
+          launch: async (record, childReservation, delegationSignal) => {
+            const childInstanceId = record.childInstanceId!;
+            const childContext: CallContext = {
+              ...fileContext,
+              instanceId: childInstanceId,
+              signal: delegationSignal,
+            };
+            const check = () => this.checkExecutionContext(childContext);
+            const reports = () =>
+              this.instructionEvidence(project, run.sessionId, [], childInstanceId);
+            const evidence = () => {
+              const current = delegations.get(run.sessionId, record.id);
+              return [...current.request.workPackage.materials, ...current.reads, ...reports()];
+            };
+            const authorize = async () => {
+              check();
+              this.checkReportContext(childContext, reports());
+              await this.port(project)['project.check']({ projectId: project.id, access: 'send' });
+              await authorizeContextItems(this.options.contextBridge, childContext, evidence());
+              check();
+            };
+            const confirm = () => {
+              check();
+              this.checkReportContext(childContext, reports());
+              const resources = this.options.contextBridge?.resources?.(childContext);
+              if (!resources && evidence().length)
+                throw new OperationError('unavailable', '材料授权提供者不可用。');
+              resources?.check(evidence());
+            };
+            const childModel = await this.model.execution(
+              authorize,
+              delegationSignal,
+              record.modelConfig,
+              confirm,
+              model.budget,
+            );
+            const childScratch = join(
+              project.internal,
+              'harness',
+              'sessions',
+              encodeURIComponent(run.sessionId),
+              'delegations',
+              record.id,
+              'scratch',
+            );
+            await prepareScratch(childScratch, join(project.internal, 'scratch'), false);
+            const rawBackend = new FilesystemBackend({ rootDir: childScratch, virtualMode: true });
+            const guarded = (enabled: boolean) =>
+              new Proxy(rawBackend, {
+                get(target, property, receiver) {
+                  const value = Reflect.get(target, property, receiver);
+                  if (typeof value !== 'function') return value;
+                  return async (...args: unknown[]) => {
+                    check();
+                    if (!enabled) {
+                      const error = {
+                        code: 'permissionDenied' as const,
+                        message: '该文件工具不在委派范围；使用明确资源工具。',
+                      };
+                      const context = toolContext.getStore();
+                      if (context) context.error = error;
+                      if (property === 'uploadFiles' || property === 'downloadFiles')
+                        return (args[0] as Array<string | [string, unknown]>).map((item) => ({
+                          path: typeof item === 'string' ? item : item[0],
+                          error: 'permission_denied',
+                        }));
+                      return { error: `${error.code}: ${error.message}` };
+                    }
+                    const result = await value.apply(target, args);
+                    if (result?.error) {
+                      const context = toolContext.getStore();
+                      if (context) context.error = { code: 'unavailable', message: result.error };
+                    }
+                    return result;
+                  };
+                },
+              });
+            const childTools = new Set<Promise<unknown>>();
+            if (!this.options.executionResources)
+              throw new OperationError('unavailable', '执行资源提供者不可用。');
+            let resourcePort: ExecutionResourcePort | undefined;
+            const resources = () =>
+              (resourcePort ??= delegations.resources(
+                childContext,
+                this.options.executionResources!(childContext),
+                check,
+                (item) => this.recordResourceUse(childContext, item.ref),
+              ));
+            const call = (handler: (input: never) => Promise<unknown>) => async (input: never) => {
+              try {
+                return JSON.stringify(await handler(input));
+              } catch (error) {
+                const info = failure(error);
+                const context = toolContext.getStore();
+                if (context) context.error = info;
+                return JSON.stringify({ error: info });
+              }
+            };
+            const tools = [
               {
-                name: 'report_delegation',
-                description: '提交结构化工作报告，只列真实保存资源；执行结束后由父核对。',
-                schema: delegationInternalOperations['harness.reportDelegation'].params,
-                func: call(async (input: DelegationReport) =>
-                  this.reportDelegation(input, childContext),
+                permission: 'resource.read',
+                name: 'read_context_resource',
+                description: '按工作包明确资源和原basis分片读取。',
+                schema: resourceOperations['resources.read'].params,
+                func: call((input) => resources().read(input)),
+              },
+              {
+                permission: 'resource.describe',
+                name: 'describe_delegation_resource',
+                description: '核对工作包已登记资源，不按新路径发现材料。',
+                schema: resourceOperations['resources.describe'].params,
+                func: call((input: ResourceInputs['resources.describe']) =>
+                  resources().describe(input.locator),
                 ),
               },
-            ],
-          });
-          try {
-            await child.invoke(
-              { messages: [new HumanMessage(JSON.stringify(record.request.workPackage))] },
-              { signal: delegationSignal, recursionLimit: 1000 },
-            );
-          } catch (error) {
-            if (error instanceof OperationError && error.code === 'outcomeUnknown') {
-              childOutcomeUnknown = true;
-              rememberUnconfirmed(childInstanceId, instanceId);
-            }
-            throw error;
-          } finally {
-            await settleTools(childTools);
-          }
-        },
-      });
-      const progress = this.researchProgress(progressContext);
-      this.capabilityExecutors.set(run.id, {
-        context: fileContext,
-        execute: async (execution, childReservation) => {
-          const capabilityTools = new Set<Promise<unknown>>();
-          const childInstanceId = randomUUID();
-          const capabilityBackend = trackBackend(
-            new ProjectBackend(
-              this.projectFiles({
-                ...fileContext,
-                instanceId: childInstanceId,
-                signal: childSignal,
-              }),
-              project.id,
-              childSignal,
-              async (path, fileId) => {
-                used.set(fileId, path);
-                await progress({
-                  attemptId: execution.attemptId,
-                  event: { kind: 'read', file: { path, fileId } },
-                });
-              },
-              async (path, fileId, basis) => {
-                const identity =
-                  fileId ??
-                  (
-                    await this.port(project)['project.material']({
-                      projectId: project.id,
-                      path,
-                    })
-                  ).fileId;
-                await progress({
-                  attemptId: execution.attemptId,
-                  event: { kind: 'saved', file: { path, fileId: identity } },
-                });
-                await saved(path, identity, basis);
-              },
-              async (error) => {
-                await progress({
-                  attemptId: execution.attemptId,
-                  event: { kind: 'failed', issue: `${error.code}: ${error.message}` },
-                });
-                const context = toolContext.getStore();
-                if (context) context.error = error;
-              },
-              execution.expectedOutput,
-            ),
-            capabilityTools,
-          );
-          const capability = new RemoteAgent({
-            ...(childReservation ? { reservation: childReservation } : {}),
-            ...(this.workerEntry ? { workerEntry: this.workerEntry } : {}),
-            model,
-            signal: childSignal,
-            instanceId: childInstanceId,
-            ...instanceLifecycle(childInstanceId, instanceId),
-            backend: new CompositeBackend(capabilityBackend, {
-              [historyPrefix]: scratchBackend(capabilityTools),
-              '/large_tool_results/': scratchBackend(capabilityTools),
-            }),
-            middleware: [
-              createToolMiddleware(`${run.id}:capability:${execution.attemptId}`, capabilityTools),
-            ],
-            systemPrompt:
-              '你在当前 Scholoom 执行内运用科研方法。使用实际文件工具，保存要求的报告，保留来源及限制。只执行给定目标，不委派，不创建任务；工具错误与科研不足如实说明。',
-          });
-          try {
-            await capability.invoke(
-              { messages: [new HumanMessage(execution.prompt)] },
               {
-                signal: childSignal,
-                recursionLimit: 1000,
+                permission: 'resource.document',
+                name: 'read_delegation_document',
+                description: '按工作包明确材料依据读取解析正文，使用共同文档请求。',
+                schema: resourceOperations['resources.document'].params,
+                func: call((input: ResourceInputs['resources.document']) =>
+                  resources().document(input, input.request.method, input.request.input as never),
+                ),
               },
+              {
+                permission: 'resource.create',
+                name: 'create_delegation_resource',
+                description:
+                  '仅在明确输出路径新建实际成果。使用稳定operationId，未知先核查，返回实际resource和关联状态。',
+                schema: resourceCreationOperations['resources.create'].params,
+                func: call((input) => resources().create(input)),
+              },
+              {
+                permission: 'resource.creation',
+                name: 'check_delegation_creation',
+                description: '核查本委派原创建结果，不重写文件。',
+                schema: resourceCreationOperations['resources.creation'].params,
+                func: call((input) => resources().creation(input)),
+              },
+              {
+                permission: 'resource.save',
+                name: 'save_delegation_resource',
+                description: '仅修改明确授予修订职责的输出资源，带读取basis。',
+                schema: resourceOperations['resources.save'].params,
+                func: call((input) => resources().save(input)),
+              },
+            ].filter((tool) =>
+              record.tools.includes(tool.permission as (typeof record.tools)[number]),
             );
-          } catch (error) {
-            if (error instanceof OperationError && error.code === 'outcomeUnknown') {
-              childOutcomeUnknown = true;
-              rememberUnconfirmed(childInstanceId, instanceId);
+            const lifecycle = instanceLifecycle(childInstanceId, instanceId);
+            const child = new RemoteAgent({
+              ...(this.options.workerEntry ? { workerEntry: this.options.workerEntry } : {}),
+              model: childModel,
+              signal: delegationSignal,
+              instanceId: childInstanceId,
+              reservation: childReservation,
+              ...lifecycle,
+              onStart: (owned) => {
+                lifecycle.onStart(owned);
+                const parentProcessId = this.records(project)
+                  .select()
+                  .from(tables.instances)
+                  .where(eq(tables.instances.id, instanceId))
+                  .get()?.value.processId;
+                delegations.started(run.sessionId, record.id, owned.identity?.pid, parentProcessId);
+              },
+              backend: trackBackend(
+                new CompositeBackend(guarded(false), {
+                  '/large_tool_results/': guarded(record.tools.includes('scratch')),
+                  [historyPrefix]: guarded(record.tools.includes('scratch')),
+                }),
+                childTools,
+              ),
+              resources,
+              middleware: [
+                createToolMiddleware(
+                  `${run.id}:delegation:${record.id}`,
+                  childTools,
+                  delegationSignal,
+                  record.id,
+                ),
+              ],
+              systemPrompt: `${record.role.guidance}\n你是独立子执行，只处理明确工作包，不委派、不创建任务。实际成果必须经资源工具保存，再用report_delegation提交发现、真实成果引用、未完成项和障碍。SDK文件工具仅可用自己的/large_tool_results/临时区，临时文件不算成果。`,
+              tools: [
+                ...tools,
+                {
+                  name: 'report_delegation',
+                  description: '提交结构化工作报告，只列真实保存资源；执行结束后由父核对。',
+                  schema: delegationInternalOperations['harness.reportDelegation'].params,
+                  func: call(async (input: DelegationReport) =>
+                    this.reportDelegation(input, childContext),
+                  ),
+                },
+              ],
+            });
+            try {
+              await child.invoke(
+                { messages: [new HumanMessage(JSON.stringify(record.request.workPackage))] },
+                { signal: delegationSignal, recursionLimit: 1000 },
+              );
+            } catch (error) {
+              if (error instanceof OperationError && error.code === 'outcomeUnknown') {
+                childOutcomeUnknown = true;
+                rememberUnconfirmed(childInstanceId, instanceId);
+              }
+              throw error;
+            } finally {
+              await settleTools(childTools);
             }
-            throw error;
+          },
+        });
+      const progress = this.options.researchProgress?.(progressContext);
+      const projectFiles = this.options.projectFiles;
+      if (progress && projectFiles)
+        this.capabilityExecutors.set(run.id, {
+          context: fileContext,
+          execute: async (execution, childReservation) => {
+            const capabilityTools = new Set<Promise<unknown>>();
+            const childInstanceId = randomUUID();
+            const capabilityBackend = trackBackend(
+              new ProjectBackend(
+                projectFiles({
+                  ...fileContext,
+                  instanceId: childInstanceId,
+                  signal: childSignal,
+                }),
+                project.id,
+                childSignal,
+                async (path, fileId) => {
+                  used.set(fileId, path);
+                  await progress({
+                    attemptId: execution.attemptId,
+                    event: { kind: 'read', file: { path, fileId } },
+                  });
+                },
+                async (path, fileId, basis) => {
+                  const identity =
+                    fileId ??
+                    (
+                      await this.port(project)['project.material']({
+                        projectId: project.id,
+                        path,
+                      })
+                    ).fileId;
+                  await progress({
+                    attemptId: execution.attemptId,
+                    event: { kind: 'saved', file: { path, fileId: identity } },
+                  });
+                  await saved(path, identity, basis);
+                },
+                async (error) => {
+                  await progress({
+                    attemptId: execution.attemptId,
+                    event: { kind: 'failed', issue: `${error.code}: ${error.message}` },
+                  });
+                  const context = toolContext.getStore();
+                  if (context) context.error = error;
+                },
+                execution.expectedOutput,
+              ),
+              capabilityTools,
+            );
+            const capability = new RemoteAgent({
+              ...(childReservation ? { reservation: childReservation } : {}),
+              ...(this.options.workerEntry ? { workerEntry: this.options.workerEntry } : {}),
+              model,
+              signal: childSignal,
+              instanceId: childInstanceId,
+              ...instanceLifecycle(childInstanceId, instanceId),
+              backend: new CompositeBackend(capabilityBackend, {
+                [historyPrefix]: scratchBackend(capabilityTools),
+                '/large_tool_results/': scratchBackend(capabilityTools),
+              }),
+              middleware: [
+                createToolMiddleware(
+                  `${run.id}:capability:${execution.attemptId}`,
+                  capabilityTools,
+                ),
+              ],
+              systemPrompt:
+                '你在当前 Scholoom 执行内运用科研方法。使用实际文件工具，保存要求的报告，保留来源及限制。只执行给定目标，不委派，不创建任务；工具错误与科研不足如实说明。',
+            });
+            try {
+              await capability.invoke(
+                { messages: [new HumanMessage(execution.prompt)] },
+                {
+                  signal: childSignal,
+                  recursionLimit: 1000,
+                },
+              );
+            } catch (error) {
+              if (error instanceof OperationError && error.code === 'outcomeUnknown') {
+                childOutcomeUnknown = true;
+                rememberUnconfirmed(childInstanceId, instanceId);
+              }
+              throw error;
+            } finally {
+              await settleTools(capabilityTools);
+            }
+          },
+        });
+      const toolScope: HarnessToolScope = {
+        context: Object.freeze(fileContext),
+        check: () => this.checkExecutionContext(fileContext),
+        checkFileHistory: () => this.checkFileHistoryContext(fileContext),
+        fail: onBackendError,
+        notify: () => this.notify(project.id, run.sessionId),
+        projectPort: () => this.port(project, run.sessionId, signal),
+        contextResources: () => this.options.contextBridge?.resources?.(fileContext),
+        rememberContext,
+        rememberCatalog: (libraryId) => {
+          this.checkExecutionContext(fileContext);
+          this.rememberCatalog(project, run.sessionId, libraryId);
+        },
+        rememberLibrary: () => {
+          this.checkExecutionContext(fileContext);
+          this.records(project)
+            .insert(tables.meta)
+            .values({ key: libraryContextKey, value: '1' })
+            .onConflictDoNothing()
+            .run();
+          this.projects.touch(project.id);
+        },
+        rememberTarget: (projectId) => {
+          this.recordResourceUse(fileContext, { source: 'project', projectId });
+          targetChecks.add(projectId);
+        },
+        readWorkbenchContext: async (id) => {
+          const result = await readInstructionContext(
+            [...effectiveInstructions.values()],
+            id,
+            fileContext,
+            this.options.contextBridge,
+          );
+          if (result.state === 'available') {
+            if (result.catalog)
+              this.rememberCatalog(project, run.sessionId, result.catalog.libraryId);
+            rememberContext(result.snapshot.selections);
+          }
+          return result;
+        },
+        runCapability: async (task) => {
+          const child = this.processes.reserve();
+          try {
+            return await this.capabilityReservations.run(child, task);
           } finally {
-            await settleTools(capabilityTools);
+            child.release();
           }
         },
-      });
+        ...(!prepared && project.id !== 'application' && this.options.researchHandoff
+          ? { queueGraph: (request) => this.queueGraph(project, run, fileContext, request) }
+          : {}),
+      };
       const buildAgent = () =>
         new RemoteAgent({
-          ...(this.workerEntry ? { workerEntry: this.workerEntry } : {}),
+          ...(this.options.workerEntry ? { workerEntry: this.options.workerEntry } : {}),
           model,
           backend,
+          ...(this.options.fileTools ? { fileTools: this.options.fileTools } : {}),
+          ...(directory ? { fileBackend } : {}),
           checkpointPath,
           confirm: confirmInstructions,
           signal,
@@ -3127,701 +3461,131 @@ export class Harness {
               }
             : {}),
           middleware: [instructionMiddleware, createToolMiddleware(run.id, inFlightTools)],
-          systemPrompt:
-            '你是 Scholoom 科研助手。使用中文与用户工作。用户通过自然语言表达研究目标，不需要理解内部图、版本、JSON或调用身份。科研工作先用discover_research_workflows和load_research_workflow发现适用的预设流程，结合当前对话、项目材料及已有成果组织输入；缺少研究范围等业务条件时用自然语言询问。适用流程用start_research_workflow交接，交接成功后简短说明已安排并结束本轮，宿主将执行预设流程；不得让用户填写内部配置，也不绕过必要复核或替代流程另写完整结果。项目正文以实际文件为准，附加材料只是引用，先读取。形成可承接的分析、理由、成果及下一步时保存为普通 Markdown 文件；在没有项目文件权限时只对话。仅使用授权工具。修改已有文件先读取，遇到冲突重读再修改。write_file 仅用于新建，edit_file 修改已有内容。不得声称未保存成果已交付。不要依赖旧 transcript 才能续做，可发现并读取项目已有成果。用户取消后不继续。',
+          ...(this.options.systemPrompt ? { systemPrompt: this.options.systemPrompt } : {}),
           tools: [
-            ...(!prepared && project.id !== 'application' && this.researchHandoff
+            ...(this.options.tools?.(toolScope) ?? []),
+            ...(this.options.delegationOptions
               ? [
                   {
-                    name: 'discover_research_workflows',
-                    description:
-                      '发现当前已预设的科研流程及用途、输入和交付要求。流程由应用维护；你根据用户研究目标选择，不要求用户选择内部图或版本。',
-                    schema: researchOperations['research.graphs'].params,
-                    func: async (input: Record<string, unknown>) =>
-                      JSON.stringify(await research['research.graphs'](input)),
+                    name: 'list_delegation_roles',
+                    description: '发现宿主注册的角色、版本、指导和工具范围；不执行模型。',
+                    schema: delegationInternalOperations['harness.roles'].params,
+                    func: async () => JSON.stringify(this.delegationRoles()),
                   },
                   {
-                    name: 'load_research_workflow',
+                    name: 'delegate_agent',
                     description:
-                      '读取预设科研流程的输入、产物与检查约定。内部配置由你根据对话和项目材料组织，缺少业务决定时询问用户。',
-                    schema: researchOperations['research.graph'].params,
-                    func: async (input: { graphId: string; version: string }) =>
-                      JSON.stringify(await research['research.graph'](input)),
-                  },
-                  {
-                    name: 'read_research_workflow_calls',
-                    description:
-                      '核查当前会话已经安排的科研工作、执行与实际成果。结果未知时先读取原记录；查询不自动重放。',
-                    schema: z.object({
-                      invocationId: z.string().optional(),
-                      offset: z.number().int().min(0).default(0),
-                    }),
-                    func: async (input: { invocationId?: string; offset: number }) =>
-                      JSON.stringify(
-                        await research['research.graphCalls']({
-                          projectId: project.id,
-                          sessionId: run.sessionId,
-                          ...input,
-                        }),
-                      ),
-                  },
-                  {
-                    name: 'accept_library_analysis',
-                    description:
-                      '仅在用户明确要求保存到文献库时，核验已完成的原分析并接纳。当前会话可采用同项目另一会话的原图；libraryId只是目标，缺少原库或成果证明会拒绝。复用稳定requestId和analysisId；结果未知时按原选择再次查询，不更换身份或重跑模型。purpose是采用用途，不表示原分析已围绕该问题执行。',
-                    schema: {
-                      ...researchOperations['research.acceptAnalysis'].params,
-                      properties: Object.fromEntries(
-                        Object.entries(
-                          researchOperations['research.acceptAnalysis'].params.properties,
-                        ).filter(([key]) => key !== 'projectId' && key !== 'sessionId'),
-                      ),
-                      required: researchOperations[
-                        'research.acceptAnalysis'
-                      ].params.required.filter((key) => key !== 'projectId' && key !== 'sessionId'),
-                    },
-                    func: async (
-                      input: Omit<
-                        import('@scholoom/protocol/research').ResearchInputs['research.acceptAnalysis'],
-                        'projectId' | 'sessionId'
-                      >,
-                    ) => {
-                      this.checkExecutionContext(fileContext);
-                      return JSON.stringify(
-                        await research['research.acceptAnalysis']({
-                          ...input,
-                          projectId: project.id,
-                          sessionId: run.sessionId,
-                        }),
-                      );
-                    },
-                  },
-                  {
-                    name: 'start_research_workflow',
-                    description:
-                      '将用户要求的科研工作交给已发现的预设流程。先读取实际材料取得Evidence，按schema组织配置。交接返回queued后结束本轮，宿主确认当前执行退出后开始流程；queued不表示成果完成。结果未知先查询原调用，不能改身份重放。',
-                    schema: {
-                      type: 'object',
-                      properties: {
-                        graphId: researchGraphStartSchema.properties.graphId,
-                        version: researchGraphStartSchema.properties.version,
-                        config: researchGraphStartSchema.properties.config,
-                        materials: researchGraphStartSchema.properties.materials,
-                        text: researchGraphStartSchema.properties.text,
-                      },
-                      required: ['graphId', 'version', 'config', 'materials', 'text'],
-                      additionalProperties: false,
-                    } as const,
-                    func: async (
-                      request: Pick<
-                        ResearchGraphStart,
-                        'graphId' | 'version' | 'config' | 'materials' | 'text'
-                      >,
-                    ) => {
+                      '委派一次明确有界工作包。提供稳定delegationId、角色版本和tools；workPackage内提供objective、requirements、materials和outputs。返回后用wait/read核查，不把子结束当交付。独立初审只提供原始材料与标准。',
+                    schema: delegationInternalOperations['harness.delegate'].params,
+                    func: async (input: DelegationRequest) => {
                       try {
-                        this.checkExecutionContext(fileContext);
-                        if (
-                          this.records(project)
-                            .select()
-                            .from(tables.instances)
-                            .where(eq(tables.instances.id, instanceId))
-                            .get()?.value.parentInstanceId
-                        )
-                          throw new OperationError(
-                            'permissionDenied',
-                            '子执行不能切换所属科研流程。',
-                          );
-                        this.graphs.resolve({
-                          kind: 'registered',
-                          graphId: request.graphId,
-                          version: request.version,
-                          config: request.config,
-                          materials: request.materials,
-                          workDomain: fileContext.workDomain!,
-                        });
-                        const input: ResearchGraphStart = {
-                          ...request,
-                          projectId: project.id,
-                          sessionId: run.sessionId,
-                          invocationId: randomUUID(),
-                          instructionId: randomUUID(),
-                        };
-                        if (
-                          !compileContract({
-                            params: researchGraphStartSchema,
-                            result: true,
-                          }).params(input)
-                        )
-                          throw new OperationError('invalidRequest', '科研工作输入不符合约定。');
-                        const resources = this.executionResources?.(fileContext);
-                        if (!resources)
-                          throw new OperationError('unavailable', '科研材料端口未接线。');
-                        for (const material of request.materials) {
-                          const current = await resources.describe(material.ref);
-                          if (
-                            !isDeepStrictEqual(current.ref, material.ref) ||
-                            current.basis !== material.basis ||
-                            !current.capabilities.read
-                          )
-                            throw new OperationError(
-                              'contentChanged',
-                              '科研材料已变化或不可读，请重新核对。',
-                            );
-                        }
-                        this.checkExecutionContext(fileContext);
-                        if (this.hasPendingInstructions(project, run.sessionId))
-                          throw new OperationError(
-                            'invalidRequest',
-                            '收到新的研究要求，请先核对最新指令。',
-                          );
-                        const prior = this.workflowRequest(project, run.id);
-                        if (prior) {
-                          const {
-                            projectId: _project,
-                            sessionId: _session,
-                            invocationId: _invocation,
-                            instructionId: _instruction,
-                            ...original
-                          } = prior.input;
-                          if (!isDeepStrictEqual(original, request))
-                            throw new OperationError(
-                              'invalidRequest',
-                              '当前推进已安排另一项科研工作。',
-                            );
-                          return JSON.stringify({
-                            state: prior.state,
-                            invocationId: prior.input.invocationId,
-                            instructionId: prior.input.instructionId,
-                          });
-                        }
-                        this.saveWorkflowRequest(project, run.id, { input, state: 'queued' });
-                        return JSON.stringify({
-                          state: 'queued',
-                          invocationId: input.invocationId,
-                          instructionId: input.instructionId,
-                        });
+                        return JSON.stringify(await this.delegate(input, fileContext));
                       } catch (error) {
                         const info = failure(error);
-                        const current = toolContext.getStore();
-                        if (current) current.error = info;
+                        const context = toolContext.getStore();
+                        if (context) context.error = info;
                         return JSON.stringify({ error: info });
                       }
                     },
                   },
+                  ...(['read', 'wait', 'cancel'] as const).map((action) => ({
+                    name: `${action}_delegation`,
+                    description:
+                      action === 'wait'
+                        ? '有限等待所属委派；到期不取消。'
+                        : action === 'cancel'
+                          ? '请求停止自己委派的子执行；查询实际收尾状态。'
+                          : '核查本会话委派的实际结果、成果和未完成项，不重跑。',
+                    schema:
+                      action === 'wait'
+                        ? delegationInternalOperations['harness.waitDelegation'].params
+                        : delegationReferenceSchema,
+                    func: async (input: { delegationId: string; waitMs?: number }) => {
+                      try {
+                        const ref = {
+                          projectId: project.id,
+                          sessionId: run.sessionId,
+                          delegationId: input.delegationId,
+                        };
+                        return JSON.stringify(
+                          action === 'wait'
+                            ? await this.waitDelegation(input, fileContext)
+                            : action === 'cancel'
+                              ? this.cancelDelegation(ref, fileContext)
+                              : this.getDelegation(ref, fileContext),
+                        );
+                      } catch (error) {
+                        const info = failure(error);
+                        const context = toolContext.getStore();
+                        if (context) context.error = info;
+                        return JSON.stringify({ error: info });
+                      }
+                    },
+                  })),
                 ]
               : []),
-            ...createFileChangeTools({
-              port: this.projectPort(fileContext),
-              projectId: project.id,
-              check: () => this.checkFileHistoryContext(fileContext),
-              onError: (error) => {
-                const current = toolContext.getStore();
-                if (current) current.error = error;
-              },
-            }),
-            ...(this.taskPort && this.executionResources
-              ? createTaskTools({
-                  port: this.taskPort(fileContext),
-                  resources: {
-                    creation: (input) =>
-                      this.executionResources?.(fileContext).creation(input) ??
-                      Promise.reject(new OperationError('unavailable', '执行资源端口不可用。')),
-                  },
-                  projectId: project.id,
-                  check: () => this.checkExecutionContext(fileContext),
-                  onError: (error) => {
-                    const current = toolContext.getStore();
-                    if (current) current.error = error;
-                  },
-                })
-              : []),
-            {
-              name: 'list_delegation_roles',
-              description: '发现宿主注册的角色、版本、指导和工具范围；不执行模型。',
-              schema: delegationInternalOperations['harness.roles'].params,
-              func: async () => JSON.stringify(this.delegationRoles()),
-            },
-            {
-              name: 'delegate_agent',
-              description:
-                '委派一次明确有界工作包。提供稳定delegationId、角色版本和tools；workPackage内提供objective、requirements、materials和outputs。返回后用wait/read核查，不把子结束当交付。独立初审只提供原始材料与标准。',
-              schema: delegationInternalOperations['harness.delegate'].params,
-              func: async (input: DelegationRequest) => {
-                try {
-                  return JSON.stringify(await this.delegate(input, fileContext));
-                } catch (error) {
-                  const info = failure(error);
-                  const context = toolContext.getStore();
-                  if (context) context.error = info;
-                  return JSON.stringify({ error: info });
-                }
-              },
-            },
-            ...(['read', 'wait', 'cancel'] as const).map((action) => ({
-              name: `${action}_delegation`,
-              description:
-                action === 'wait'
-                  ? '有限等待所属委派；到期不取消。'
-                  : action === 'cancel'
-                    ? '请求停止自己委派的子执行；查询实际收尾状态。'
-                    : '核查本会话委派的实际结果、成果和未完成项，不重跑。',
-              schema:
-                action === 'wait'
-                  ? delegationInternalOperations['harness.waitDelegation'].params
-                  : delegationReferenceSchema,
-              func: async (input: { delegationId: string; waitMs?: number }) => {
-                try {
-                  const ref = {
-                    projectId: project.id,
-                    sessionId: run.sessionId,
-                    delegationId: input.delegationId,
-                  };
-                  return JSON.stringify(
-                    action === 'wait'
-                      ? await this.waitDelegation(input, fileContext)
-                      : action === 'cancel'
-                        ? this.cancelDelegation(ref, fileContext)
-                        : this.getDelegation(ref, fileContext),
-                  );
-                } catch (error) {
-                  const info = failure(error);
-                  const context = toolContext.getStore();
-                  if (context) context.error = info;
-                  return JSON.stringify({ error: info });
-                }
-              },
-            })),
-            ...(this.programs ? programTools(this.programs.port(fileContext)) : []),
-            ...(this.zotero
-              ? zoteroTools(this.zotero(fileContext), (libraryId) => {
-                  this.checkExecutionContext(fileContext);
-                  this.rememberCatalog(project, run.sessionId, libraryId);
-                })
-              : []),
-            {
-              name: 'describe_program_material',
-              description:
-                '取得当前项目程序或输入文件的稳定资源引用及basis；材料发生变化后重新核查。',
-              schema: resourceOperations['resources.describe'].params,
-              func: async (input: ResourceInputs['resources.describe']) => {
-                this.checkExecutionContext(fileContext);
-                const resources = this.executionResources?.(fileContext);
-                if (!resources) throw new OperationError('unavailable', '资源读取端口不可用。');
-                return JSON.stringify(await resources.describe(input.locator));
-              },
-            },
-            {
-              name: 'read_context_resource',
-              description:
-                '按明确资源引用及原 basis 重新读取项目、库或只读排版产物；每片有界，PDF及图片用base64取得实际字节。附加摘录不代表已读取。材料已变化时核查当前版本并询问用户，不猜测或替换引用。',
-              schema: resourceOperations['resources.read'].params,
-              func: async (input: ResourceInputs['resources.read']) => {
-                try {
-                  this.checkExecutionContext(fileContext);
-                  const resources = this.contextBridge?.resources?.(fileContext);
-                  if (!resources?.port.read)
-                    throw new OperationError('unavailable', '执行资源读取端口不可用。');
-                  resources.check([{ ref: input.ref, basis: input.basis }]);
-                  const result = await resources.port.read(input);
-                  resources.check([{ ref: input.ref, basis: input.basis }]);
-                  rememberContext([{ ref: input.ref, basis: input.basis }]);
-                  return JSON.stringify(result);
-                } catch (error) {
-                  const info = failure(error);
-                  const current = toolContext.getStore();
-                  if (current) current.error = info;
-                  return JSON.stringify({ error: info });
-                }
-              },
-            },
-            {
-              name: 'read_context_document',
-              description:
-                '按实际ref和basis解析PDF或文档。先用pdfInfo确认页，再readPdfPage读取指定页文字；产物引用不能换成源码。只读、有界，实际取用重新核对权限。',
-              schema: resourceOperations['resources.document'].params,
-              func: async (input: ResourceInputs['resources.document']) => {
-                try {
-                  this.checkExecutionContext(fileContext);
-                  const resources = this.contextBridge?.resources?.(fileContext);
-                  if (!resources?.port.document)
-                    throw new OperationError('unavailable', '执行文档读取端口不可用。');
-                  const evidence = [{ ref: input.ref, basis: input.basis }];
-                  resources.check(evidence);
-                  const result = await resources.port.document(
-                    input,
-                    input.request.method,
-                    input.request.input,
-                  );
-                  resources.check(evidence);
-                  rememberContext(evidence);
-                  return JSON.stringify(result);
-                } catch (error) {
-                  const info = failure(error);
-                  const current = toolContext.getStore();
-                  if (current) current.error = info;
-                  return JSON.stringify({ error: info });
-                }
-              },
-            },
-            {
-              name: 'read_workbench_context',
-              description:
-                '调用时查询本次推进的工作台当前选择。多来源返回 ambiguous 与当前 instructionIds；需明确选择其中的 instructionId，不能选择最近窗口。选择只是线索，材料需实际读取。',
-              schema: workbenchContextInternalOperations['workbench.context.read'].params,
-              func: async ({ instructionId }: { instructionId?: string }) => {
-                try {
-                  this.checkExecutionContext(fileContext);
-                  await this.port(project)['project.check']({
-                    projectId: project.id,
-                    access: 'send',
-                  });
-                  const result = await readInstructionContext(
-                    [...effectiveInstructions.values()],
-                    instructionId,
-                    fileContext,
-                    this.contextBridge,
-                  );
-                  if (result.state === 'available') {
-                    if (result.catalog)
-                      this.rememberCatalog(project, run.sessionId, result.catalog.libraryId);
-                    rememberContext(result.snapshot.selections);
-                  }
-                  return JSON.stringify(result);
-                } catch (error) {
-                  const info = failure(error);
-                  const current = toolContext.getStore();
-                  if (current) current.error = info;
-                  return JSON.stringify({ error: info });
-                }
-              },
-            },
-            {
-              name: 'read_work_domain',
-              description:
-                '读取宿主绑定的当前工作域。全局会话临时文件使用 /large_tool_results/，仅本会话可见；长期成果由所属项目或文献库保存。',
-              schema: z.object({}),
-              func: async () => {
-                this.checkExecutionContext(fileContext);
-                return JSON.stringify(fileContext.workDomain);
-              },
-            },
-            {
-              name: 'read_target_project',
-              description:
-                '只读其他已登记且可信项目。先以 list 分页取得 fileId、basis，再 describe/readText/readBytes；每片必须带原 basis。不能创建身份、修改目标或访问私有资料；临时内容保存到本会话 /large_tool_results/。',
-              schema: projectTargetReadOperations['project.readTarget'].params,
-              func: async (input: ProjectTargetReadInputs['project.readTarget']) => {
-                try {
-                  if (!targets) throw new OperationError('unavailable', '目标只读端口不可用。');
-                  const result = await targets['project.readTarget'](input);
-                  targetChecks.add(input.targetProjectId);
-                  this.records(project)
-                    .insert(tables.meta)
-                    .values({
-                      key: targetContextKey,
-                      value: JSON.stringify([...targetChecks]),
-                    })
-                    .onConflictDoUpdate({
-                      target: tables.meta.key,
-                      set: { value: JSON.stringify([...targetChecks]) },
-                    })
-                    .run();
-                  return JSON.stringify(result);
-                } catch (error) {
-                  const info = failure(error);
-                  const context = toolContext.getStore();
-                  if (context) context.error = info;
-                  return JSON.stringify({ error: info });
-                }
-              },
-            },
-            ...libraryToolMethods.map((method) => ({
-              name: method.replace('.', '_'),
-              description: `共同文献库 ${method}。saveCollection只创建集合；更正先collection读取revision，editCollection按原库和expectedRevision更名或移父，parentId:null回根、省略保持；结果未知只查collectionEditResult，notFound不能当作未提交或另起保存。searchFulltext在已准备的笔记／附件正文中按字面片段查询，definition为version:1/text/kinds及可选sourceIds，groups含可读引用、原文片段和coverage；覆盖只指已核版本，不表示本次全库原文件均可读。prepareFulltext以稳定requestId明确准备或重建，返回任务，未知只查fulltextJob，查询及重启不自动重放；fulltextStatus分页诊断，cancelFulltext只取消原任务且须等实际停止。ingest的json承载原格式文本，format可选csljson/bibtex/ris，显式格式中的id只作为正式键候选，按原batchId查询逐项结果，不重放未知批次。format按明确libraryId及selection的sourceId/revision输出已保存CSL；citation/bibliography必须提供用户所选本地CSL文本style及language，不联网取样式，warnings报告字段损失；RIS与BibTeX导出需要已有正式键，损失按warnings核对。search只查询题录字段及登记状态；definition支持有界all/any条件，后续页带原libraryRevision。保存搜索只保存定义，不保存命中集合；saveSearch/deleteSavedSearch复用原requestId，结果未知只查searchResult，不重新生成身份或重放。importProjectFiles只接受当前授权项目内相对路径，返回批次引用，用batch核查逐项结果。附件登记不等于可读；readAttachment按引用返回有界原字节base64，不表示已解析正文。EPUB/HTML用documentInfo分页章节、readDocumentSection分段正文（textOnly省略渲染节点）、searchDocument按nextCursor继续，complete才表示覆盖结束；文本位置沿normalizationVersion/sectionId/start/end，摘录须与该UTF-16区间一致。阅读记录绑定材料版本；quote是摘录，body是你的解释；更正/移除先读修订号，未知创建按原recordId核查。库读取/写入/外发均需授权；未知批次先按原batchId核查。objectDeleted时先用trashHistory核查删除事实，暂停并等待用户选择恢复或调整引用，不寻找替代材料。回收变更结果未知只查询原trashResult，pending清理须按其原request明确接续，不自动重放。`,
-              schema:
-                method === 'library.importProjectFiles'
-                  ? {
-                      ...libraryOperations[method].params,
-                      properties: {
-                        ...libraryOperations[method].params.properties,
-                        projectId: { const: project.id },
-                      },
-                      required: libraryOperations[method].params.required.filter(
-                        (key) => key !== 'projectId',
-                      ),
-                    }
-                  : libraryOperations[method].params,
-              func: async (input: Record<string, unknown>) => {
-                try {
-                  signal.throwIfAborted();
-                  await this.port(project)['project.check']({
-                    projectId: project.id,
-                    access: 'send',
-                  });
-                  await library.call('library.check', { access: 'send' });
-                  const args: readonly [string, unknown] = [
-                    method,
-                    method === 'library.importProjectFiles'
-                      ? { ...input, projectId: project.id }
-                      : input,
-                  ];
-                  if (!isLibraryToolCall(args))
-                    throw new OperationError('invalidRequest', '文献工具参数不符合契约。');
-                  const result = await library.call(...args);
-                  signal.throwIfAborted();
-                  await this.port(project)['project.check']({
-                    projectId: project.id,
-                    access: 'send',
-                  });
-                  await library.call('library.check', { access: 'read' });
-                  await library.call('library.check', { access: 'send' });
-                  if (
-                    method === 'library.searchFulltext' ||
-                    method === 'library.fulltextStatus' ||
-                    method === 'library.prepareFulltext' ||
-                    method === 'library.fulltextJob' ||
-                    method === 'library.cancelFulltext' ||
-                    method === 'library.search' ||
-                    method === 'library.savedSearches' ||
-                    method === 'library.savedSearch' ||
-                    method === 'library.saveSearch' ||
-                    method === 'library.deleteSavedSearch' ||
-                    method === 'library.searchResult' ||
-                    method === 'library.editAttachment' ||
-                    method === 'library.attachmentEditResult' ||
-                    method === 'library.collection' ||
-                    method === 'library.editCollection' ||
-                    method === 'library.collectionEditResult'
-                  ) {
-                    const request = input as { libraryId: string };
-                    this.rememberCatalog(project, run.sessionId, request.libraryId);
-                  }
-                  this.records(project)
-                    .insert(tables.meta)
-                    .values({ key: libraryContextKey, value: '1' })
-                    .onConflictDoNothing()
-                    .run();
-                  this.projects.touch(project.id);
-                  return JSON.stringify(result);
-                } catch (error) {
-                  const info = failure(error);
-                  const context = toolContext.getStore();
-                  if (context) context.error = info;
-                  return JSON.stringify({ error: info });
-                }
-              },
-            })),
-            {
-              name: 'discover_research_methods',
-              description: '发现可用科研方法摘要，不启动执行。',
-              schema: z.object({}),
-              func: async () => JSON.stringify(await research['research.methods']({})),
-            },
-            {
-              name: 'load_research_method',
-              description: '按身份及版本读取科研方法正文与能力声明，不建立任务或调用。',
-              schema: z.object({ methodId: z.string(), version: z.string() }),
-              func: async ({ methodId, version }: { methodId: string; version: string }) =>
-                JSON.stringify(await research['research.method']({ methodId, version })),
-            },
-            {
-              name: 'read_research_attempts',
-              description:
-                '分页核查本会话的科研能力调用、实际成果与缺项。重试前先核查；查询不执行模型。',
-              schema: z.object({
-                invocationId: z.string().optional(),
-                offset: z.number().int().min(0).default(0),
-              }),
-              func: async (input: { invocationId?: string; offset: number }) =>
-                JSON.stringify(
-                  await research['research.attempts']({
-                    projectId: project.id,
-                    sessionId: run.sessionId,
-                    ...input,
-                  }),
-                ),
-            },
-            {
-              name: 'invoke_research_capability',
-              description:
-                '明确调用已发现的科研能力，输入及交付由运行时核对并自动保存调用/尝试。普通方法可直接加载使用。重试同一次科研使用前查询原记录并提供invocationId；独立目标不复用身份。',
-              schema: researchRequestSchema,
-              func: async (input: ResearchRequest) => {
-                let childReservation: ProcessReservation | undefined;
-                try {
-                  childReservation = this.processes.reserve();
-                  const attempt = await this.capabilityReservations.run(childReservation, () =>
-                    research['research.invoke'](input),
-                  );
-                  if (attempt.delivery !== 'usable') {
-                    const context = toolContext.getStore();
-                    if (context)
-                      context.error = {
-                        code: 'unavailable',
-                        message: '科研能力未完整交付，请核查尝试记录。',
-                      };
-                  }
-                  return JSON.stringify(attempt);
-                } catch (error) {
-                  const info = failure(error);
-                  const context = toolContext.getStore();
-                  if (context) context.error = info;
-                  return JSON.stringify({ error: info });
-                } finally {
-                  childReservation?.release();
-                }
-              },
-            },
-            ...(['mkdir', 'rename', 'trash', 'restore'] as const).map((kind) => ({
-              name: `${kind}_project_path`,
-              description: `对项目普通文件或目录执行${kind}。写授权包含回收／恢复；operationId须为唯一UUID，结果未知时先查询原操作。rename仅更改名称。`,
-              schema: z.object({
-                operationId: z.string(),
-                path: z.string().optional(),
-                name: z.string().optional(),
-                trashId: z.string().optional(),
-                destination: z.string().optional(),
-              }),
-              func: async (input: {
-                operationId: string;
-                path?: string;
-                name?: string;
-                trashId?: string;
-                destination?: string;
-              }) => {
-                try {
-                  signal.throwIfAborted();
-                  await this.port(project, run.sessionId, signal)['project.check']({
-                    projectId: project.id,
-                    access: 'send',
-                  });
-                  const { operationId, ...parameters } = input;
-                  const projectId = project.id;
-                  let result: import('@scholoom/protocol/projects').FileOperation;
-                  if (kind === 'mkdir' || kind === 'trash') {
-                    if (!parameters.path)
-                      throw new OperationError('invalidRequest', '缺少目标路径。');
-                    result = await this.port(project, run.sessionId, signal)[
-                      kind === 'mkdir' ? 'files.mkdir' : 'files.trash'
-                    ]({ projectId, operationId, path: parameters.path });
-                  } else if (kind === 'rename') {
-                    if (!parameters.path || !parameters.name)
-                      throw new OperationError('invalidRequest', '缺少路径或名称。');
-                    result = await this.port(project, run.sessionId, signal)['files.rename']({
-                      projectId,
-                      operationId,
-                      path: parameters.path,
-                      name: parameters.name,
-                    });
-                  } else {
-                    if (!parameters.trashId)
-                      throw new OperationError('invalidRequest', '缺少回收身份。');
-                    result = await this.port(project, run.sessionId, signal)['files.restore']({
-                      projectId,
-                      operationId,
-                      trashId: parameters.trashId,
-                      ...(parameters.destination ? { destination: parameters.destination } : {}),
-                    });
-                  }
-                  this.notify(project.id, run.sessionId);
-                  return JSON.stringify(result);
-                } catch (error) {
-                  const result = failure(error);
-                  const context = toolContext.getStore();
-                  if (context) context.error = result;
-                  return JSON.stringify({ error: result });
-                }
-              },
-            })),
-            {
-              name: 'query_file_operation',
-              description: '查询未知的文件结构操作，核查实际位置而不重新执行。',
-              schema: z.object({ operationId: z.string() }),
-              func: async ({ operationId }: { operationId: string }) => {
-                signal.throwIfAborted();
-                await this.port(project, run.sessionId, signal)['project.check']({
-                  projectId: project.id,
-                  access: 'send',
-                });
-                return JSON.stringify(
-                  await this.port(project, run.sessionId, signal)['files.operation']({
-                    projectId: project.id,
-                    operationId,
-                  }),
-                );
-              },
-            },
-            {
-              name: 'list_project_trash',
-              description: '分页查看项目回收项。',
-              schema: z.object({ offset: z.number().int().min(0).default(0) }),
-              func: async ({ offset }: { offset: number }) => {
-                signal.throwIfAborted();
-                await this.port(project, run.sessionId, signal)['project.check']({
-                  projectId: project.id,
-                  access: 'send',
-                });
-                return JSON.stringify(
-                  await this.port(project, run.sessionId, signal)['files.trashList']({
-                    projectId: project.id,
-                    offset,
-                    limit: 25,
-                  }),
-                );
-              },
-            },
-            {
-              name: 'read_instructions',
-              description: '分页读取本会话全部持久用户指令与消费状态。续做时按需核对历史要求。',
-              schema: z.object({ after: z.number().int().min(0).default(0) }),
-              func: async ({ after }: { after: number }) => {
-                const rows = this.records(project)
-                  .select()
-                  .from(tables.instructions)
-                  .where(
-                    and(
-                      eq(tables.instructions.sessionId, run.sessionId),
-                      gt(tables.instructions.seq, after),
-                    ),
-                  )
-                  .orderBy(tables.instructions.seq)
-                  .limit(25)
-                  .all();
-                return JSON.stringify(
-                  await Promise.all(
-                    rows.map(async (row) => {
-                      const message = this.records(project)
+            ...(this.options.projectPort
+              ? [
+                  {
+                    name: 'read_instructions',
+                    description:
+                      '分页读取本会话全部持久用户指令与消费状态。续做时按需核对历史要求。',
+                    schema: z.object({ after: z.number().int().min(0).default(0) }),
+                    func: async ({ after }: { after: number }) => {
+                      const rows = this.records(project)
                         .select()
-                        .from(tables.messages)
-                        .where(eq(tables.messages.id, row.id))
-                        .get()?.value;
-                      return {
-                        sequence: row.seq,
-                        consumed: row.consumed,
-                        message,
-                        currentContent: message
-                          ? await (async () => {
-                              await authorizeContextItems(
-                                this.contextBridge,
-                                fileContext,
-                                message.contextItems ?? [],
-                              );
-                              rememberContext(message.contextItems ?? []);
-                              return this.instructionContent(project, message);
-                            })()
-                          : undefined,
-                      };
-                    }),
-                  ),
-                );
-              },
-            },
+                        .from(tables.instructions)
+                        .where(
+                          and(
+                            eq(tables.instructions.sessionId, run.sessionId),
+                            gt(tables.instructions.seq, after),
+                          ),
+                        )
+                        .orderBy(tables.instructions.seq)
+                        .limit(25)
+                        .all();
+                      return JSON.stringify(
+                        await Promise.all(
+                          rows.map(async (row) => {
+                            const message = this.records(project)
+                              .select()
+                              .from(tables.messages)
+                              .where(eq(tables.messages.id, row.id))
+                              .get()?.value;
+                            return {
+                              sequence: row.seq,
+                              consumed: row.consumed,
+                              message,
+                              currentContent: message
+                                ? await (async () => {
+                                    await authorizeContextItems(
+                                      this.options.contextBridge,
+                                      fileContext,
+                                      message.contextItems ?? [],
+                                    );
+                                    rememberContext(message.contextItems ?? []);
+                                    return this.instructionContent(project, message);
+                                  })()
+                                : undefined,
+                            };
+                          }),
+                        ),
+                      );
+                    },
+                  },
+                ]
+              : []),
           ].map((definition) =>
-            defineTool((input) => track(inFlightTools, definition.func(input as never)), {
-              name: definition.name,
-              description: definition.description,
-              schema: definition.schema,
-            }),
+            defineTool(
+              (input) => track(inFlightTools, Promise.resolve(definition.func(input as never))),
+              {
+                name: definition.name,
+                description: definition.description,
+                schema: definition.schema as NonNullable<
+                  Parameters<typeof defineTool>[1]['schema']
+                >,
+              },
+            ),
           ),
         });
       const agent = buildAgent();
@@ -3947,7 +3711,11 @@ export class Harness {
             .where(eq(tables.messages.id, message.id))
             .get()?.value;
           if (stored?.contextItems?.length) {
-            await authorizeContextItems(this.contextBridge, fileContext, stored.contextItems);
+            await authorizeContextItems(
+              this.options.contextBridge,
+              fileContext,
+              stored.contextItems,
+            );
             rememberContext(stored.contextItems);
           }
         }
@@ -4178,7 +3946,7 @@ export class Harness {
           !stopUnknown &&
           !(error instanceof OperationError && error.code === 'unavailable')
             ? '本地执行已停止，已保存效果保留；远端停止状态未知。'
-            : modelFailure(error),
+            : this.model.failure(error),
         remoteOutcome: 'unknown',
       });
     } finally {
@@ -4496,7 +4264,7 @@ export class Harness {
       ? this.records(project)
           .select()
           .from(tables.messages)
-          .where(eq(tables.messages.id, before))
+          .where(and(eq(tables.messages.id, before), eq(tables.messages.sessionId, sessionId)))
           .get()?.seq
       : undefined;
     const rows = this.records(project)
@@ -4530,10 +4298,11 @@ export class Harness {
     result.messages = bounded.reverse();
     const run = this.latestRun(project, sessionId);
     if (run) result.run = run;
-    result.artifacts = await this.port(project, sessionId)['project.artifacts']({
-      projectId,
-      sessionId,
-    });
+    if (this.options.projectPort)
+      result.artifacts = await this.port(project, sessionId)['project.artifacts']({
+        projectId,
+        sessionId,
+      });
     for (const pending of this.pendingArtifacts.values()) {
       if (
         pending.projectId === projectId &&
@@ -4564,13 +4333,25 @@ export class Harness {
     return result;
   }
 
-  async close(): Promise<void> {
+  private closing?: Promise<void>;
+  close(): Promise<void> {
+    this.closing ??= this.closeHost();
+    return this.closing;
+  }
+
+  private async closeHost(): Promise<void> {
     this.stopped = true;
+    for (const watch of this.sessionWatches) watch.close();
     const active = [...this.active.values(), ...this.handoffs.values()];
     for (const item of active) item.controller.abort(new Error('Kernel stopping'));
     await Promise.allSettled(active.map((item) => item.done));
-    for (const records of this.repositories.values()) records.close();
-    this.repositories.clear();
+    await settleTools(this.sessionCalls);
+    try {
+      for (const records of this.repositories.values()) records.close();
+      this.repositories.clear();
+    } finally {
+      this.options.releaseStorage?.();
+    }
   }
 
   async releaseProject(projectId: string): Promise<void> {

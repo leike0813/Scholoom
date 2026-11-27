@@ -55,6 +55,10 @@ const decodeUpdates = (updates: Record<string, WireData> | null | undefined) =>
               ),
       };
 
+export const executionScratchPath = (path: string) =>
+  /^\/(conversation_history|large_tool_results)\/[\p{L}\p{N}_.%/-]+$/u.test(path) &&
+  !path.split('/').some((segment) => segment === '..' || segment === '.');
+
 export function fileProviders(backend: BackendProtocolV2): ExecutionFileProviders {
   return {
     'execution.files.ls': ({ path }) => backend.ls(path),
@@ -97,6 +101,7 @@ export function fileProviders(backend: BackendProtocolV2): ExecutionFileProvider
 export function executionFiles(
   peer: RpcPeer,
   currentToken: () => string | undefined,
+  isolatedScratch = false,
 ): BackendProtocolV2 {
   const token = () => {
     const value = currentToken();
@@ -129,6 +134,13 @@ export function executionFiles(
       return { ...result, ...(data ? { data: decodeData(data) } : {}) };
     },
     write: async (path, content) => {
+      if (isolatedScratch && !currentToken() && executionScratchPath(path)) {
+        const { files } = await callExecutionControl(peer, 'execution.files.upload', {
+          files: [{ path, content: Buffer.from(content, 'utf8').toString('base64') }],
+        });
+        const file = files[0];
+        return file && !file.error ? { path } : { error: '私有临时文件写入未确认。' };
+      }
       const { filesUpdate, ...result } = await callExecutionControl(peer, 'execution.files.write', {
         path,
         content,

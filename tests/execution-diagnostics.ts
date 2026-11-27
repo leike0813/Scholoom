@@ -68,11 +68,12 @@ export async function observeExecutionFailure(
   }
 }
 
-/** Keep the original completion deadline; the same sampler also supports earlier assertions. */
+/** Sample the real execution until completion or the fixture deadline. */
 export async function expectExecutionCompleted(
   app: KernelApplication,
   scope: { projectId: string; sessionId: string },
   model: ModelServer,
+  timeout = 20_000,
 ): Promise<void> {
   const diagnostics = observeExecution(app, scope, model);
   let failed = false;
@@ -83,7 +84,7 @@ export async function expectExecutionCompleted(
   };
   try {
     // Cold worker startup and multi-tool execution are not a five-second product SLA.
-    await expect.poll(sample, { timeout: 20_000 }).toBe('completed');
+    await expect.poll(sample, { timeout }).toBe('completed');
   } catch (error) {
     failed = true;
     await observeExecutionFailure(diagnostics);

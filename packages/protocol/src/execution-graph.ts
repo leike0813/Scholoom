@@ -4,7 +4,7 @@ import {
   graphResumeInputSchema,
   registeredGraphSchema,
 } from './graph-contracts.js';
-import { modelDescriptorSchema } from './models.js';
+import { modelSelectionSchema } from './models.js';
 import { array, count, flag, id, object, ok, text } from './schema.js';
 import { instructionContextSchema, instructionContextsSchema } from './workbench-context.js';
 
@@ -52,7 +52,7 @@ export const frameworkToolResultSchema = {
 } as const;
 export const agentInitializationSchema = object(
   {
-    model: modelDescriptorSchema,
+    model: modelSelectionSchema,
     tools: array(
       object(
         { name: id, description: text, schema: { type: 'object', additionalProperties: true } },
@@ -60,6 +60,7 @@ export const agentInitializationSchema = object(
       ),
     ),
     systemPrompt: text,
+    fileTools: { type: 'array', items: id, maxItems: 6, uniqueItems: true },
     checkpointPath: text,
     instructions: instructionContextsSchema,
     middleware: array(
@@ -100,10 +101,11 @@ export const executionGraphOperations = {
         object(
           {
             graph: registeredGraphSchema,
-            model: modelDescriptorSchema,
+            model: modelSelectionSchema,
             tools: agentInitializationSchema.properties.tools,
             middleware: agentInitializationSchema.properties.middleware,
             systemPrompt: agentInitializationSchema.properties.systemPrompt,
+            fileTools: agentInitializationSchema.properties.fileTools,
             attemptId: id,
             originInstructionId: id,
             checkpointRef: id,

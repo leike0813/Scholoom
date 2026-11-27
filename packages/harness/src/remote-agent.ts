@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { channel } from 'node:diagnostics_channel';
+import { posix } from 'node:path';
 import type { BaseMessage } from '@langchain/core/messages';
 import { ToolMessage } from '@langchain/core/messages';
 import { Command, isCommand } from '@langchain/langgraph';
 import { RpcPeer } from '@scholoom/broker/rpc';
-import type { ModelExecution } from '@scholoom/models/execution';
 import {
   ManagedNode,
   type ProcessAdmission,
@@ -23,12 +23,14 @@ import {
   isExecutionControlMethod,
   isExecutionControlResult,
 } from '@scholoom/protocol/execution';
+import type { ModelExecution } from '@scholoom/protocol/models';
+import { modelAdmissionOperations } from '@scholoom/protocol/models';
 import type { ExecutionResourcePort } from '@scholoom/protocol/resources';
 import type { BackendProtocolV2, createDeepAgent } from 'deepagents';
 import { z } from 'zod';
 import type { Consumption } from './checkpoint.js';
 import { callExecutionControl } from './control.js';
-import { fileProviders } from './files.js';
+import { executionScratchPath, fileProviders } from './files.js';
 import { decodeFrameworkMessage, encodeFrameworkMessage } from './framework-messages.js';
 
 type AgentOptions = NonNullable<Parameters<typeof createDeepAgent>[0]>;
@@ -60,8 +62,12 @@ type RemoteOptions = {
   model?: ModelExecution;
   acquireModel?: (
     materials: ExecutionControlInputs['model.acquire']['materials'],
+    signal: AbortSignal,
+    deadlineMs: number,
   ) => Promise<string>;
   backend: BackendProtocolV2;
+  fileTools?: readonly string[];
+  fileBackend?: BackendProtocolV2;
   middleware?: AgentOptions['middleware'];
   systemPrompt?: string;
   tools?: AgentOptions['tools'];
@@ -127,14 +133,16 @@ export class RemoteAgent {
     const observe = (
       phase: string,
       error?: unknown,
-      exit?: { controllerCode: number | null; controllerSignal: NodeJS.Signals | null },
+      details?:
+        | { controllerCode: number | null; controllerSignal: NodeJS.Signals | null }
+        | { processId: number },
     ) => {
       if (executionDiagnostics.hasSubscribers)
         executionDiagnostics.publish({
           instanceId: options.instanceId,
           phase,
           ...(error instanceof OperationError ? { errorCode: error.code } : {}),
-          ...exit,
+          ...details,
         });
     };
     options.signal.throwIfAborted();
@@ -143,7 +151,13 @@ export class RemoteAgent {
     let healthTimer: ReturnType<typeof setTimeout> | undefined;
     let modelOutputObserved = false;
     let peer: RpcPeer;
-    const contexts = new Map<string, ReturnType<typeof AsyncLocalStorage.snapshot>>();
+    const contexts = new Map<
+      string,
+      {
+        run: ReturnType<typeof AsyncLocalStorage.snapshot>;
+        tool: string;
+      }
+    >();
     const resourcesInFlight = new Set<Promise<unknown>>();
     const literatureInFlight = new Set<Promise<unknown>>();
     const literatureController = new AbortController();
@@ -165,6 +179,23 @@ export class RemoteAgent {
         return [tool.name, tool] as const;
       }),
     );
+    if (nativeTools.size !== (options.tools?.length ?? 0))
+      throw new OperationError('invalidRequest', '工具身份重复。');
+    const fileMethods = {
+      'execution.files.ls': 'ls',
+      'execution.files.read': 'read_file',
+      'execution.files.readRaw': 'read_file',
+      'execution.files.write': 'write_file',
+      'execution.files.edit': 'edit_file',
+      'execution.files.glob': 'glob',
+      'execution.files.grep': 'grep',
+      'execution.files.delete': 'delete',
+    } as const;
+    const privateFilePath = (path: string) =>
+      ['/conversation_history', '/large_tool_results'].some((prefix) => {
+        const local = posix.resolve('/', path.replaceAll('\\', '/'));
+        return local === prefix || local.startsWith(`${prefix}/`);
+      });
     const tools = [...nativeTools.values()].map((tool) => ({
       name: tool.name,
       description: tool.description,
@@ -260,7 +291,10 @@ export class RemoteAgent {
                   }),
                 });
               }
-              contexts.set(request.token, AsyncLocalStorage.snapshot());
+              contexts.set(request.token, {
+                run: AsyncLocalStorage.snapshot(),
+                tool: request.toolCall.name,
+              });
               const result = await callExecutionControl(peer, 'execution.tool', {
                 token: request.token,
               }).catch((error: unknown) => {
@@ -288,7 +322,9 @@ export class RemoteAgent {
           contexts.delete(request.token);
         }
       },
-      'execution.custom': async ({ name, args }) => {
+      'execution.custom': async ({ name, args, token }) => {
+        if (options.fileTools && (!token || contexts.get(token)?.tool !== name))
+          throw new OperationError('permissionDenied', '宿主工具调用缺少受理依据。');
         const tool = nativeTools.get(name);
         if (!tool || !toolValidators.get(name)?.(args))
           throw new OperationError('invalidRequest', '工具输入不符合已注册声明。');
@@ -307,7 +343,9 @@ export class RemoteAgent {
       | 'execution.files.upload'
       | 'execution.files.download'
     > = {
-      'execution.files.upload': async ({ files }) => {
+      'execution.files.upload': async ({ files, token }) => {
+        if (options.fileTools && (token || files.some(({ path }) => !executionScratchPath(path))))
+          throw new OperationError('permissionDenied', '传输仅限执行临时空间。');
         if (!options.backend.uploadFiles)
           throw new OperationError('unavailable', '文件上传能力不可用。');
         return {
@@ -316,7 +354,9 @@ export class RemoteAgent {
           ),
         };
       },
-      'execution.files.download': async ({ paths }) => {
+      'execution.files.download': async ({ paths, token }) => {
+        if (options.fileTools && (token || paths.some((path) => !executionScratchPath(path))))
+          throw new OperationError('permissionDenied', '传输仅限执行临时空间。');
         if (!options.backend.downloadFiles)
           throw new OperationError('unavailable', '文件下载能力不可用。');
         return {
@@ -327,21 +367,34 @@ export class RemoteAgent {
           })),
         };
       },
-      'model.acquire': async ({ materials }) => {
+      'model.acquire': async ({ materials, deadlineMs }) => {
         if (!options.model)
           throw new OperationError('credentialUnavailable', '本图没有模型执行资格。');
         if (materials && !options.acquireModel)
           throw new OperationError('permissionDenied', '执行未开放源码图模型范围。');
-        const lease = options.acquireModel
-          ? await options.acquireModel(materials)
-          : await options.model.acquire();
+        const maxWait = modelAdmissionOperations['model.acquire'].semantics.waitMs - 1000;
+        const now = Date.now();
+        const deadline = Math.min(now + maxWait, deadlineMs ?? Infinity);
+        const wait = deadline - now;
+        const timeout = new AbortController();
+        const expired = new OperationError('resourceLimit', '模型名额等待超时。');
+        if (wait <= 0) throw expired;
+        const timer = setTimeout(() => timeout.abort(expired), wait);
+        const signal = AbortSignal.any([options.signal, timeout.signal]);
+        let lease: string | undefined;
         try {
-          options.signal.throwIfAborted();
+          lease = options.acquireModel
+            ? await options.acquireModel(materials, signal, deadline)
+            : await options.model.acquire(signal, deadline);
+          signal.throwIfAborted();
           options.authorize?.();
           if (!valid) throw new OperationError('shuttingDown', '执行已停止。');
+          if (Date.now() >= deadline) throw expired;
         } catch (error) {
-          options.model.release(lease);
+          if (lease) options.model.release(lease);
           throw error;
+        } finally {
+          clearTimeout(timer);
         }
         leases.add(lease);
         return { leaseId: lease };
@@ -356,7 +409,7 @@ export class RemoteAgent {
         return { ok: true };
       },
     };
-    const files = fileProviders(options.backend);
+    const files = fileProviders(options.fileBackend ?? options.backend);
     startup('worker.start.request');
     let owned: ManagedNode;
     try {
@@ -397,6 +450,16 @@ export class RemoteAgent {
             if (!valid || options.signal.aborted)
               throw new OperationError('shuttingDown', '执行实例已失效。');
             options.authorize?.();
+            if (options.fileTools && control && Object.hasOwn(fileMethods, control[0])) {
+              if (!options.fileTools.includes(fileMethods[control[0] as keyof typeof fileMethods]))
+                throw new OperationError('permissionDenied', '文件工具不在宿主选择范围。');
+              if (
+                'path' in control[1] &&
+                typeof control[1].path === 'string' &&
+                privateFilePath(control[1].path)
+              )
+                throw new OperationError('permissionDenied', '执行临时文件只供框架使用。');
+            }
             if (control && options.resources) {
               const resources = options.resources();
               if (control[0] === 'resources.describe')
@@ -452,7 +515,7 @@ export class RemoteAgent {
               );
             throw new OperationError('permissionDenied', '执行能力不可用。');
           };
-          const runner = token ? contexts.get(token) : undefined;
+          const runner = token ? contexts.get(token)?.run : undefined;
           const done = runner ? runner(dispatch) : dispatch();
           if (observing)
             void done.then(
@@ -493,15 +556,20 @@ export class RemoteAgent {
         startup('onStart.rejected', error);
         throw error;
       }
-      observe('onStart.response');
+      observe(
+        'onStart.response',
+        undefined,
+        owned.identity ? { processId: owned.identity.pid } : undefined,
+      );
       options.signal.throwIfAborted();
-      const descriptor = options.model?.descriptor;
+      const selection = options.model?.selection;
       let initialization =
         options.registered ??
-        (descriptor
+        (selection
           ? {
-              model: descriptor,
+              model: selection,
               tools,
+              ...(options.fileTools ? { fileTools: [...options.fileTools] } : {}),
               ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
               ...(options.checkpointPath ? { checkpointPath: options.checkpointPath } : {}),
               middleware: middleware.map((item) => ({
@@ -526,6 +594,7 @@ export class RemoteAgent {
         initialization = {
           ...initialization,
           tools,
+          ...(options.fileTools ? { fileTools: [...options.fileTools] } : {}),
           middleware: middleware.map((item) => ({
             name: item.name,
             before: !!item.beforeModel,

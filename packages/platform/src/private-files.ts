@@ -166,12 +166,27 @@ export async function ownedPrivateDirectory(
   }
 }
 
+type ConditionalPublication = { create: true } | { create: false; basis: string; mode: number };
+export function atomicPrivateFile(
+  directory: string,
+  filename: string,
+  data: string | Uint8Array,
+  identity: { dev: bigint; ino: bigint },
+  publication: ConditionalPublication,
+): Promise<string>;
+export function atomicPrivateFile(
+  directory: string,
+  filename: string,
+  data: string | Uint8Array,
+  identity?: { dev: bigint; ino: bigint },
+): Promise<void>;
 export async function atomicPrivateFile(
   directory: string,
   filename: string,
   data: string | Uint8Array,
   identity?: { dev: bigint; ino: bigint },
-): Promise<void> {
+  publication?: ConditionalPublication,
+): Promise<string | void> {
   if (identity) {
     if (!filename || filename === '.' || filename === '..' || /[\\/\0:]/.test(filename))
       throw new OperationError('invalidRequest', '写入对象必须是单个文件名。');
@@ -179,6 +194,8 @@ export async function atomicPrivateFile(
       const fs = require('node:fs');
       const crypto = require('node:crypto');
       let temporary;
+      let committed = false;
+      const publication = JSON.parse(process.argv[4]);
       try {
         const current = fs.lstatSync('.', { bigint: true });
         if (!current.isDirectory() || String(current.dev) !== process.argv[1] || String(current.ino) !== process.argv[2]) {
@@ -190,7 +207,7 @@ export async function atomicPrivateFile(
           try {
             fs.writeFileSync(fd, bytes);
             fs.fsyncSync(fd);
-            if (process.platform !== 'win32') fs.fchmodSync(fd, 0o600);
+            if (process.platform !== 'win32') fs.fchmodSync(fd, publication?.mode ?? 0o600);
             const written = fs.fstatSync(fd, { bigint: true });
             const observed = Buffer.alloc(bytes.length + 1);
             const verify = (name) => {
@@ -207,12 +224,28 @@ export async function atomicPrivateFile(
               if (!bytes.equals(observed.subarray(0, length))) throw Object.assign(new Error(), { code: 'contentChanged' });
             };
             verify(temporary);
-            fs.renameSync(temporary, process.argv[3]);
-            temporary = undefined;
+            if (publication?.create) {
+              fs.linkSync(temporary, process.argv[3]);
+              committed = true;
+            } else {
+              if (publication) {
+                const target = fs.lstatSync(process.argv[3], { bigint: true });
+                const basis = [target.dev, target.ino, target.size, target.mtimeNs, target.ctimeNs].join(':');
+                if (!target.isFile() || target.nlink !== 1n || basis !== publication.basis)
+                  throw Object.assign(new Error(), { code: 'contentChanged' });
+              }
+              fs.renameSync(temporary, process.argv[3]);
+              committed = true;
+              temporary = undefined;
+            }
             verify(process.argv[3]);
+            if (publication) process.stdout.write(written.dev + ':' + written.ino);
           } finally { fs.closeSync(fd); }
         }
-      } catch (error) { process.stdout.write(error.code === 'contentChanged' ? 'contentChanged' : 'unavailable'); }
+      } catch (error) {
+        const changed = error.code === 'contentChanged' || publication && ['ENOENT', 'EEXIST'].includes(error.code);
+        process.stdout.write(publication && committed ? 'outcomeUnknown' : changed ? 'contentChanged' : 'unavailable');
+      }
       finally { if (temporary) { try { fs.unlinkSync(temporary); } catch {} } }
     `;
     let result: string;
@@ -227,6 +260,7 @@ export async function atomicPrivateFile(
             String(identity.dev),
             String(identity.ino),
             filename,
+            JSON.stringify(publication ?? null),
           ],
           {
             cwd: directory,
@@ -241,8 +275,12 @@ export async function atomicPrivateFile(
         child.stdin?.end(data);
       });
     } catch {
+      if (publication) throw new OperationError('outcomeUnknown', '文件发布结果未确认。');
       throw new OperationError('unavailable', '正文写入未确认，已保留现场。');
     }
+    if (publication && result === 'outcomeUnknown')
+      throw new OperationError('outcomeUnknown', '实际发布文件已变化，请核查现状。');
+    if (publication && /^\d+:\d+$/.test(result)) return result;
     if (result === 'contentChanged')
       throw new OperationError('contentChanged', '正文目录已经改变。');
     if (result) throw new OperationError('unavailable', '正文写入未确认，已保留现场。');
