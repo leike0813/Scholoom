@@ -569,6 +569,16 @@
       "consumes": []
     },
     {
+      "name": "workbench-shell",
+      "package": "@scholoom/workbench-shell",
+      "root": "packages/workbench-shell",
+      "sourceRoot": "src",
+      "allows": [],
+      "systemAdapters": [],
+      "provides": [],
+      "consumes": []
+    },
+    {
       "name": "desktop",
       "package": "@scholoom/desktop",
       "root": "apps/desktop",
@@ -579,7 +589,9 @@
         "@scholoom/client",
         "@scholoom/editor",
         "@scholoom/kernel",
-        "@scholoom/protocol"
+        "@scholoom/protocol",
+        "@scholoom/workbench-shell",
+        "@scholoom/workbench-shell/styles.css"
       ],
       "systemAdapters": [
         {

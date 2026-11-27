@@ -1,4 +1,14 @@
-import type { ResourceLocator, TaskRef } from '@scholoom/protocol';
+import {
+  type ResourceLocator,
+  supportsManuscriptRendering,
+  type TaskRef,
+} from '@scholoom/protocol';
+import {
+  activeTab,
+  showTabsBeside,
+  type TabLayout,
+  type WorkbenchTab,
+} from '@scholoom/workbench-shell';
 import { readerKindForName } from './reader-material.js';
 import { type ResourceTarget, resourceKey, sameResourceRef } from './resource-controller.js';
 import type { FileTarget } from './session.js';
@@ -12,6 +22,7 @@ export type TabKind =
   | 'task'
   | 'programs';
 export type FileViewMode = 'source' | 'visual' | 'preview' | 'render' | 'split-render';
+export type WorkbenchFileView = FileViewMode | 'split';
 
 export const isMarkdownPath = (path: string) => /\.(md|markdown|qmd)$/i.test(path);
 export const isTypstPath = (path: string) => /\.typ$/i.test(path);
@@ -22,24 +33,13 @@ export function normalizeFileViewMode(path: string, mode: FileViewMode | undefin
   if (requested === 'visual' && !isMarkdownPath(path)) return 'source';
   return requested;
 }
-export interface TabItem {
-  id: string;
-  title: string;
+export interface TabItem extends WorkbenchTab {
   kind: TabKind;
   resource?: ResourceTarget;
   task?: TaskRef;
-  transient?: boolean;
   editorMode?: FileViewMode;
 }
-export interface TabGroupState {
-  id: string;
-  tabs: readonly TabItem[];
-  activeId: string | null;
-}
-export interface WorkbenchTabState {
-  groups: readonly TabGroupState[];
-  activeGroupId: string | null;
-}
+export type WorkbenchTabState = TabLayout<TabItem>;
 
 const titleFor = (target: ResourceTarget, preview = false) =>
   `${target.name}${preview ? ' · 预览' : ''}`;
@@ -184,4 +184,60 @@ export function normalizeLegacyTab(value: unknown): TabItem | undefined {
   if (['library', 'reader', 'editor', 'preview', 'settings', 'programs'].includes(String(tab.kind)))
     return tab as unknown as TabItem;
   return undefined;
+}
+
+export function setFileView(
+  layout: WorkbenchTabState,
+  groupId: string,
+  mode: WorkbenchFileView,
+): WorkbenchTabState {
+  const group = layout.groups.find((item) => item.id === groupId);
+  const active = activeTab(group);
+  const resource = active?.resource;
+  if (!resource || !active || !group) return layout;
+  const key = resourceKey(resource);
+  const path = resource.locator.source === 'project' ? (resource.locator.path ?? '') : undefined;
+  const projectFile = path !== undefined;
+  if (!projectFile && mode !== 'source' && mode !== 'preview') return layout;
+  if (mode === 'render' && isTypstPath(path ?? '')) mode = 'split-render';
+  if ((mode === 'render' || mode === 'split-render') && !supportsManuscriptRendering(path ?? ''))
+    return layout;
+  if (mode === 'split' && !isMarkdownPath(path ?? '')) return layout;
+  if (projectFile && mode !== 'split' && normalizeFileViewMode(path, mode) !== mode) return layout;
+
+  const editor: TabItem = {
+    ...active,
+    id: key,
+    title: titleFor(resource),
+    kind: resourceTabKind(resource),
+    transient: false,
+    editorMode: mode === 'visual' || mode === 'split-render' ? mode : 'source',
+  };
+  const preview: TabItem = {
+    ...active,
+    id: `${key}:preview`,
+    title: titleFor(resource, true),
+    kind: 'preview',
+    transient: false,
+    editorMode: mode === 'render' ? 'render' : 'preview',
+  };
+  if (mode === 'split') return showTabsBeside(layout, editor, preview);
+
+  const view = mode === 'preview' || mode === 'render' ? preview : editor;
+  const existing = layout.groups.find((item) => item.tabs.some((tab) => tab.id === view.id));
+  const destination = existing ?? group;
+  return {
+    groups: layout.groups.map((item) =>
+      item === destination
+        ? {
+            ...item,
+            activeId: view.id,
+            tabs: existing
+              ? item.tabs.map((tab) => (tab.id === view.id ? view : tab))
+              : item.tabs.map((tab) => (tab.id === active.id ? view : tab)),
+          }
+        : item,
+    ),
+    activeGroupId: destination.id,
+  };
 }

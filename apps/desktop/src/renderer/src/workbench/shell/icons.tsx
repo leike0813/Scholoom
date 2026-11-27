@@ -140,24 +140,6 @@ export function IconChevronDown() {
   );
 }
 
-export function IconSplit() {
-  return (
-    <Svg>
-      <rect
-        x="1.5"
-        y="2.5"
-        width="13"
-        height="11"
-        rx="1.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.2"
-      />
-      <path d="M8 2.5v11" stroke="currentColor" strokeWidth="1.2" />
-    </Svg>
-  );
-}
-
 export function IconMore() {
   return (
     <Svg>

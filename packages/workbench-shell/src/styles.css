@@ -1,0 +1,343 @@
+:where([data-workbench-shell]) {
+  --bg: #fff;
+  --surface: #f3f3f3;
+  --surface-hover: #ececec;
+  --border: #d9d9d9;
+  --text-primary: #262626;
+  --text-secondary: #595959;
+  --text-tertiary: #6e6e6e;
+  --accent: #2f6feb;
+  --status-ok: #18743a;
+  --status-error: #b6212b;
+  --font-ui: system-ui, sans-serif;
+  --font-size-control: 13px;
+  --font-size-meta: 12px;
+  --font-size-label: 11px;
+  --space-unit: 4px;
+  --radius-sm: 6px;
+  --statusbar-h: 40px;
+  --tabgroup-min: 240px;
+  --handle-hover: var(--border);
+  --handle-active: var(--accent);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :where([data-workbench-shell][data-theme="system"]) {
+    --bg: #181818;
+    --surface: #222;
+    --surface-hover: #2c2c2c;
+    --border: #414141;
+    --text-primary: #eee;
+    --text-secondary: #b0b0b0;
+    --text-tertiary: #a0a0a0;
+    --accent: #83aaff;
+    --status-ok: #65d085;
+    --status-error: #ff8589;
+    color-scheme: dark;
+  }
+}
+:where([data-workbench-shell][data-theme="dark"]) {
+  --bg: #181818;
+  --surface: #222;
+  --surface-hover: #2c2c2c;
+  --border: #414141;
+  --text-primary: #eee;
+  --text-secondary: #b0b0b0;
+  --text-tertiary: #a0a0a0;
+  --accent: #83aaff;
+  --status-ok: #65d085;
+  --status-error: #ff8589;
+  color-scheme: dark;
+}
+
+[data-workbench-shell] {
+  display: grid;
+  grid-template-columns: auto auto minmax(var(--center-min, 0px), 1fr) auto auto;
+  grid-template-rows: minmax(0, 1fr) var(--statusbar-h);
+  min-width: var(--app-min-width, 0px);
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--text-primary);
+  background: var(--bg);
+  font: var(--font-size-control) / 1.55 var(--font-ui);
+}
+[data-workbench-shell][data-statusbar="false"] {
+  grid-template-rows: minmax(0, 1fr);
+}
+[data-workbench-shell] > :is(.shell__left, .shell__right) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface);
+}
+[data-workbench-shell] > .shell__left {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  width: var(--pane-left-w);
+  border-inline-end: 1px solid var(--border);
+}
+[data-workbench-shell] > .shell__right {
+  grid-column: 5;
+  grid-row: 1;
+  width: var(--pane-right-w);
+  border-inline-start: 1px solid var(--border);
+}
+[data-workbench-shell] > :is(.shell__left, .shell__right)[data-collapsed="true"] {
+  width: calc(var(--space-unit) * 12);
+}
+[data-workbench-shell] > .center {
+  grid-column: 3;
+  grid-row: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+[data-workbench-shell] > .pane-handle--left {
+  grid-column: 2;
+  grid-row: 1;
+}
+[data-workbench-shell] > .pane-handle--right {
+  grid-column: 4;
+  grid-row: 1;
+}
+[data-workbench-shell] > .center > .shell__dock {
+  flex: none;
+  height: var(--dock-h);
+}
+[data-workbench-shell] > .center > .shell__dock--expanded {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  height: auto;
+  background: var(--bg);
+}
+
+/* 分隔手柄：hr 自带 separator 语义；拖拽中经 CSS 变量直接改尺寸，落定才回写状态。 */
+[data-workbench-shell] .pane-handle {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  width: 5px;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+[data-workbench-shell] .pane-handle--horizontal {
+  width: auto;
+  height: 5px;
+  flex: none;
+  cursor: row-resize;
+}
+[data-workbench-shell] .pane-handle:hover {
+  background: var(--handle-hover);
+}
+[data-workbench-shell] .pane-handle--active,
+[data-workbench-shell] .pane-handle--active:hover {
+  background: var(--handle-active);
+}
+
+[data-workbench-shell] .statusbar {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  position: relative;
+  z-index: 21;
+  display: flex;
+  align-items: stretch;
+  gap: calc(var(--space-unit) * 2);
+  height: var(--statusbar-h);
+  min-width: 0;
+  padding: 0 calc(var(--space-unit) * 2);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--font-size-meta);
+}
+[data-workbench-shell] .statusbar__group {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+[data-workbench-shell] .statusbar__group--left {
+  flex: 1;
+}
+[data-workbench-shell] .statusbar__group--right {
+  flex-direction: row-reverse;
+  max-width: 65%;
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+}
+[data-workbench-shell] .statusbar__item,
+[data-workbench-shell] .statusbar__item > .menu__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 calc(var(--space-unit) * 2);
+  border-radius: 0;
+  white-space: nowrap;
+}
+[data-workbench-shell] .statusbar__item > .menu__toggle {
+  height: 100%;
+  color: inherit;
+}
+[data-workbench-shell] .statusbar__item svg {
+  flex: none;
+  width: calc(var(--space-unit) * 4);
+  height: calc(var(--space-unit) * 4);
+}
+[data-workbench-shell] .statusbar__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-workbench-shell] .statusbar button.statusbar__item {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+[data-workbench-shell] .statusbar button.statusbar__item:hover {
+  background: var(--surface-hover);
+}
+[data-workbench-shell] .statusbar__item--error {
+  color: var(--status-error);
+}
+[data-workbench-shell] .statusbar__item--success {
+  color: var(--status-ok);
+}
+[data-workbench-shell] .statusbar__item--warning {
+  color: var(--text-primary);
+}
+[data-workbench-shell] > .center .tab-groups {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow-x: auto;
+}
+[data-workbench-shell] > .center .tab-group {
+  flex: 1;
+  min-width: min(100%, var(--tabgroup-min));
+  display: flex;
+  flex-direction: column;
+}
+[data-workbench-shell] > .center .tab-group + .tab-group {
+  border-left: 1px solid var(--border);
+}
+[data-workbench-shell] > .center .tab-bar,
+[data-workbench-shell] > .center .tab-list,
+[data-workbench-shell] > .center .tab,
+[data-workbench-shell] > .center .tab__select {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+[data-workbench-shell] > .center .tab-bar {
+  gap: calc(var(--space-unit) / 2);
+  padding: var(--space-unit) calc(var(--space-unit) * 2) 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+[data-workbench-shell] > .center .tab-list {
+  flex: 1;
+  overflow: auto;
+  gap: calc(var(--space-unit) / 2);
+}
+[data-workbench-shell] > .center .tab {
+  max-width: calc(var(--space-unit) * 50);
+  min-width: calc(var(--space-unit) * 12);
+  padding: 0 var(--space-unit) 0 calc(var(--space-unit) * 2);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  color: var(--text-secondary);
+  border-bottom: 2px solid transparent;
+}
+[data-workbench-shell] > .center .tab__select,
+[data-workbench-shell] > .center .tab__close,
+[data-workbench-shell] > .center .tab-bar__action {
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: var(--space-unit) 0;
+  cursor: pointer;
+}
+[data-workbench-shell] > .center .tab__select {
+  flex: 1;
+  gap: var(--space-unit);
+  text-align: left;
+}
+[data-workbench-shell] > .center .tab__select svg {
+  width: calc(var(--space-unit) * 3.5);
+  height: calc(var(--space-unit) * 3.5);
+  flex: none;
+}
+[data-workbench-shell] > .center .tab:hover,
+[data-workbench-shell] > .center .tab--active {
+  color: var(--text-primary);
+}
+[data-workbench-shell] > .center .tab--active {
+  background: var(--bg);
+  border-bottom-color: var(--accent);
+}
+[data-workbench-shell] > .center .tab__title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-workbench-shell] > .center .tab__close {
+  flex: none;
+  font-size: var(--font-size-meta);
+  color: var(--text-tertiary);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-unit);
+}
+[data-workbench-shell] > .center .tab__close:hover,
+[data-workbench-shell] > .center .tab-bar__action:hover:enabled {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+[data-workbench-shell] > .center .tab-bar__action {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(var(--space-unit) * 7);
+  height: calc(var(--space-unit) * 7);
+  border-radius: var(--radius-sm);
+}
+[data-workbench-shell] > .center .tab-bar__action svg {
+  width: calc(var(--space-unit) * 5);
+  height: calc(var(--space-unit) * 5);
+}
+[data-workbench-shell] > .center .tab-bar__action:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+[data-workbench-shell] > .center .tab-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+[data-workbench-shell] > .center .center-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--space-unit) * 2);
+  color: var(--text-secondary);
+}
+[data-workbench-shell] > .center .tab--transient .tab__title {
+  font-style: italic;
+}
+
+[data-workbench-shell]
+  :is(.tab__select, .tab__close, .tab-bar__action, .pane-handle, .statusbar__item):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

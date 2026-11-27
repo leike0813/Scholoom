@@ -447,7 +447,8 @@ test('resident project sessions switch files and preserve each project draft', a
     await expect(alphaEditor).toContainText('Alpha draft');
     await input.fill(alphaMessage);
     await send.click();
-    await expect.poll(() => model.requests.length).toBe(1);
+    // Wait for the real worker to initialize before checking the workbench response.
+    await expect.poll(() => model.requests.length, { timeout: 20000 }).toBe(1);
     await uiPage.getByRole('button', { name: '展开 Agent 会话', exact: true }).click();
     await expect(uiPage.getByText(alphaMessage, { exact: true })).toBeVisible();
 
@@ -468,9 +469,10 @@ test('resident project sessions switch files and preserve each project draft', a
     await expect(uiPage.getByText(alphaMessage, { exact: true })).toBeVisible();
     await expect(uiPage.getByText(betaMessage, { exact: true })).toHaveCount(0);
     model.release();
-    await expect(uiPage.getByRole('status', { name: '执行状态' })).toContainText('执行完成');
+    const execution = uiPage.getByRole('status', { name: '执行状态' });
+    await expect(execution).toContainText('执行完成', { timeout: 20000 });
     await betaSession.click();
-    await expect(uiPage.getByRole('status', { name: '执行状态' })).toContainText('执行完成');
+    await expect(execution).toContainText('执行完成', { timeout: 20000 });
     await expect(uiPage.getByText(betaMessage, { exact: true })).toBeVisible();
     await expect(uiPage.getByText(alphaMessage, { exact: true })).toHaveCount(0);
     expect(model.requests).toHaveLength(2);

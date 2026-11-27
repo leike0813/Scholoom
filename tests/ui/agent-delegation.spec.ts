@@ -33,7 +33,8 @@ for (const cancel of [false, true]) {
       },
     };
     const model = await delegationModel(work, { childHold: cancel });
-    const directory = process.env.SCHOOLOOM_UI_DATA_DIR!;
+    const directory = process.env.SCHOOLOOM_UI_DATA_DIR;
+    if (!directory) throw new Error('Missing isolated UI configuration');
     const stop = await startModelKernel(directory, model.url);
     const client = createKernelClient(await runningKernel(directory));
     await client.connect();
@@ -240,10 +241,28 @@ for (const cancel of [false, true]) {
             );
         }
         await expect.poll(() => readFile(join(path, 'report.md'), 'utf8')).toContain('Observed 42');
+        const notifications = uiPage.getByLabel('工作台通知', { exact: true });
+        const notificationDetails = uiPage.getByRole('region', { name: '工作台通知详情' });
+        const agent = uiPage.getByRole('dialog', { name: 'Agent 会话', exact: true });
+        await notifications.click();
+        await expect(notificationDetails).toBeVisible();
+        await uiPage.keyboard.press('Escape');
+        await expect(notificationDetails).toBeHidden();
+        await expect(notifications).toBeFocused();
+        await expect(agent).toBeVisible();
+        await uiPage.keyboard.press('Escape');
+        await expect(agent).toBeHidden();
+        const expand = uiPage.getByRole('button', { name: '展开 Agent 会话', exact: true });
+        await expect(expand).toBeFocused();
+        await expand.click();
+        await tool.locator(':scope > summary').click();
         await details.getByRole('button', { name: '打开委派成果 report.md', exact: true }).click();
         await expect(
           uiPage.getByRole('textbox', { name: '文件内容 report.md', exact: true }),
         ).toContainText('Observed 42');
+        await expect(agent).toBeHidden();
+        await expect(expand).toBeFocused();
+        await uiPage.screenshot({ path: test.info().outputPath('result-opened.png') });
       }
       await expect(composer).toHaveValue('Retained user draft');
       await uiPage.reload();

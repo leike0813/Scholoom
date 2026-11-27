@@ -1,12 +1,10 @@
 import { expect, test } from './fixture.js';
 import { rendererUrl } from './renderer-url.js';
 
-const sampleUrl = `${rendererUrl}?scenario=ui-foundation`;
-
 test('status bar notifications close with Escape without collapsing the Agent overlay', async ({
   uiPage,
 }) => {
-  await uiPage.goto(sampleUrl);
+  await uiPage.goto(rendererUrl);
   const statusbar = uiPage.getByRole('region', { name: '状态栏', exact: true });
   const notifications = uiPage.getByLabel('工作台通知', { exact: true });
   await expect(statusbar).toBeVisible();
@@ -32,6 +30,9 @@ test('status bar notifications close with Escape without collapsing the Agent ov
   await expect(details).toBeHidden();
   await expect(agent).toBeVisible();
   await expect(notifications).toBeFocused();
+  await uiPage.keyboard.press('Escape');
+  await expect(agent).toBeHidden();
+  await expect(uiPage.getByRole('button', { name: '展开 Agent 会话', exact: true })).toBeFocused();
 });
 
 test('status bar remains through pane and overlay changes and matches the kernel edge at 960px', async ({

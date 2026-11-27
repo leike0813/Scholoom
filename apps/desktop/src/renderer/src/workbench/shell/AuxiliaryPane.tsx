@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import type { FileNode, TaskSummary } from '../session';
 import { TaskStatusBadge } from '../tasks/TaskList';
 import {
@@ -36,6 +36,8 @@ export interface AuxiliaryPaneProps {
   selectedMaterials: readonly string[];
   toggleMaterial: (name: string) => void;
   onCollapse: () => void;
+  collapseTriggerRef: RefObject<HTMLButtonElement | null>;
+  contentId: string;
   fileNavigator?: ReactNode;
   taskNavigator?: ReactNode;
   libraryDetails?: ReactNode;
@@ -50,6 +52,8 @@ export function AuxiliaryPane({
   selectedMaterials,
   toggleMaterial,
   onCollapse,
+  collapseTriggerRef,
+  contentId,
   fileNavigator,
   taskNavigator,
   libraryDetails,
@@ -112,9 +116,12 @@ export function AuxiliaryPane({
         <button
           type="button"
           className="icon-btn icon-btn--sm"
+          ref={collapseTriggerRef}
           onClick={onCollapse}
           title="折叠右区 (Ctrl+Alt+B)"
           aria-label="折叠右区"
+          aria-expanded={true}
+          aria-controls={contentId}
         >
           <IconChevronRight />
         </button>
@@ -190,15 +197,26 @@ export function AuxiliaryPane({
   );
 }
 
-export function AuxiliaryRail({ onExpand }: { onExpand: () => void }) {
+export function AuxiliaryRail({
+  onExpand,
+  collapseTriggerRef,
+  contentId,
+}: {
+  onExpand: () => void;
+  collapseTriggerRef: RefObject<HTMLButtonElement | null>;
+  contentId: string;
+}) {
   return (
     <aside className="rail rail--right" aria-label="辅助区（已折叠）">
       <button
         type="button"
         className="icon-btn"
+        ref={collapseTriggerRef}
         onClick={onExpand}
         title="展开右区 (Ctrl+Alt+B)"
         aria-label="展开右区"
+        aria-expanded={false}
+        aria-controls={contentId}
       >
         <IconChevronLeft />
       </button>

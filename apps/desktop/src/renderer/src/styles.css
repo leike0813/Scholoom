@@ -4,7 +4,8 @@
    色值取样自 Codex 官方界面截图，见 docs/ui-design/README.md。
    ════════════════════════════════════════════════════════════ */
 
-:root {
+:root,
+.product-workbench {
   --bg: #ffffff;
   --document-paper: #ffffff;
   --surface: #f3f3f3;
@@ -184,7 +185,8 @@
 
 /* 默认跟随系统；data-theme 显式选择优先 */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root,
+  .product-workbench[data-theme="system"] {
     --bg: #181818;
     --document-paper: #ffffff;
     --surface: #1f1f1f;
@@ -226,7 +228,7 @@
   }
 }
 
-:root[data-theme="dark"] {
+.product-workbench[data-theme="dark"] {
   --file-tree-row-height: 28px;
   --bg: #181818;
   --document-paper: #ffffff;
@@ -269,12 +271,12 @@
 
 /* 深色主题下反相浅底图示，图形与文字保持可读。 */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .markdown-diagram-image {
+  .product-workbench[data-theme="system"] .markdown-diagram-image {
     filter: invert(1) hue-rotate(180deg);
   }
 }
 
-:root[data-theme="dark"] .markdown-diagram-image {
+.product-workbench[data-theme="dark"] .markdown-diagram-image {
   filter: invert(1) hue-rotate(180deg);
 }
 
@@ -332,62 +334,17 @@ button {
   white-space: nowrap;
 }
 
-/* ════════════ 三区骨架 ════════════ */
-
-.shell {
-  display: grid;
-  grid-template-columns: auto auto minmax(var(--center-min), 1fr) auto auto;
-  grid-template-rows: minmax(0, 1fr) var(--statusbar-h);
+/* ════════════ 工作台产品区域 ════════════ */
+[data-workbench-shell].product-workbench {
   height: 100vh;
-  min-width: var(--app-min-width);
-  overflow: hidden;
+  font-size: 14px;
 }
-
-.side--left,
-.rail--left {
-  grid-column: 1;
-  grid-row: 1 / -1;
-}
-.side--right,
-.rail--right {
-  grid-column: 5;
-  grid-row: 1;
-}
-.center {
-  grid-column: 3;
-  grid-row: 1;
-}
-.pane-handle--left {
-  grid-column: 2;
-  grid-row: 1;
-}
-.pane-handle--right {
-  grid-column: 4;
-  grid-row: 1;
-}
-
-/* 分隔手柄：hr 自带 separator 语义；拖拽中经 CSS 变量直接改尺寸，落定才回写状态。 */
-.pane-handle {
-  margin: 0;
+.product-workbench > :is(.shell__left, .shell__right) {
   border: 0;
-  padding: 0;
-  width: 5px;
-  background: transparent;
-  cursor: col-resize;
-  touch-action: none;
 }
-.pane-handle--horizontal {
-  width: auto;
-  height: 5px;
-  flex: none;
-  cursor: row-resize;
-}
-.pane-handle:hover {
-  background: var(--handle-hover);
-}
-.pane-handle--active,
-.pane-handle--active:hover {
-  background: var(--handle-active);
+.product-workbench > :is(.shell__left, .shell__right) > :is(.side, .rail) {
+  flex: 1;
+  width: 100%;
 }
 
 .side {
@@ -1034,74 +991,6 @@ button {
   color: var(--text-primary);
 }
 
-.statusbar {
-  grid-column: 2 / -1;
-  grid-row: 2;
-  position: relative;
-  z-index: 21;
-  display: flex;
-  align-items: stretch;
-  gap: calc(var(--space-unit) * 2);
-  height: var(--statusbar-h);
-  min-width: 0;
-  padding: 0 calc(var(--space-unit) * 2);
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: var(--font-size-meta);
-}
-.statusbar__group {
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
-}
-.statusbar__group--left {
-  flex: 1;
-}
-.statusbar__group--right {
-  flex-direction: row-reverse;
-  max-width: 65%;
-  position: sticky;
-  right: 0;
-  background: var(--surface);
-}
-.statusbar__item,
-.statusbar__item > .menu__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
-  min-width: 0;
-  max-width: 100%;
-  padding: 0 calc(var(--space-unit) * 2);
-  border-radius: 0;
-  white-space: nowrap;
-}
-.statusbar__item > .menu__toggle {
-  height: 100%;
-  color: inherit;
-}
-.statusbar__item svg {
-  flex: none;
-  width: calc(var(--space-unit) * 4);
-  height: calc(var(--space-unit) * 4);
-}
-.statusbar__text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.statusbar button.statusbar__item:hover {
-  background: var(--surface-hover);
-}
-.statusbar__item--error {
-  color: var(--status-error);
-}
-.statusbar__item--success {
-  color: var(--status-ok);
-}
-.statusbar__item--warning {
-  color: var(--text-primary);
-}
 .statusbar__notifications {
   flex: 0 1 auto;
   padding: 0;
@@ -1552,96 +1441,6 @@ button {
   overflow: auto;
 }
 
-/* ════════════ 中间区 · tab ════════════ */
-
-.center {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  background: var(--bg);
-}
-
-.tab-groups {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-
-.tab-group {
-  flex: 1;
-  min-width: var(--tabgroup-min);
-  display: flex;
-  flex-direction: column;
-}
-.tab-group + .tab-group {
-  border-left: 1px solid var(--border);
-}
-
-.tab-bar {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 8px 0;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.tab {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 200px;
-  padding: 6px 10px;
-  border-radius: 6px 6px 0 0;
-  font-size: 13px;
-  color: var(--text-secondary);
-  border-bottom: 2px solid transparent;
-  min-width: 0;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.tab svg {
-  width: 14px;
-  height: 14px;
-  flex: none;
-}
-.tab:hover {
-  color: var(--text-primary);
-}
-.tab--active {
-  color: var(--text-primary);
-  background: var(--bg);
-  border-bottom-color: var(--accent);
-}
-.tab__title {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.tab__close {
-  flex: none;
-  font-size: 10px;
-  color: var(--text-tertiary);
-  border-radius: 4px;
-  padding: 1px 3px;
-}
-.tab__close:hover {
-  color: var(--text-primary);
-  background: var(--surface-hover);
-}
-
-.tab-bar__spacer {
-  flex: 1;
-}
-
-.tab-content {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-
 .tab-placeholder {
   display: flex;
   flex-direction: column;
@@ -1665,15 +1464,6 @@ button {
   max-width: 360px;
 }
 
-.center-empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--text-tertiary);
-}
 .center-empty h2 {
   margin: 0;
   font-size: 17px;
@@ -2607,9 +2397,6 @@ button.composer-picker:disabled {
 .explorer-trash-row span {
   flex-basis: 100%;
   overflow-wrap: anywhere;
-}
-.tab--transient .tab__title {
-  font-style: italic;
 }
 
 .file-editor {

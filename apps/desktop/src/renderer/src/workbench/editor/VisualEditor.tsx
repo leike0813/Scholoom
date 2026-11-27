@@ -146,6 +146,7 @@ function makeUi(
   imageURL: (source: string) => Promise<string>,
   documentPath: () => string,
   flush: () => Promise<void>,
+  darkMode: () => boolean,
 ): EditorUI {
   return {
     dialogs,
@@ -177,7 +178,7 @@ function makeUi(
     },
     prefs: {
       realtimeSpelling: () => false,
-      darkMode: () => semanticTheme().darkMode,
+      darkMode,
       listSpacing: () => 'spaced',
       equationPreview: () => true,
       packageListingEnabled: () => false,
@@ -215,8 +216,7 @@ function makeUi(
   };
 }
 
-function semanticTheme() {
-  const root = document.documentElement;
+function semanticTheme(root: Element) {
   const style = getComputedStyle(root);
   const defaults = defaultTheme();
   const token = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
@@ -630,6 +630,7 @@ export function VisualEditor(props: VisualEditorProps) {
       focus: () => void,
       validate: () => string | null,
     ) => showDialog(title, create, focus, validate);
+    const themeRoot = host.closest('[data-workbench-shell]') ?? document.documentElement;
     const ui = makeUi(
       dialogs,
       (source) => {
@@ -660,6 +661,7 @@ export function VisualEditor(props: VisualEditorProps) {
       },
       () => callbacks.current.path,
       flush,
+      () => semanticTheme(themeRoot).darkMode,
     );
     const xrefs = async () => {
       const content = await getDraft();
@@ -689,7 +691,7 @@ export function VisualEditor(props: VisualEditorProps) {
           context,
           format,
           { className: 'visual-editor-content', autoFocus: false },
-          semanticTheme(),
+          semanticTheme(themeRoot),
         ),
       )
       .then(async (instance) => {
@@ -735,9 +737,9 @@ export function VisualEditor(props: VisualEditorProps) {
           instance.refreshEditable();
         }
         const themeQuery = matchMedia('(prefers-color-scheme: dark)');
-        const applySemanticTheme = () => instance.applyTheme(semanticTheme());
+        const applySemanticTheme = () => instance.applyTheme(semanticTheme(themeRoot));
         const observer = new MutationObserver(applySemanticTheme);
-        observer.observe(document.documentElement, {
+        observer.observe(themeRoot, {
           attributes: true,
           attributeFilter: ['data-theme'],
         });

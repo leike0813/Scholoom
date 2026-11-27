@@ -22,6 +22,7 @@ test('project documents and library text share opening while project sessions an
   await mkdir(alpha);
   await mkdir(beta);
   await writeFile(join(alpha, 'note.md'), '# Project saved\n');
+  await writeFile(join(beta, 'note.md'), '# Second project saved\n');
   await writeFile(join(alpha, 'linker.md'), '[Open linked file](linked.md)\n');
   await writeFile(join(alpha, 'linked.md'), 'Original linked content\n');
   await writeFile(join(alpha, 'paper.pdf'), syntheticPdf());
@@ -91,6 +92,45 @@ test('project documents and library text share opening while project sessions an
     const source = uiPage.getByRole('textbox', { name: '文件内容 note.md', exact: true });
     await expect(source).toContainText('Project saved');
     await source.fill('# Project unsaved draft\n');
+    const noteTab = uiPage.getByRole('tab', { name: 'note.md', exact: true });
+    const linkFile = uiPage.getByRole('treeitem', { name: '打开文件 linker.md', exact: true });
+    const rightGroup = uiPage.getByRole('region', { name: '标签组 2', exact: true });
+    const split = uiPage.getByRole('button', { name: '向右拆分', exact: true });
+    const merge = uiPage.getByRole('button', { name: '合并回左组', exact: true });
+    await linkFile.dblclick();
+    await noteTab.click();
+    const linkerTab = uiPage.getByRole('tab', { name: 'linker.md', exact: true });
+    await noteTab.press('ArrowRight');
+    await expect(linkerTab).toHaveAttribute('aria-selected', 'true');
+    await expect(
+      uiPage.getByRole('textbox', { name: '文件内容 linker.md', exact: true }),
+    ).toBeVisible();
+    await expect(linkerTab).toBeFocused();
+    await linkerTab.press('ArrowLeft');
+    await expect(source).toBeVisible();
+    await expect(noteTab).toBeFocused();
+    await split.click();
+    await expect(rightGroup.getByRole('tab', { name: 'note.md', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await uiPage.getByRole('button', { name: '关闭 linker.md', exact: true }).click();
+    await expect(rightGroup).toBeHidden();
+    await linkFile.dblclick();
+    await split.click();
+    await expect(rightGroup.getByRole('tab', { name: 'linker.md', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await merge.click();
+    await noteTab.click();
+    await uiPage.getByRole('button', { name: '并排预览', exact: true }).click();
+    await expect(
+      rightGroup.getByRole('region', { name: 'Markdown 预览', exact: true }),
+    ).toContainText('Project unsaved draft');
+    await uiPage.screenshot({ path: info.outputPath('shared-draft-preview.png') });
+    await merge.click();
+    await noteTab.click();
     for (const name of ['paper.pdf', 'paper.epub', 'paper.html']) {
       await uiPage.getByRole('treeitem', { name: `打开文件 ${name}`, exact: true }).dblclick();
       const reader = uiPage.getByRole('region', {
@@ -217,7 +257,7 @@ test('project documents and library text share opening while project sessions an
     });
     await expect(librarySource).toHaveCount(0);
     await expect(records).not.toContainText('Library text note');
-    await uiPage.getByRole('tab', { name: /note\.md/ }).click();
+    await noteTab.click();
     await armRpcGate(uiPage, 'resources.describe');
     await uiPage.getByRole('tab', { name: new RegExp(libraryName.replace('.', '\\.')) }).click();
     await uiPage.waitForFunction(() => !!Reflect.get(globalThis, '__scholoomRpcGate').held);
@@ -236,6 +276,13 @@ test('project documents and library text share opening while project sessions an
     await uiPage.getByRole('tab', { name: new RegExp(libraryName.replace('.', '\\.')) }).click();
     await expect(librarySource).toContainText('Library readonly');
     await expect(betaSession).toHaveAttribute('aria-pressed', 'true');
+    await uiPage
+      .getByRole('complementary', { name: '辅助面板', exact: true })
+      .getByRole('tab', { name: '文件', exact: true })
+      .click();
+    await uiPage.getByRole('treeitem', { name: '打开文件 note.md', exact: true }).dblclick();
+    await expect(source).toContainText('Second project saved');
+    await source.fill('# Second project unsaved draft\n');
     await alphaSession.click();
     await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
     if (await expand.isVisible()) await expand.click();
@@ -247,9 +294,27 @@ test('project documents and library text share opening while project sessions an
       .toEqual(metadataDraft);
     await expect.poll(async () => JSON.parse(await json.inputValue())).toEqual(metadataDraft);
     await expect(alphaSession).toHaveAttribute('aria-pressed', 'true');
-    await uiPage.getByRole('tab', { name: /note\.md/ }).click();
+    await noteTab.click();
     await expect(source).toContainText('Project unsaved draft');
-    await uiPage.getByRole('button', { name: '保存文件', exact: true }).click();
+    const save = uiPage.getByRole('button', { name: '保存文件', exact: true });
+    await armRpcGate(uiPage, 'resources.save');
+    await save.click();
+    await releaseRpcGate(uiPage, true);
+    await expect(
+      uiPage.getByRole('tabpanel', { name: 'note.md', exact: true }).getByRole('alert'),
+    ).toContainText('草稿已保留');
+    await expect(source).toContainText('Project unsaved draft');
+    expect(await readFile(join(alpha, 'note.md'), 'utf8')).toBe('# Project saved\n');
+    await armRpcGate(uiPage, 'resources.save', '', true);
+    await save.click();
+    await uiPage.waitForFunction(() => !!Reflect.get(globalThis, '__scholoomRpcGate').held);
+    await betaSession.click();
+    await expect(source).toContainText('Second project unsaved draft');
+    await releaseRpcGate(uiPage);
+    await expect(noteTab).toHaveAttribute('aria-selected', 'true');
+    await expect(source).toContainText('Second project unsaved draft');
+    expect(await readFile(join(beta, 'note.md'), 'utf8')).toBe('# Second project saved\n');
+    await alphaSession.click();
     await expect
       .poll(() => readFile(join(alpha, 'note.md'), 'utf8'))
       .toBe('# Project unsaved draft\n');

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createStatusBarService } from '../../apps/desktop/src/renderer/src/workbench/statusbar.js';
+import { createStatusBarService } from '../../packages/workbench-shell/src/statusbar.js';
 
 test('registers isolated entries in stable alignment and priority order', () => {
   const service = createStatusBarService();

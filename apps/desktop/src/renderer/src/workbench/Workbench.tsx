@@ -1,34 +1,32 @@
+import type { TaskRef } from '@scholoom/protocol';
 import {
-  type CSSProperties,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+  activeTab,
+  openTab as showTab,
+  type ThemeMode,
+  useTabLayout,
+  WorkbenchShell,
+} from '@scholoom/workbench-shell';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ContextContributionProvider } from './context-contributions';
-import { projectTarget, resourceKey } from './resource-controller';
-import { StatusBarProvider } from './StatusBarContext';
+import { projectTarget, type ResourceTarget } from './resource-controller';
 import type { WorkbenchSession } from './session';
-import { ActivityPane, ActivityRail, type ThemeMode } from './shell/ActivityPane';
+import { ActivityPane, ActivityRail } from './shell/ActivityPane';
 import { AuxiliaryPane, AuxiliaryRail, type AuxiliaryTabId } from './shell/AuxiliaryPane';
 import { DelegationContext } from './shell/DelegationCall';
-import { PaneHandle } from './shell/PaneHandle';
 import { StatusBar } from './shell/StatusBar';
-import { type TabGroupState, TabGroups, type TabItem } from './shell/TabGroups';
+import { workbenchTabViews } from './shell/workbenchTabViews';
 import {
-  isMarkdownPath,
-  normalizeFileViewMode,
   normalizeLegacyTab,
   openResourceTab,
-  resourceTabKind,
+  setFileView,
+  type TabItem,
+  type WorkbenchTabState,
 } from './tab-state';
-import './library/library.css';
-import { supportsManuscriptRendering, type TaskRef } from '@scholoom/protocol';
-import type { ResourceTarget } from './resource-controller';
 import { TaskList } from './tasks/TaskList';
 import { TaskPanel } from './tasks/TaskPanel';
 import { WorkbenchAgentPanel } from './WorkbenchAgentPanel';
+import '@scholoom/workbench-shell/styles.css';
+import './library/library.css';
 
 const THEME_ORDER: readonly ThemeMode[] = ['system', 'light', 'dark'];
 const isGlobalTab = (tab: TabItem) =>
@@ -39,63 +37,36 @@ const isGlobalTab = (tab: TabItem) =>
   tab.kind === 'settings';
 
 export function Workbench({ session }: { session: WorkbenchSession }) {
-  return (
-    <StatusBarProvider>
-      <WorkbenchContent session={session} />
-    </StatusBarProvider>
-  );
-}
-
-function WorkbenchContent({ session }: { session: WorkbenchSession }) {
-  const [leftCollapsed, setLeftCollapsed] = useState(false);
-  const [rightCollapsed, setRightCollapsed] = useState(false);
   const [auxiliaryTab, setAuxiliaryTab] = useState<AuxiliaryTabId>('files');
   const [agentExpanded, setAgentExpanded] = useState(false);
-  // 三区可调尺寸（默认值见 docs/ui-design/README.md 三区骨架一节），不持久化。
-  const [leftWidth, setLeftWidth] = useState(260);
-  const [rightWidth, setRightWidth] = useState(300);
-  const [dockHeight, setDockHeight] = useState(180);
-  const leftRef = useRef(leftWidth);
-  leftRef.current = leftWidth;
-  const rightRef = useRef(rightWidth);
-  rightRef.current = rightWidth;
   const [theme, setTheme] = useState<ThemeMode>('system');
+  const agentInput = useRef<HTMLTextAreaElement>(null);
+  const agentTrigger = useRef<HTMLButtonElement>(null);
   const [taskError, setTaskError] = useState('');
   const taskNavigation = useRef(0);
-  const [groups, setGroups] = useState<readonly TabGroupState[]>(
-    session.initialTabs?.length
-      ? [
-          {
-            id: 'a',
-            tabs: session.initialTabs.flatMap((tab) => {
-              const normalized = normalizeLegacyTab(tab);
-              return normalized ? [normalized] : [];
-            }),
-            activeId: session.initialTabs[0]?.id ?? null,
-          },
-        ]
-      : [],
-  );
-  const [activeGroupId, setActiveGroupId] = useState<string | null>(
-    session.initialTabs?.length ? 'a' : null,
-  );
-  const projectGroups = useRef(new Map<string, readonly TabGroupState[]>());
-  const projectActiveGroups = useRef(new Map<string, string | null>());
-  const groupsRef = useRef(groups);
-  groupsRef.current = groups;
-  const activeGroupRef = useRef(activeGroupId);
-  activeGroupRef.current = activeGroupId;
-  const isResourceDirtyRef = useRef(session.isResourceDirty);
-  isResourceDirtyRef.current = session.isResourceDirty;
-  const currentProject = useRef(session.projectId ?? 'sample');
+  const [layout, setLayout] = useState<WorkbenchTabState>(() => {
+    const tabs = (session.initialTabs ?? []).flatMap((tab) => normalizeLegacyTab(tab) ?? []);
+    return tabs.length
+      ? { groups: [{ id: 'a', tabs, activeId: tabs[0]?.id ?? null }], activeGroupId: 'a' }
+      : { groups: [], activeGroupId: null };
+  });
+  const { groups, activeGroupId } = layout;
+  const projectLayouts = useRef(new Map<string, WorkbenchTabState>());
+  const projectId = session.projectId ?? 'sample';
+  const currentProject = useRef(projectId);
+  const contextKey = JSON.stringify([projectId, session.activeSessionId]);
+  const previousContext = useRef(contextKey);
   useLayoutEffect(() => {
-    const next = session.projectId ?? 'sample';
-    if (next === currentProject.current) return;
-    taskNavigation.current++;
-    // 共同材料独立于项目会话；只把项目自己的tab存入项目布局。
-    projectGroups.current.set(
-      currentProject.current,
-      groups.flatMap((group) => {
+    if (previousContext.current !== contextKey) {
+      previousContext.current = contextKey;
+      taskNavigation.current++;
+    }
+  }, [contextKey]);
+  useLayoutEffect(() => {
+    if (projectId === currentProject.current) return;
+    projectLayouts.current.set(currentProject.current, {
+      activeGroupId,
+      groups: groups.flatMap((group) => {
         const tabs = group.tabs.filter((tab) => !isGlobalTab(tab));
         return tabs.length
           ? [
@@ -109,13 +80,13 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
             ]
           : [];
       }),
-    );
-    projectActiveGroups.current.set(currentProject.current, activeGroupId);
-    currentProject.current = next;
-    const restored = [...(projectGroups.current.get(next) ?? [])];
-    for (const group of groups) {
+    });
+    currentProject.current = projectId;
+    const saved = projectLayouts.current.get(projectId);
+    const restored = [...(saved?.groups ?? [])];
+    groups.forEach((group, position) => {
       const tabs = group.tabs.filter(isGlobalTab);
-      if (!tabs.length) continue;
+      if (!tabs.length) return;
       const index = restored.findIndex((target) => target.id === group.id);
       const target = restored[index];
       const activeId =
@@ -123,28 +94,27 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
         (tabs.some((tab) => tab.id === group.activeId) ? group.activeId : (tabs[0]?.id ?? null));
       const combined = { ...group, tabs: [...(target?.tabs ?? []), ...tabs], activeId };
       if (index >= 0) restored[index] = combined;
-      else restored.push(combined);
-    }
-    setGroups(restored);
-    groupsRef.current = restored;
-    const restoredActive = projectActiveGroups.current.get(next);
-    const nextActiveGroup = restored.some((group) => group.id === restoredActive)
-      ? (restoredActive ?? null)
-      : (restored[0]?.id ?? null);
-    setActiveGroupId(nextActiveGroup);
-    activeGroupRef.current = nextActiveGroup;
-  }, [session.projectId, groups, activeGroupId]);
+      else restored.splice(position, 0, combined);
+    });
+    setLayout({
+      groups: restored,
+      activeGroupId: restored.some((group) => group.id === saved?.activeGroupId)
+        ? (saved?.activeGroupId ?? null)
+        : (restored[0]?.id ?? null),
+    });
+  }, [projectId, groups, activeGroupId]);
 
   const resolveFiles = useRef(session.resolveFiles);
   resolveFiles.current = session.resolveFiles;
   const fileIds = JSON.stringify([
     ...new Set(
       groups.flatMap((group) =>
-        group.tabs.flatMap((tab) =>
-          tab.resource?.locator.source === 'project' && tab.resource.locator.fileId
-            ? [tab.resource.locator.fileId]
-            : [],
-        ),
+        group.tabs.flatMap(({ resource }) => {
+          const locator = resource?.locator;
+          return locator?.source === 'project' && locator.projectId === projectId && locator.fileId
+            ? [locator.fileId]
+            : [];
+        }),
       ),
     ),
   ]);
@@ -164,207 +134,91 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
           .filter((location) => location.state === 'present')
           .map((location) => [location.fileId, location.path]),
       );
-      setGroups((current) =>
-        current.map((group) => ({
-          ...group,
-          tabs: group.tabs.map((tab) => {
+      setLayout((current) => {
+        let changed = false;
+        const next = current.groups.map((group) => {
+          const tabs = group.tabs.map((tab) => {
             const locator = tab.resource?.locator;
             const path =
-              locator?.source === 'project' && locator.fileId
+              locator?.source === 'project' && locator.fileId && locator.projectId === projectId
                 ? paths.get(locator.fileId)
                 : undefined;
-            return path && tab.resource && locator?.source === 'project' && path !== locator.path
-              ? {
-                  ...tab,
-                  title: `${path.split('/').at(-1)}${tab.kind === 'preview' ? ' · 预览' : ''}`,
-                  resource: {
-                    ...tab.resource,
-                    name: path.split('/').at(-1) ?? path,
-                    locator: { ...locator, path },
-                  },
-                }
-              : tab;
-          }),
-        })),
-      );
+            if (!path || !tab.resource || locator?.source !== 'project' || path === locator.path)
+              return tab;
+            changed = true;
+            const name = path.split('/').at(-1) ?? path;
+            return {
+              ...tab,
+              title: `${name}${tab.kind === 'preview' ? ' · 预览' : ''}`,
+              resource: { ...tab.resource, name, locator: { ...locator, path } },
+            };
+          });
+          return { ...group, tabs };
+        });
+        return changed ? { ...current, groups: next } : current;
+      });
     })().catch(() => {});
     return () => {
       active = false;
     };
-  }, [fileIds, session.fileRevision, session.projectId]);
+  }, [fileIds, session.fileRevision, projectId]);
 
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const expandRef = useRef<HTMLButtonElement>(null);
-  const wasExpandedRef = useRef(false);
-
-  useEffect(() => {
-    if (theme === 'system') {
-      delete document.documentElement.dataset.theme;
-    } else {
-      document.documentElement.dataset.theme = theme;
-    }
-  }, [theme]);
-
-  useEffect(() => {
-    if (agentExpanded) {
-      inputRef.current?.focus();
-    } else if (wasExpandedRef.current) {
-      expandRef.current?.focus();
-    }
-    wasExpandedRef.current = agentExpanded;
-  }, [agentExpanded]);
-
-  const flushResourceRef = useRef(session.flushResource);
-  flushResourceRef.current = session.flushResource;
-  const flushGroup = useCallback((groupIndex: number, apply: () => void) => {
-    const group = groupsRef.current[groupIndex];
-    const target = group?.tabs.find((tab) => tab.id === group.activeId)?.resource;
-    if (target && flushResourceRef.current)
-      void flushResourceRef.current(target).then(apply, () => {});
-    else apply();
-  }, []);
-
-  const activateTab = useCallback(
-    (groupIndex: number, tabId: string) => {
-      taskNavigation.current++;
-      flushGroup(groupIndex, () => {
-        setActiveGroupId(groups[groupIndex]?.id ?? null);
-        setGroups((current) =>
-          current.map((group, index) =>
-            index === groupIndex ? { ...group, activeId: tabId } : group,
-          ),
-        );
-      });
-    },
-    [groups, flushGroup],
-  );
-
-  const pinTab = useCallback((groupIndex: number, tabId: string) => {
-    setGroups((current) =>
-      current.map((group, index) =>
-        index === groupIndex
-          ? {
-              ...group,
-              tabs: group.tabs.map((tab) =>
-                tab.id === tabId ? { ...tab, transient: false } : tab,
-              ),
-            }
-          : group,
-      ),
-    );
-  }, []);
-
-  const closeTab = useCallback(
-    (groupIndex: number, tabId: string) => {
-      taskNavigation.current++;
-      flushGroup(groupIndex, () => {
-        const group = groups[groupIndex];
-        if (group?.activeId === tabId && group.tabs.length === 1) {
-          setActiveGroupId(groups.find((item) => item.id !== group.id)?.id ?? null);
-        }
-        setGroups((current) => {
-          const next = current.map((group, index) => {
-            if (index !== groupIndex) return group;
-            const tabs = group.tabs.filter((tab) => tab.id !== tabId);
-            const activeId = group.activeId === tabId ? (tabs[0]?.id ?? null) : group.activeId;
-            return { id: group.id, tabs, activeId };
-          });
-          return next.filter((group) => group.tabs.length > 0);
-        });
-      });
-    },
-    [groups, flushGroup],
-  );
-
-  const splitGroup = useCallback(
-    (groupIndex: number) => {
-      taskNavigation.current++;
-      flushGroup(groupIndex, () => {
-        const candidate = groups[groupIndex];
-        if (groups.length < 2 && candidate?.activeId && candidate.tabs.length >= 2) {
-          setActiveGroupId(candidate.id === 'a' ? 'b' : 'a');
-        }
-        setGroups((current) => {
-          if (current.length >= 2) return current;
-          const group = current[groupIndex];
-          if (group === undefined || group.activeId === null || group.tabs.length < 2)
-            return current;
-          const active = group.tabs.find((tab) => tab.id === group.activeId);
-          if (active === undefined) return current;
-          const rest = group.tabs.filter((tab) => tab.id !== active.id);
-          const next: TabGroupState[] = [];
-          if (rest.length > 0)
-            next.push({ id: group.id, tabs: rest, activeId: rest[0]?.id ?? null });
-          next.push({
-            id: group.id === 'a' ? 'b' : 'a',
-            tabs: [active.transient ? { ...active, transient: false } : active],
-            activeId: active.id,
-          });
-          return next;
-        });
-      });
-    },
-    [groups, flushGroup],
-  );
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && agentExpanded) {
-        setAgentExpanded(false);
-        return;
-      }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b') {
-        event.preventDefault();
-        if (event.altKey) setRightCollapsed((value) => !value);
-        else setLeftCollapsed((value) => !value);
-        return;
-      }
-      if ((event.ctrlKey || event.metaKey) && event.key === '\\') {
-        event.preventDefault();
-        splitGroup(0);
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [agentExpanded, splitGroup]);
-
-  const taskCreation = session.taskCreation;
+  const changeLayout = useTabLayout(layout, setLayout, {
+    contextKey,
+    beforeLeave: ({ resource }) => (resource ? session.flushResource?.(resource) : undefined),
+  });
+  const markTabNavigation = () => {
+    taskNavigation.current++;
+  };
+  const pinTab = (groupId: string, tabId: string) => {
+    setLayout((current) => {
+      const group = current.groups.find((item) => item.id === groupId);
+      const tab = group?.tabs.find((item) => item.id === tabId);
+      if (!group || !tab?.transient) return current;
+      return {
+        ...current,
+        groups: current.groups.map((item) =>
+          item === group
+            ? {
+                ...item,
+                tabs: item.tabs.map((candidate) =>
+                  candidate === tab ? { ...tab, transient: false } : candidate,
+                ),
+              }
+            : item,
+        ),
+      };
+    });
+  };
   const activeGroup = groups.find((group) => group.id === activeGroupId);
-  const activeResource = activeGroup?.tabs.find((tab) => tab.id === activeGroup.activeId)?.resource;
+  const selectedTab = activeTab(activeGroup);
+  const activeResource = selectedTab?.resource;
   const activeFile = activeResource ? projectTarget(activeResource) : undefined;
-  /** 用现有 tab 逻辑打开内容：收起 overlay，不切换会话。 */
+  const taskCreation = session.taskCreation;
   const openTab = (tab: TabItem, isCurrent?: () => boolean) => {
-    if (!isCurrent) taskNavigation.current++;
-    flushGroup(
-      groups.findIndex((group) => group.id === activeGroupId),
-      () => {
-        if (isCurrent && !isCurrent()) return;
-        setAgentExpanded(false);
-        const targetGroupId =
-          (tab.kind === 'library'
-            ? groups.find((group) => group.tabs.some((item) => item.kind === 'library'))?.id
-            : undefined) ??
-          groups.find((group) => group.id === activeGroupId)?.id ??
-          groups[0]?.id ??
-          'a';
-        setGroups((current) =>
-          current.length
-            ? current.map((group) =>
-                group.id === targetGroupId
-                  ? {
-                      ...group,
-                      tabs: [...group.tabs.filter((item) => item.id !== tab.id), tab],
-                      activeId: tab.id,
-                    }
-                  : group,
-              )
-            : [{ id: 'a', tabs: [tab], activeId: tab.id }],
-        );
-        setActiveGroupId(targetGroupId);
-      },
-    );
+    if (!isCurrent) markTabNavigation();
+    changeLayout((current) => showTab(current, tab), {
+      ...(isCurrent ? { isCurrent } : {}),
+      onCommit: () => setAgentExpanded(false),
+    });
   };
   const settings = () => openTab({ id: 'settings', title: '设置', kind: 'settings' });
+  const isResourceDirty = useRef(session.isResourceDirty);
+  const dockExpanded = useRef(agentExpanded);
+  useLayoutEffect(() => {
+    isResourceDirty.current = session.isResourceDirty;
+    dockExpanded.current = agentExpanded;
+  }, [agentExpanded, session.isResourceDirty]);
+  const openResource = useCallback(
+    (target: ResourceTarget, isCurrent: () => boolean) => {
+      const resource = dockExpanded.current ? { ...target, focusOnOpen: false as const } : target;
+      changeLayout((current) => openResourceTab(current, resource, isResourceDirty.current), {
+        isCurrent,
+        onCommit: () => setAgentExpanded(false),
+      });
+    },
+    [changeLayout],
+  );
   const openTask = async (task: TaskRef) => {
     const generation = ++taskNavigation.current;
     const isCurrent = () =>
@@ -394,361 +248,180 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
       generation === taskNavigation.current && currentProject.current === projectId;
     const resolved = session.resolveResource ? await session.resolveResource(target) : target;
     if (!isCurrent()) return;
-    setAgentExpanded(false);
-    flushGroup(
-      groupsRef.current.findIndex((group) => group.id === activeGroupRef.current),
-      () => {
-        if (!isCurrent()) return;
-        const next = openResourceTab(
-          { groups: groupsRef.current, activeGroupId: activeGroupRef.current },
-          resolved,
-          isResourceDirtyRef.current,
-        );
-        setGroups(next.groups);
-        setActiveGroupId(next.activeGroupId);
-      },
-    );
+    openResource(resolved, isCurrent);
   };
   const openLibrary = session.library
     ? () => openTab({ id: 'library', title: '文献库', kind: 'library' })
     : undefined;
-  const view = (
-    groupIndex: number,
-    mode: import('./tab-state').FileViewMode | 'split' | 'split-render',
-  ) =>
-    setGroups((current) => {
-      const group = current[groupIndex];
-      const active = group?.tabs.find((tab) => tab.id === group.activeId);
-      if (!active?.resource) return current;
-      const key = resourceKey(active.resource);
-      if (
-        active.resource.locator.source === 'library' ||
-        active.resource.locator.source === 'note' ||
-        active.resource.locator.source === 'analysis'
-      ) {
-        if (mode !== 'source' && mode !== 'preview') return current;
-        const preview = mode === 'preview';
-        const target: TabItem = {
-          ...active,
-          id: `${key}${preview ? ':preview' : ''}`,
-          kind: preview ? 'preview' : 'editor',
-          transient: false,
-          title: `${active.resource.name}${preview ? ' · 预览' : ''}`,
-          editorMode: mode,
-        };
-        return current.map((item, index) =>
-          index === groupIndex
-            ? {
-                ...item,
-                tabs: [
-                  ...item.tabs.filter(
-                    (tab) =>
-                      !tab.resource ||
-                      resourceKey(tab.resource) !== key ||
-                      (tab.kind !== 'editor' && tab.kind !== 'preview'),
-                  ),
-                  target,
-                ],
-                activeId: target.id,
-              }
-            : item,
-        );
-      }
-      const projectFile = projectTarget(active.resource);
-      if (!projectFile || active.resource.locator.source !== 'project') return current;
-      const projectPath = projectFile.path;
-      if (mode === 'split-render' || (mode === 'render' && /\.typ$/i.test(projectPath))) {
-        if (!supportsManuscriptRendering(projectPath)) return current;
-        return current.map((item, index) =>
-          index !== groupIndex
-            ? item
-            : {
-                ...item,
-                tabs: item.tabs.map((tab) =>
-                  tab.id === active.id
-                    ? { ...tab, transient: false, editorMode: 'split-render' }
-                    : tab,
-                ),
-              },
-        );
-      }
-      const normalizedMode = mode === 'split' ? mode : normalizeFileViewMode(projectPath, mode);
-      if (normalizedMode !== mode) return current;
-      if (mode === 'split' && !isMarkdownPath(projectPath)) return current;
-      if (mode === 'render' && !supportsManuscriptRendering(projectPath)) return current;
-      const editor: TabItem = {
-        ...active,
-        id: key,
-        kind: resourceTabKind(active.resource),
-        transient: false,
-        editorMode: normalizedMode === 'visual' ? 'visual' : 'source',
-      };
-      const preview: TabItem = {
-        ...active,
-        id: `${key}:preview`,
-        kind: 'preview',
-        transient: false,
-        title: `${active.resource.name} · 预览`,
-        editorMode: normalizedMode === 'render' ? 'render' : 'preview',
-      };
-      if (normalizedMode === 'split') {
-        const first = current[0] ?? { id: 'a', tabs: [], activeId: null };
-        const second = current[1] ?? { id: 'b', tabs: [], activeId: null };
-        return [
-          {
-            ...first,
-            tabs: [
-              ...first.tabs.filter((tab) => tab.id !== editor.id && tab.id !== preview.id),
-              editor,
-            ],
-            activeId: editor.id,
-          },
-          {
-            ...second,
-            tabs: [
-              ...second.tabs.filter((tab) => tab.id !== preview.id && tab.id !== editor.id),
-              preview,
-            ],
-            activeId: preview.id,
-          },
-        ];
-      }
-      const target = normalizedMode === 'preview' || normalizedMode === 'render' ? preview : editor;
-      return current.map((item, index) =>
-        index === groupIndex
-          ? {
-              ...item,
-              tabs: [
-                ...item.tabs.filter((tab) => tab.id !== active.id && tab.id !== target.id),
-                target,
-              ],
-              activeId: target.id,
-            }
-          : item,
-      );
-    });
 
   useEffect(() => {
     const target = session.resourceTarget;
     if (!target) return;
     if (target.locator.source === 'project' && target.locator.projectId !== currentProject.current)
       return;
-    taskNavigation.current++;
-    setAgentExpanded(false);
+    const generation = ++taskNavigation.current;
     let live = true;
-    flushGroup(
-      groupsRef.current.findIndex((group) => group.id === activeGroupRef.current),
-      () => {
-        if (!live) return;
-        const next = openResourceTab(
-          { groups: groupsRef.current, activeGroupId: activeGroupRef.current },
-          target,
-          isResourceDirtyRef.current,
-        );
-        setGroups(next.groups);
-        setActiveGroupId(next.activeGroupId);
-      },
-    );
+    openResource(target, () => live && generation === taskNavigation.current);
     return () => {
       live = false;
     };
-  }, [session.resourceTarget, flushGroup]);
+  }, [session.resourceTarget, openResource]);
 
   const content = (
-    <main
-      className="shell"
-      style={
-        {
-          '--pane-left-w': `${leftWidth}px`,
-          '--pane-right-w': `${rightWidth}px`,
-          '--dock-h': `${dockHeight}px`,
-        } as CSSProperties
-      }
-    >
-      {leftCollapsed ? (
-        <ActivityRail
-          onExpand={() => setLeftCollapsed(false)}
-          openLibrary={openLibrary}
-          openSessionSearch={session.openSessionSearch}
-          openProjectOnboarding={session.openProjectOnboarding}
-        />
-      ) : (
-        <ActivityPane
-          status={session.status}
-          connection={session.connection}
-          sessions={session.sessions ?? []}
-          activeSessionId={session.activeSessionId}
-          selectSession={session.selectSession}
-          createSession={session.createSession}
-          theme={theme}
-          onCycleTheme={() =>
-            setTheme((current) => {
-              const index = THEME_ORDER.indexOf(current);
-              return THEME_ORDER[(index + 1) % THEME_ORDER.length] ?? 'system';
-            })
-          }
-          onCollapse={() => setLeftCollapsed(true)}
-          sessionNavigation={session.sessionNavigation}
-          openSettings={session.controls ? settings : undefined}
-          openLibrary={openLibrary}
-          openSessionSearch={session.openSessionSearch}
-          openProjectOnboarding={session.openProjectOnboarding}
-        />
-      )}
-
-      {!leftCollapsed && (
-        <PaneHandle
-          label="调整左区宽度"
-          orientation="vertical"
-          className="pane-handle--left"
-          varName="--pane-left-w"
-          value={leftWidth}
-          defaultValue={260}
-          min={220}
-          max={360}
-          sign={1}
-          reserve={() => rightRef.current + 490}
-          onChange={setLeftWidth}
-        />
-      )}
-
-      <div className="center">
-        <TabGroups
-          groups={groups}
-          onActivate={activateTab}
-          onClose={closeTab}
-          onSplit={splitGroup}
-          renderResource={
-            session.renderResource
-              ? (target, mode, onDirty, viewId) =>
-                  session.renderResource?.(target, mode, onDirty, viewId)
-              : undefined
-          }
-          onPin={pinTab}
-          renderSettings={session.controls}
-          renderLibrary={session.library}
-          renderTask={(task, viewId) => (
-            <TaskPanel
-              key={`${task.projectId}:${task.taskId}:${task.fileId}`}
-              session={session}
-              task={task}
-              viewId={viewId}
-              onOpenResource={openTaskResource}
-            />
-          )}
-          renderPrograms={session.programs}
-          onOpenPrograms={
-            session.programs
-              ? () =>
-                  openTab({
-                    id: `programs:${session.projectId}`,
-                    title: '项目程序运行',
-                    kind: 'programs',
-                  })
-              : undefined
-          }
-          onView={(groupIndex, mode) => {
-            taskNavigation.current++;
-            const group = groupsRef.current[groupIndex];
-            const target = group?.tabs.find((tab) => tab.id === group.activeId)?.resource;
-            void (
-              target && session.flushResource ? session.flushResource(target) : Promise.resolve()
-            ).then(
-              () => view(groupIndex, mode),
-              () => {},
-            );
-          }}
-          contextName={session.executionContext?.project}
-          onOpenSettings={session.controls ? settings : undefined}
-        />
-        {!agentExpanded ? (
-          <PaneHandle
-            label="调整 Agent 面板高度"
-            orientation="horizontal"
-            varName="--dock-h"
-            value={dockHeight}
-            defaultValue={180}
-            min={120}
-            max={320}
-            sign={-1}
-            onChange={setDockHeight}
+    <WorkbenchShell
+      className="product-workbench"
+      keyboardTarget={document.body}
+      theme={theme}
+      layout={layout}
+      changeLayout={changeLayout}
+      onTabNavigation={markTabNavigation}
+      labels={{
+        group: (position) => `标签组 ${position}`,
+        close: (title) => `关闭 ${title}`,
+        split: '向右拆分',
+        merge: '合并回左组',
+      }}
+      views={workbenchTabViews({
+        session,
+        onPinTab: pinTab,
+        onView: (groupId, mode) => {
+          markTabNavigation();
+          changeLayout((current) => setFileView(current, groupId, mode), {
+            leaveActiveIn: groupId,
+          });
+        },
+        renderTask: (task, viewId) => (
+          <TaskPanel
+            key={`${task.projectId}:${task.taskId}:${task.fileId}`}
+            session={session}
+            task={task}
+            viewId={viewId}
+            onOpenResource={openTaskResource}
           />
-        ) : null}
-        <WorkbenchAgentPanel
-          session={session}
-          expanded={agentExpanded}
-          setExpanded={setAgentExpanded}
-          inputRef={inputRef}
-          expandRef={expandRef}
-        />
-      </div>
-
-      {!rightCollapsed && (
-        <PaneHandle
-          label="调整右区宽度"
-          orientation="vertical"
-          className="pane-handle--right"
-          varName="--pane-right-w"
-          value={rightWidth}
-          defaultValue={300}
-          min={260}
-          max={420}
-          sign={-1}
-          reserve={() => leftRef.current + 490}
-          onChange={setRightWidth}
-        />
-      )}
-
-      {rightCollapsed ? (
-        <AuxiliaryRail onExpand={() => setRightCollapsed(false)} />
-      ) : (
-        <AuxiliaryPane
-          activeTab={auxiliaryTab}
-          onTabChange={setAuxiliaryTab}
-          libraryDetails={session.libraryDetails}
-          fileTree={session.fileTree ?? []}
-          tasks={session.tasks ?? []}
-          taskNavigator={
-            session.taskPort && session.projectId ? (
-              <>
-                {taskError ? <p role="alert">{taskError}</p> : null}
-                {session.taskWatchError ? (
-                  <p role="alert">自动更新暂不可用：{session.taskWatchError}</p>
-                ) : null}
-                <TaskList
-                  port={session.taskPort}
-                  projectId={session.projectId}
-                  selectionKey={`${activeGroup?.id ?? ''}:${activeGroup?.activeId ?? ''}`}
-                  revision={session.taskRevision ?? 0}
-                  {...(session.taskDraftKey ? { draftKey: session.taskDraftKey } : {})}
-                  onOpen={(task) => void openTask(task)}
-                  {...(taskCreation
-                    ? { creation: ({ operationId }) => taskCreation(operationId) }
-                    : {})}
-                />
-              </>
-            ) : undefined
-          }
-          materials={session.materials}
-          selectedMaterials={session.selectedMaterials}
-          toggleMaterial={session.toggleMaterial}
-          onCollapse={() => setRightCollapsed(true)}
-          fileNavigator={
-            typeof session.fileNavigator === 'function'
-              ? session.fileNavigator(activeFile)
-              : session.fileNavigator
-          }
-        />
-      )}
-      <StatusBar
-        key={`${session.projectId ?? 'sample'}:${session.activeSessionId ?? ''}`}
-        session={session}
-      />
+        ),
+        onOpenPrograms: session.programs
+          ? () =>
+              openTab({
+                id: `programs:${session.projectId}`,
+                title: '项目程序运行',
+                kind: 'programs',
+              })
+          : undefined,
+        onOpenSettings: session.controls ? settings : undefined,
+      })}
+      left={{
+        resizeLabel: '调整左区宽度',
+        render: ({ collapsed, toggle, triggerRef, contentId }) =>
+          collapsed ? (
+            <ActivityRail
+              onExpand={toggle}
+              collapseTriggerRef={triggerRef}
+              contentId={contentId}
+              openLibrary={openLibrary}
+              openSessionSearch={session.openSessionSearch}
+              openProjectOnboarding={session.openProjectOnboarding}
+            />
+          ) : (
+            <ActivityPane
+              status={session.status}
+              connection={session.connection}
+              sessions={session.sessions ?? []}
+              activeSessionId={session.activeSessionId}
+              selectSession={session.selectSession}
+              createSession={session.createSession}
+              theme={theme}
+              onCycleTheme={() =>
+                setTheme((current) => {
+                  const index = THEME_ORDER.indexOf(current);
+                  return THEME_ORDER[(index + 1) % THEME_ORDER.length] ?? 'system';
+                })
+              }
+              onCollapse={toggle}
+              collapseTriggerRef={triggerRef}
+              contentId={contentId}
+              sessionNavigation={session.sessionNavigation}
+              openSettings={session.controls ? settings : undefined}
+              openLibrary={openLibrary}
+              openSessionSearch={session.openSessionSearch}
+              openProjectOnboarding={session.openProjectOnboarding}
+            />
+          ),
+      }}
+      right={{
+        resizeLabel: '调整右区宽度',
+        render: ({ collapsed, toggle, triggerRef, contentId }) =>
+          collapsed ? (
+            <AuxiliaryRail
+              onExpand={toggle}
+              collapseTriggerRef={triggerRef}
+              contentId={contentId}
+            />
+          ) : (
+            <AuxiliaryPane
+              activeTab={auxiliaryTab}
+              onTabChange={setAuxiliaryTab}
+              libraryDetails={session.libraryDetails}
+              fileTree={session.fileTree ?? []}
+              tasks={session.tasks ?? []}
+              taskNavigator={
+                session.taskPort && session.projectId ? (
+                  <>
+                    {taskError ? <p role="alert">{taskError}</p> : null}
+                    {session.taskWatchError ? (
+                      <p role="alert">自动更新暂不可用：{session.taskWatchError}</p>
+                    ) : null}
+                    <TaskList
+                      port={session.taskPort}
+                      projectId={session.projectId}
+                      selectionKey={`${activeGroup?.id ?? ''}:${activeGroup?.activeId ?? ''}`}
+                      revision={session.taskRevision ?? 0}
+                      {...(session.taskDraftKey ? { draftKey: session.taskDraftKey } : {})}
+                      onOpen={(task) => void openTask(task)}
+                      {...(taskCreation
+                        ? { creation: ({ operationId }) => taskCreation(operationId) }
+                        : {})}
+                    />
+                  </>
+                ) : undefined
+              }
+              materials={session.materials}
+              selectedMaterials={session.selectedMaterials}
+              toggleMaterial={session.toggleMaterial}
+              onCollapse={toggle}
+              collapseTriggerRef={triggerRef}
+              contentId={contentId}
+              fileNavigator={
+                typeof session.fileNavigator === 'function'
+                  ? session.fileNavigator(activeFile)
+                  : session.fileNavigator
+              }
+            />
+          ),
+      }}
+      dock={{
+        expanded: agentExpanded,
+        onExpandedChange: setAgentExpanded,
+        resizeLabel: '调整 Agent 面板高度',
+        initialFocus: agentInput,
+        trigger: agentTrigger,
+        content: (
+          <WorkbenchAgentPanel
+            session={session}
+            expanded={agentExpanded}
+            setExpanded={setAgentExpanded}
+            inputRef={agentInput}
+            expandRef={agentTrigger}
+          />
+        ),
+      }}
+      statusBar={<StatusBar key={contextKey} session={session} />}
+    >
       {session.sessionSearchDialog}
       {session.projectOnboardingDialog}
       {session.projectTrustDialog}
-    </main>
+    </WorkbenchShell>
   );
+
   return (
     <ContextContributionProvider
       items={session.contextItems}
@@ -758,10 +431,9 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
       contextError={session.contextError}
       publishContext={session.publishContext}
       activeViewId={
-        activeResource ||
-        activeGroup?.tabs.find((tab) => tab.id === activeGroup.activeId)?.kind === 'task'
-          ? activeGroupId
-          : activeGroup?.tabs.find((tab) => tab.id === activeGroup.activeId)?.kind === 'library'
+        activeResource || selectedTab?.kind === 'task'
+          ? (selectedTab?.id ?? null)
+          : selectedTab?.kind === 'library'
             ? 'library'
             : null
       }
@@ -771,7 +443,9 @@ function WorkbenchContent({ session }: { session: WorkbenchSession }) {
           : null
       }
     >
-      <DelegationContext.Provider value={session.delegations}>{content}</DelegationContext.Provider>
+      <DelegationContext.Provider value={session.delegations}>
+        <main>{content}</main>
+      </DelegationContext.Provider>
     </ContextContributionProvider>
   );
 }

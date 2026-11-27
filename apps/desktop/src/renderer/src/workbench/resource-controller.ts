@@ -22,6 +22,7 @@ export interface ResourceTarget {
   name: string;
   originalName?: string;
   openMode?: 'preview' | 'permanent';
+  focusOnOpen?: false;
   create?: boolean;
 }
 export type WorkbenchResourcePort = ResourcePort & {

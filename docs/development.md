@@ -314,7 +314,11 @@ UI 变更按[设计入口](ui-design/README.md)、[基础规范](ui-design/found
 
 中间区至右区底部共用状态栏，与左下内核状态区同高。执行状态常驻，归档恢复、待核查指令和全局错误从“工作台通知”打开详情；项目信任由独立状态入口打开居中确认弹窗。局部编辑、阅读和表单反馈保留原位。布局及交互以 [UI 设计](ui-design/README.md#全局状态栏) 为准。
 
-组件通过 `workbench/StatusBarContext.tsx` 的 `useStatusBarItem(owner, item, activate?)` 贡献条目，hook 自动更新并在卸载时释放；`useStatusBar()` 提供实例服务。纯数据类型及 `createStatusBarService` 在 `workbench/statusbar.ts`，可供未来插件桥适配。每个 owner 内 id 唯一；同侧 priority 较大的项靠外排列，同优先级按 owner/id 排序。条目只声明文字、受控图标、提示、位置和语义，主题与布局由工作台统一处理。
+Scholoom 与独立 React 页面使用 `@scholoom/workbench-shell` 及其 `@scholoom/workbench-shell/styles.css`。宿主持有 `TabLayout`，用 `useTabLayout` 提交布局操作，提供标签、内容和所需区域。编辑与预览各有稳定视图 ID，可共享宿主的同一个文档与草稿。宿主需要在离开前同步草稿时，可提供 `beforeLeave`，失败反馈由原编辑器呈现。切换整个布局的宿主同时传入工作上下文的 `contextKey`，避免原操作回执改变新布局。当布局使用可选侧栏或停靠区时，宿主提供展开触发控件及所需初始焦点。独立页面给外壳容器指定高度，通过实例的 `theme` 或实例根的语义 token 控制主题。
+
+组件从同一包导入 `useStatusBarItem(owner, item, activate?)`，在实例内注册纯数据条目和可选动作。hook 自动更新并在卸载时释放，`useStatusBar()` 提供实例服务。每个 owner 内 id 唯一，同侧 priority 较大的项靠外排列，同优先级按 owner/id 排序。
+
+候选打包使用根脚本 `workbench-shell:pack`，仓外安装及双宿主验证见[消费夹具](../tests/fixtures/standalone-workbench-shell/README.md)。Scholoom 冻结产品验证使用 `tests/fixtures/standalone-workbench-shell/playwright.product.config.ts`。
 
 ```tsx
 useStatusBarItem('reading', {

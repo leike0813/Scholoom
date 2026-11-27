@@ -312,7 +312,9 @@ test('agent panel expands to overlay and keeps draft and focus', async ({ uiPage
   await expect(uiPage.getByRole('dialog', { name: 'Agent 会话' })).toBeHidden();
 });
 
-test('tab group splits right and merges back', async ({ uiPage }) => {
+test('tab group splits right, merges explicitly and releases an empty group', async ({
+  uiPage,
+}) => {
   await uiPage.goto(sampleUrl);
 
   await expect(uiPage.getByRole('tab', { name: /编辑器/ })).toBeVisible();
@@ -323,6 +325,11 @@ test('tab group splits right and merges back', async ({ uiPage }) => {
   await expect(uiPage.getByLabel('标签组 2')).toBeVisible();
   await expect(uiPage.getByLabel('标签组 2').getByRole('tab', { name: /编辑器/ })).toBeVisible();
 
+  await uiPage.getByRole('button', { name: '合并回左组' }).click();
+  await expect(uiPage.getByLabel('标签组 2')).toBeHidden();
+  await expect(editorTab).toBeVisible();
+  await expect(editorTab).toBeFocused();
+  await uiPage.getByRole('button', { name: '向右拆分' }).click();
   await uiPage.getByRole('button', { name: '关闭 编辑器' }).click();
   await expect(uiPage.getByLabel('标签组 2')).toBeHidden();
   await expect(uiPage.getByRole('tab', { name: /文献库/ })).toBeVisible();

@@ -60,6 +60,7 @@ export function packWorkspaceCandidate({ usage, roots, sourceUrlVariable, versio
     const packageSource = join(root, relative);
     const build = join(stage, relative);
     const manifest = readJson(join(packageSource, 'package.json'));
+    manifest.dependencies ??= {};
     assert.equal(manifest.name, name);
     assert.equal(manifest.version, workspaceVersion);
     manifest.version = version;

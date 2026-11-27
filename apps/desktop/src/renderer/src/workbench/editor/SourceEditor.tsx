@@ -160,7 +160,11 @@ export function SourceEditor({
     });
     editor.current = view;
     const detach = shared.attach(view, viewId);
-    if (autoFocus) view.focus();
+    const focused = view.dom.ownerDocument.activeElement;
+    const tabHasFocus =
+      focused?.matches('[role="tab"]') &&
+      view.dom.closest('[data-workbench-shell]')?.contains(focused);
+    if (autoFocus && !tabHasFocus) view.focus();
     return () => {
       detach();
       view.destroy();

@@ -1,4 +1,5 @@
-import { type ReactNode, useState } from 'react';
+import type { ThemeMode } from '@scholoom/workbench-shell';
+import { type ReactNode, type RefObject, useState } from 'react';
 import { relativeTime } from '../relative-time';
 import type { SessionSummary, WorkbenchConnection } from '../session';
 import {
@@ -11,8 +12,6 @@ import {
   IconSidebarLeft,
   IconTheme,
 } from './icons';
-
-export type ThemeMode = 'system' | 'light' | 'dark';
 
 const themeLabels: Record<ThemeMode, string> = {
   system: '主题：跟随系统',
@@ -139,6 +138,8 @@ export interface ActivityPaneProps {
   theme: ThemeMode;
   onCycleTheme: () => void;
   onCollapse: () => void;
+  collapseTriggerRef: RefObject<HTMLButtonElement | null>;
+  contentId: string;
 }
 
 export function ActivityPane({
@@ -151,6 +152,8 @@ export function ActivityPane({
   theme,
   onCycleTheme,
   onCollapse,
+  collapseTriggerRef,
+  contentId,
   openSettings,
   openLibrary,
   openSessionSearch,
@@ -184,9 +187,12 @@ export function ActivityPane({
           <button
             type="button"
             className="icon-btn"
+            ref={collapseTriggerRef}
             onClick={onCollapse}
             title="折叠左区 (Ctrl+B)"
             aria-label="折叠左区"
+            aria-expanded={true}
+            aria-controls={contentId}
           >
             <IconSidebarLeft />
           </button>
@@ -291,11 +297,15 @@ export function ActivityPane({
 
 export function ActivityRail({
   onExpand,
+  collapseTriggerRef,
+  contentId,
   openLibrary,
   openSessionSearch,
   openProjectOnboarding,
 }: {
   onExpand: () => void;
+  collapseTriggerRef: RefObject<HTMLButtonElement | null>;
+  contentId: string;
   openLibrary?: (() => void) | undefined;
   openSessionSearch?: (() => void) | undefined;
   openProjectOnboarding?: (() => void) | undefined;
@@ -305,9 +315,12 @@ export function ActivityRail({
       <button
         type="button"
         className="icon-btn"
+        ref={collapseTriggerRef}
         onClick={onExpand}
         title="展开左区 (Ctrl+B)"
         aria-label="展开左区"
+        aria-expanded={false}
+        aria-controls={contentId}
       >
         <IconSidebarLeft />
       </button>

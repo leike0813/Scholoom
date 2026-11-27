@@ -1,4 +1,4 @@
-import { type PointerEvent as ReactPointerEvent, useRef, useState } from 'react';
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
 
 export interface PaneHandleProps {
   /** 手柄可访问名（如"调整左区宽度"）。 */
@@ -36,20 +36,20 @@ export function PaneHandle({
   onChange,
 }: PaneHandleProps) {
   const [dragging, setDragging] = useState(false);
-  const live = useRef(value);
-  live.current = value;
+  const release = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => release.current?.(), []);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
     const handle = event.currentTarget;
-    const shell = handle.closest('.shell');
+    const shell = handle.closest('[data-workbench-shell]');
     if (!(shell instanceof HTMLElement)) return;
     handle.setPointerCapture(event.pointerId);
     setDragging(true);
     const alongX = orientation === 'vertical';
     const start = alongX ? event.clientX : event.clientY;
-    const startValue = live.current;
+    const startValue = value;
     const spare = reserve?.();
     const limit =
       spare === undefined
@@ -63,15 +63,22 @@ export function PaneHandle({
       shell.style.setProperty(varName, `${read(move)}px`);
     };
     const onUp = (up: globalThis.PointerEvent) => {
+      release.current?.();
+      setDragging(false);
+      onChange(up.type === 'pointerup' ? read(up) : value);
+    };
+    release.current = () => {
       handle.removeEventListener('pointermove', onMove);
       handle.removeEventListener('pointerup', onUp);
       handle.removeEventListener('pointercancel', onUp);
-      setDragging(false);
-      onChange(read(up));
+      handle.removeEventListener('lostpointercapture', onUp);
+      release.current = undefined;
+      shell.style.setProperty(varName, `${value}px`);
     };
     handle.addEventListener('pointermove', onMove);
     handle.addEventListener('pointerup', onUp);
     handle.addEventListener('pointercancel', onUp);
+    handle.addEventListener('lostpointercapture', onUp);
   };
 
   return (
@@ -79,8 +86,23 @@ export function PaneHandle({
       className={`pane-handle pane-handle--${orientation}${className ? ` ${className}` : ''}${dragging ? ' pane-handle--active' : ''}`}
       aria-orientation={orientation}
       aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      tabIndex={0}
       onPointerDown={onPointerDown}
       onDoubleClick={() => onChange(defaultValue)}
+      onKeyDown={(event) => {
+        const [decrease, increase] =
+          orientation === 'vertical' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+        if (event.key === 'Home') onChange(defaultValue);
+        else if (event.key === decrease || event.key === increase)
+          onChange(
+            Math.max(min, Math.min(max, value + (event.key === increase ? 10 : -10) * sign)),
+          );
+        else return;
+        event.preventDefault();
+      }}
     />
   );
 }

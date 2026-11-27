@@ -39,6 +39,7 @@
     "@scholoom/editor": "workspace:*",
     "@scholoom/kernel": "workspace:*",
     "@scholoom/protocol": "workspace:*",
+    "@scholoom/workbench-shell": "workspace:*",
     "hast-util-to-jsx-runtime": "2.3.6",
     "katex": "0.16.47",
     "react": "19.3.0",

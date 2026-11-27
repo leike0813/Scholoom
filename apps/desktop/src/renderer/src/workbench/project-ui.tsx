@@ -424,7 +424,7 @@ export function FileEditor({
       path={path}
       content={value.content}
       readOnly={readOnly}
-      autoFocus={resourceTarget.openMode !== 'preview'}
+      autoFocus={resourceTarget.focusOnOpen !== false && resourceTarget.openMode !== 'preview'}
       onSave={save}
       onSelection={(selection) =>
         setSourceSelection(
