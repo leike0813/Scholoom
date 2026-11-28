@@ -1,0 +1,23 @@
+{
+  "name": "scholoom-operation-contract-host",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.10.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "dependencies": {
+    "@scholoom/broker": "0.1.0-contracts.0",
+    "@scholoom/client": "0.1.0-contracts.0",
+    "@scholoom/protocol": "0.1.0-contracts.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.1",
+    "typescript": "7.0.2"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "tsc && node dist/host.mjs"
+  }
+}

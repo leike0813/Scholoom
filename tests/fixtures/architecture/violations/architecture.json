@@ -1,4 +1,5 @@
 {
+  "productIndependent": ["alpha/src/cycle-a.ts", "alpha/src/typed.ts"],
   "modules": [
     {
       "name": "alpha",

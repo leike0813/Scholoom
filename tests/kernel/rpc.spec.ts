@@ -90,8 +90,10 @@ test('invalid frame closes waits and timeout does not replay operations', async 
   ).rejects.toMatchObject({ code: 'outcomeUnknown' });
   expect(frames).toBe(1);
   const pending = peer.request('read', {}, { waitMs: 1000 });
+  const writing = peer.request('write', {}, { waitMs: 1000, lossCode: 'outcomeUnknown' });
   peer.receive('{');
   await expect(pending).rejects.toMatchObject({ code: 'protocolIncompatible' });
+  await expect(writing).rejects.toMatchObject({ code: 'outcomeUnknown' });
 });
 
 test('slow transport bounds normal backlog and delivers reserved control before queued data', async () => {

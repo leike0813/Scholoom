@@ -1,19 +1,46 @@
-import { Ajv, type AnySchema } from 'ajv';
-import type { FromSchema, JSONSchema } from 'json-schema-to-ts';
+import { Ajv } from 'ajv';
+import type { FromSchema } from 'json-schema-to-ts';
+import { type HostCallContext, rpcFrameBytes } from './contracts.js';
 import { errorInfoSchema } from './error-contracts.js';
 import type { TargetReadScope, WorkDomain } from './work-domains.js';
 import type { WorkbenchSource } from './workbench-source.js';
 
-export { errorInfoSchema } from './error-contracts.js';
+export {
+  type CallArguments,
+  type ContractInputs,
+  type ContractOutputs,
+  type ContractParams,
+  type ContractResult,
+  compileContract,
+  compileSchema,
+  type ErrorInfo,
+  type EventPayload,
+  errorInfoSchema,
+  type HostCallContext,
+  isErrorInfo,
+  isJsonRpcNotification,
+  isJsonRpcRequest,
+  isJsonRpcResponse,
+  isRpcParams,
+  type JsonRpcNotification,
+  type JsonRpcRequest,
+  type JsonRpcResponse,
+  jsonRpcNotificationSchema,
+  jsonRpcRequestSchema,
+  jsonRpcResponseSchema,
+  type OperationContract,
+  OperationError,
+  type OperationSemantics,
+  operationWait,
+  rpcFrameBytes,
+} from './contracts.js';
 
 export type { TargetReadScope, WorkDomain } from './work-domains.js';
 
 export const protocolVersion = 4;
 
 export type EntryRole = 'product' | 'execution' | 'compute' | 'host';
-export type CallContext = {
-  readonly moduleId: string;
-  readonly principal: { readonly kind: 'human' | 'agent' | 'system'; readonly id: string };
+export type CallContext = HostCallContext & {
   readonly role: EntryRole;
   readonly projectId?: string;
   readonly sessionId?: string;
@@ -25,55 +52,7 @@ export type CallContext = {
   readonly workbenchSource?: Readonly<WorkbenchSource>;
   /** Host-created workflow instruction, never accepted from a user send payload. */
   readonly instructionOrigin?: 'agent';
-  readonly signal?: AbortSignal;
 };
-export type OperationSemantics = {
-  readonly effect: 'read' | 'write';
-  readonly returns: 'result' | 'reference';
-  readonly waitMs: number;
-  readonly conditionalWait?: { readonly parameter: string; readonly waitMs: number };
-};
-export type OperationContract = {
-  readonly params: JSONSchema;
-  readonly result: JSONSchema;
-  readonly semantics: OperationSemantics;
-};
-export type ContractParams<C extends OperationContract> = FromSchema<C['params']>;
-export type ContractResult<C extends OperationContract> = FromSchema<C['result']>;
-export type CallArguments<P, K extends keyof P = keyof P> = {
-  [M in K]: readonly [method: M, input: P[M]];
-}[K];
-
-export function operationWait(contract: OperationContract, params: unknown): number {
-  const conditional = contract.semantics.conditionalWait;
-  return conditional &&
-    params !== null &&
-    typeof params === 'object' &&
-    Object.hasOwn(params, conditional.parameter)
-    ? conditional.waitMs
-    : contract.semantics.waitMs;
-}
-
-export function compileContract(contract: Pick<OperationContract, 'params' | 'result'>) {
-  return {
-    params: ajv.compile(contract.params as AnySchema),
-    result: ajv.compile(contract.result as AnySchema),
-  };
-}
-
-export const jsonRpcRequestSchema = {
-  type: 'object',
-  properties: {
-    jsonrpc: { const: '2.0' },
-    id: { anyOf: [{ type: 'string' }, { type: 'number' }] },
-    method: { type: 'string', minLength: 1 },
-    params: { anyOf: [{ type: 'object' }, { type: 'array' }] },
-  },
-  required: ['jsonrpc', 'id', 'method'],
-  additionalProperties: false,
-} as const;
-
-export type JsonRpcRequest = FromSchema<typeof jsonRpcRequestSchema>;
 
 export const kernelRuntimeInfoSchema = {
   type: 'object',
@@ -87,16 +66,6 @@ export const kernelRuntimeInfoSchema = {
 } as const;
 
 export type KernelRuntimeInfo = FromSchema<typeof kernelRuntimeInfoSchema>;
-
-export type ErrorInfo = FromSchema<typeof errorInfoSchema>;
-
-export class OperationError extends Error {
-  readonly code: ErrorInfo['code'];
-  constructor(code: ErrorInfo['code'], message: string) {
-    super(message);
-    this.code = code;
-  }
-}
 
 export const managedExecutionAvailabilitySchema = {
   anyOf: [
@@ -214,58 +183,7 @@ export const shutdownAcceptedSchema = {
 } as const;
 export type ShutdownAccepted = FromSchema<typeof shutdownAcceptedSchema>;
 
-export const jsonRpcResponseSchema = {
-  anyOf: [
-    {
-      type: 'object',
-      properties: {
-        jsonrpc: { const: '2.0' },
-        id: { anyOf: [{ type: 'string' }, { type: 'number' }] },
-        result: {},
-      },
-      required: ['jsonrpc', 'id', 'result'],
-      additionalProperties: false,
-    },
-    {
-      type: 'object',
-      properties: {
-        jsonrpc: { const: '2.0' },
-        id: { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'null' }] },
-        error: {
-          type: 'object',
-          properties: {
-            code: { type: 'integer' },
-            message: { type: 'string' },
-            data: errorInfoSchema,
-          },
-          required: ['code', 'message', 'data'],
-          additionalProperties: false,
-        },
-      },
-      required: ['jsonrpc', 'id', 'error'],
-      additionalProperties: false,
-    },
-  ],
-} as const;
-export type JsonRpcResponse = FromSchema<typeof jsonRpcResponseSchema>;
-
-export const jsonRpcNotificationSchema = {
-  type: 'object',
-  properties: {
-    jsonrpc: { const: '2.0' },
-    method: { type: 'string', minLength: 1 },
-    params: { anyOf: [{ type: 'object' }, { type: 'array' }] },
-  },
-  required: ['jsonrpc', 'method'],
-  additionalProperties: false,
-} as const;
-export type JsonRpcNotification = FromSchema<typeof jsonRpcNotificationSchema>;
-
 const ajv = new Ajv();
-export const isErrorInfo = ajv.compile<ErrorInfo>(errorInfoSchema);
-export const isJsonRpcRequest = ajv.compile<JsonRpcRequest>(jsonRpcRequestSchema);
-export const isJsonRpcResponse = ajv.compile<JsonRpcResponse>(jsonRpcResponseSchema);
-export const isJsonRpcNotification = ajv.compile<JsonRpcNotification>(jsonRpcNotificationSchema);
 export const isKernelStatus = ajv.compile<KernelStatus>(kernelStatusSchema);
 export const isKernelEndpoint = ajv.compile<KernelEndpoint>(kernelEndpointSchema);
 export const isBootstrapRequest = ajv.compile<BootstrapRequest>(bootstrapRequestSchema);
@@ -280,7 +198,7 @@ export const limits = {
   authenticationMs: 3_000,
   requestMs: 5_000,
   lifecycleMs: 10_000,
-  frameBytes: 2 * 1024 * 1024,
+  frameBytes: rpcFrameBytes,
   processActive: 4,
   processWaiting: 8,
   processWaitMs: 30_000,

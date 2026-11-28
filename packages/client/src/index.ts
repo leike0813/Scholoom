@@ -1,21 +1,22 @@
-import { RpcPeer } from '@scholoom/broker/rpc';
 import type { ErrorInfo, KernelEndpoint, KernelStatus, ShutdownAccepted } from '@scholoom/protocol';
 import {
   type BusinessInputs,
   type BusinessOutputs,
   businessSchemas,
   type CallArguments,
-  isJsonRpcNotification,
   isKernelEndpoint,
   isKernelStatus,
   isShutdownAccepted,
-  isWorkbenchChange,
   limits,
-  operationWait,
+  OperationError,
+  productEvents,
   protocolVersion,
   validateBusiness,
   type WorkbenchChange,
 } from '@scholoom/protocol';
+import { ContractConnection } from './contract-connection.js';
+
+type ProductEvents = { 'workbench.changed': WorkbenchChange; 'kernel.stopping': ShutdownAccepted };
 
 /** Connection state shared by every host of the kernel client. */
 export interface ConnectionSnapshot {
@@ -53,7 +54,7 @@ export class KernelClient {
 
   private socket: WebSocket | null = null;
   private generation = 0;
-  private peer: RpcPeer | null = null;
+  private peer: ContractConnection<BusinessInputs, BusinessOutputs, ProductEvents> | null = null;
   private inFlight: Promise<KernelStatus> | null = null;
 
   private reconnectAllowed = true;
@@ -83,19 +84,16 @@ export class KernelClient {
   };
 
   async call<A extends CallArguments<BusinessInputs>>(...args: A): Promise<BusinessOutputs[A[0]]> {
-    const [method, params] = args;
-    if (!validateBusiness(method, 'params', params))
-      throw new KernelClientError('invalidRequest', 'Invalid operation parameters.');
-    const contract = businessSchemas[method];
-    const result = await this.request(
-      method,
-      params,
-      operationWait(contract, params),
-      contract.semantics.effect === 'read' ? 'unavailable' : 'outcomeUnknown',
-    );
-    if (!validateBusiness(method, 'result', result))
-      throw this.terminal({ code: 'protocolIncompatible', message: 'Invalid operation result.' });
-    return result as BusinessOutputs[A[0]];
+    if (!this.peer || !this.isOpen()) {
+      if (!validateBusiness(args[0], 'params', args[1]))
+        throw new KernelClientError('invalidRequest', 'Invalid operation parameters.');
+      throw new KernelClientError('unavailable', 'Not connected to the kernel.');
+    }
+    try {
+      return await this.peer.call<A>(...args);
+    } catch (error) {
+      throw toKernelClientError(error);
+    }
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -188,9 +186,10 @@ export class KernelClient {
     this.disposed = true;
     this.reconnectAllowed = false;
     this.cancelReconnect();
-    this.rejectPending();
     this.closeSocket();
     this.update('disconnected');
+    this.changeListeners.clear();
+    this.listeners.clear();
   }
 
   private isOpen(): boolean {
@@ -247,7 +246,9 @@ export class KernelClient {
       throw toKernelClientError(error);
     }
     this.socket = socket;
-    this.peer = new RpcPeer(
+    this.peer = new ContractConnection<BusinessInputs, BusinessOutputs, ProductEvents>(
+      businessSchemas,
+      productEvents,
       {
         send: (frame) => {
           if (socket.readyState !== WebSocket.OPEN)
@@ -258,12 +259,28 @@ export class KernelClient {
         },
       },
       {
-        notification: (method, params) => this.handleNotification(method, params),
+        invalidEvent: (method) => {
+          if (method === 'kernel.stopping')
+            this.terminal({
+              code: 'protocolIncompatible',
+              message: 'Invalid stopping notification.',
+            });
+        },
         invalid: (error) => {
           this.terminal(error);
         },
       },
     );
+    this.peer.subscribe('kernel.stopping', (params) => this.handleStopping(params));
+    this.peer.subscribe('workbench.changed', (change) => {
+      for (const listener of this.changeListeners) {
+        try {
+          listener(change);
+        } catch {
+          // A stale view cannot interrupt other subscribers.
+        }
+      }
+    });
     socket.addEventListener('message', (event: MessageEvent) => {
       if (generation === this.generation) this.handleMessage(event.data);
     });
@@ -300,7 +317,8 @@ export class KernelClient {
     });
   }
 
-  private closeSocket(): void {
+  private closeSocket(info?: ErrorInfo): void {
+    this.rejectPending(info);
     const socket = this.socket;
     this.socket = null;
     this.generation += 1;
@@ -429,33 +447,10 @@ export class KernelClient {
       this.terminal({ code: 'protocolIncompatible', message: 'Kernel sent a non-text frame.' });
       return;
     }
-    let message: unknown;
-    try {
-      message = JSON.parse(raw);
-    } catch {
-      this.terminal({ code: 'protocolIncompatible', message: 'Kernel sent invalid JSON.' });
-      return;
-    }
-    if (isJsonRpcNotification(message)) this.handleNotification(message.method, message.params);
-    else this.peer?.receive(raw);
+    this.peer?.receive(raw);
   }
 
-  private handleNotification(method: string, params: unknown): void {
-    if (method === 'kernel.stopping') this.handleStopping(params);
-    if (method === 'workbench.changed') {
-      if (!isWorkbenchChange(params)) return;
-      for (const listener of this.changeListeners) listener(params);
-    }
-  }
-
-  private handleStopping(params: unknown): void {
-    if (!isShutdownAccepted(params)) {
-      this.terminal({
-        code: 'protocolIncompatible',
-        message: 'Kernel sent an invalid stopping notification.',
-      });
-      return;
-    }
+  private handleStopping(params: ShutdownAccepted): void {
     if (params.instanceId !== this.endpoint.instanceId) {
       this.terminal({
         code: 'instanceMismatch',
@@ -477,8 +472,7 @@ export class KernelClient {
   private terminal(info: ErrorInfo): KernelClientError {
     this.reconnectAllowed = false;
     if (this.phase !== 'error') this.update('error', info);
-    this.rejectPending(info);
-    this.closeSocket();
+    this.closeSocket(info);
     return new KernelClientError(info.code, info.message);
   }
 
@@ -506,6 +500,7 @@ function toKernelClientError(
   code: ErrorInfo['code'] = 'unavailable',
 ): KernelClientError {
   if (error instanceof KernelClientError) return error;
+  if (error instanceof OperationError) return new KernelClientError(error.code, error.message);
   const message = error instanceof Error ? error.message : 'Kernel connection failed.';
   return new KernelClientError(code, message);
 }

@@ -65,6 +65,10 @@
       "types": "./dist/core.d.ts",
       "import": "./dist/core.js"
     },
+    "./contracts": {
+      "types": "./dist/contracts.d.ts",
+      "import": "./dist/contracts.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"

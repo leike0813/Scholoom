@@ -1,13 +1,15 @@
-import { Ajv } from 'ajv';
 import type { FromSchema } from 'json-schema-to-ts';
 import type { Inputs, Outputs } from './business-types.js';
-import type { CallArguments } from './core.js';
+import { type CallArguments, compileSchema, shutdownAcceptedSchema } from './core.js';
 import { businessSchemas, changeSchema, type snapshotSchema } from './operations.js';
 import { projectLimits } from './projects.js';
 
 export { businessSchemas, changeSchema, snapshotSchema } from './operations.js';
 
-const ajv = new Ajv();
+export const productEvents = {
+  'workbench.changed': changeSchema,
+  'kernel.stopping': shutdownAcceptedSchema,
+} as const;
 export type WorkbenchSnapshot = FromSchema<typeof snapshotSchema>;
 export type WorkbenchChange = FromSchema<typeof changeSchema>;
 export type BusinessMethod = keyof typeof businessSchemas;
@@ -25,14 +27,14 @@ export const validateBusiness = (
   value: unknown,
 ): boolean =>
   // Ajv caches by schema identity; compile only contracts actually used by this process.
-  isBusinessMethod(method) && ajv.compile(businessSchemas[method][kind])(value) === true;
+  isBusinessMethod(method) && compileSchema(businessSchemas[method][kind])(value) === true;
 export const isBusinessCall = (args: unknown): args is CallArguments<BusinessInputs> =>
   Array.isArray(args) &&
   args.length === 2 &&
   typeof args[0] === 'string' &&
   isBusinessMethod(args[0]) &&
   validateBusiness(args[0], 'params', args[1]);
-export const isWorkbenchChange = ajv.compile<WorkbenchChange>(changeSchema);
+export const isWorkbenchChange = compileSchema<WorkbenchChange>(changeSchema);
 export const businessLimits = {
   ...projectLimits,
   messages: 50,

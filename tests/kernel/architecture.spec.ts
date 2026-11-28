@@ -25,6 +25,7 @@ test('architecture check reports reverse dependencies, cycles, private paths and
   const report = checkArchitecture({ root: join(fixtures, 'violations') });
   expect(locations(report, 'reverse-dependency')).toEqual(['src/index.ts:2', 'src/typed.ts:3']);
   expect(locations(report, 'cycle')).toEqual(['src/cycle-b.ts:2']);
+  expect(locations(report, 'product-dependency')).toEqual(['src/cycle-a.ts:2', 'src/typed.ts:7']);
   expect(locations(report, 'private-path')).toEqual([
     'src/dynamic.ts:4',
     'src/private.ts:2',
@@ -47,7 +48,7 @@ test('architecture check reports reverse dependencies, cycles, private paths and
     report.findings
       .filter((finding) => finding.file === 'src/typed.ts')
       .map((finding) => finding.category),
-  ).toEqual(['reverse-dependency', 'undeclared-dependency']);
+  ).toEqual(['reverse-dependency', 'undeclared-dependency', 'product-dependency']);
 });
 
 test('architecture check grants only import edges and paths named by policy', () => {

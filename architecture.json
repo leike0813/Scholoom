@@ -1,4 +1,12 @@
 {
+  "productIndependent": [
+    "packages/protocol/src/contracts.ts",
+    "packages/protocol/src/error-contracts.ts",
+    "packages/broker/src/contracts.ts",
+    "packages/broker/src/rpc.ts",
+    "packages/client/src/contracts.ts",
+    "packages/client/src/contract-connection.ts"
+  ],
   "modules": [
     {
       "name": "protocol",

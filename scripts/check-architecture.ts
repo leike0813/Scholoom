@@ -12,6 +12,8 @@ import {
   isIdentifier,
   isImportDeclaration,
   isImportEqualsDeclaration,
+  isImportTypeNode,
+  isLiteralTypeNode,
   isNamedImports,
   isNamespaceImport,
   isPropertyAccessExpression,
@@ -67,6 +69,7 @@ type PolicyException = {
 };
 
 type Policy = {
+  productIndependent?: string[];
   modules?: PolicyModule[];
   system?: { pure?: string[]; specifiers?: string[]; globals?: string[] };
   exceptions?: PolicyException[];
@@ -424,6 +427,12 @@ function analyzeFile(
             clause.namedBindings.elements.every((element) => element.isTypeOnly));
         addEdge(node.moduleSpecifier, 'import', allTyped);
       }
+    } else if (
+      isImportTypeNode(node) &&
+      isLiteralTypeNode(node.argument) &&
+      isStringLiteral(node.argument.literal)
+    ) {
+      addEdge(node.argument.literal, 'import-type', true);
     } else if (isExportDeclaration(node)) {
       if (node.moduleSpecifier !== undefined && isStringLiteral(node.moduleSpecifier)) {
         addEdge(node.moduleSpecifier, 'export', node.isTypeOnly);
@@ -715,6 +724,9 @@ export function checkArchitecture(options: { root: string }): ArchitectureReport
   const policy = readPolicy(join(root, 'architecture.json'));
   const modules = buildModules(root, policy);
   const records = collectSourceFiles(modules);
+  const productIndependent = new Set(
+    (policy.productIndependent ?? []).map((path) => resolve(root, path)),
+  );
   const findings: ArchitectureFinding[] = policyErrors(policy, modules);
   const notes: string[] = [];
   const unexcepted: ArchitectureFinding[] = [];
@@ -746,6 +758,20 @@ export function checkArchitecture(options: { root: string }): ArchitectureReport
         }
         for (const edge of analysis.edges) {
           const classification = classifyEdge(edge, record, modules, policy);
+          if (
+            productIndependent.has(record.absolute) &&
+            classification.target &&
+            !productIndependent.has(classification.target)
+          ) {
+            unexcepted.push(
+              importFinding(record, edge, {
+                category: 'product-dependency',
+                detail:
+                  'product-independent code imports ' +
+                  toPosix(relative(root, classification.target)),
+              }),
+            );
+          }
           if (classification.category !== undefined) {
             unexcepted.push(importFinding(record, edge, classification));
           } else if (classification.unanalyzed === 'dynamic') {

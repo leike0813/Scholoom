@@ -152,7 +152,7 @@ export interface WorkbenchSession {
   resolveResource?: (target: ResourceTarget) => Promise<ResourceTarget>;
   renderResource?: (
     target: ResourceTarget,
-    mode?: import('./tab-state.js').FileViewMode,
+    mode?: import('@scholoom/editor-ui/targets').FileViewMode,
     onDirty?: () => void,
     viewId?: string,
   ) => ReactNode;

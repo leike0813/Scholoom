@@ -16,6 +16,7 @@ import {
   type JsonRpcRequest,
   type KernelStatus,
   limits,
+  productEvents,
   protocolVersion,
 } from '@scholoom/protocol';
 import { type WebSocket, WebSocketServer } from 'ws';
@@ -39,7 +40,7 @@ export async function startKernelServer(
     response.writeHead(404).end();
   });
   const sockets = new WebSocketServer({ noServer: true, maxPayload: limits.frameBytes });
-  const authenticated = new Set<WebSocket>();
+  const authenticated = new Map<WebSocket, RpcPeer>();
   const owners = new Set<WebSocket>();
   let ownerDeadline: ReturnType<typeof setTimeout> | undefined;
   let resolveClosed: () => void = () => {};
@@ -53,21 +54,26 @@ export async function startKernelServer(
     clearTimeout(ownerDeadline);
     status = { ...status, state: 'stopping' };
     stopping = (async () => {
-      for (const socket of authenticated) {
-        socket.send(
-          JSON.stringify({
-            jsonrpc: '2.0',
-            method: 'kernel.stopping',
-            params: { instanceId: status.instanceId, state: 'stopping' },
-          }),
-        );
-      }
+      const notifications = Array.from(authenticated.values(), (peer) =>
+        peer
+          .notifyEvent(
+            productEvents,
+            'kernel.stopping',
+            {
+              instanceId: status.instanceId,
+              state: 'stopping',
+            },
+            true,
+          )
+          .catch(() => peer.close()),
+      );
       try {
         await onStopping();
       } finally {
         const deadline = setTimeout(() => {
           for (const socket of sockets.clients) socket.terminate();
         }, 250);
+        await Promise.all(notifications);
         for (const socket of sockets.clients) socket.close(1000, 'Kernel stopping');
         await Promise.all([
           new Promise<void>((resolve) => sockets.close(() => resolve())),
@@ -146,6 +152,7 @@ export async function startKernelServer(
     let scope: BusinessParams<'workbench.watch'> | undefined;
     let product: ReturnType<KernelApplication['connectProduct']> | undefined;
     let changeTimer: ReturnType<typeof setTimeout> | undefined;
+    let changeSent: Promise<void> | undefined;
     let latestRevision = 0;
     let sessionsChanged = false;
     let libraryChanged = false;
@@ -233,6 +240,8 @@ export async function startKernelServer(
                 sessionProjectIds.delete(projectId);
             }
             if (sessionProjectIds.size) changeTimer ??= setTimeout(flushChange, 50);
+            // A watch receipt must not overtake a notification queued for the previous scope.
+            await changeSent;
           }
           const result = await (product ?? application).call(...args);
           if (args[0] === 'files.watch') {
@@ -252,26 +261,29 @@ export async function startKernelServer(
     const flushChange = () => {
       changeTimer = undefined;
       if (!scope || socket.readyState !== 1) return;
-      if (socket.bufferedAmount > limits.frameBytes) {
+      if (changeSent || socket.bufferedAmount > limits.frameBytes) {
         changeTimer = setTimeout(flushChange, 100);
         return;
       }
-      socket.send(
-        JSON.stringify({
-          jsonrpc: '2.0',
-          method: 'workbench.changed',
-          params: {
-            revision: latestRevision,
-            resync: true,
-            ...(sessionsChanged ? { sessionsChanged: true } : {}),
-            ...(libraryChanged ? { libraryChanged: true } : {}),
-            ...(sessionProjectIds.size ? { sessionProjectIds: [...sessionProjectIds] } : {}),
-            ...(!broadChange && filePaths.size ? { filePaths: [...filePaths] } : {}),
-            ...(activeChanged && scope.projectId ? { projectId: scope.projectId } : {}),
-            ...(activeChanged && scope.sessionId ? { sessionId: scope.sessionId } : {}),
-          },
-        }),
-      );
+      changeSent = peer
+        .notifyEvent(productEvents, 'workbench.changed', {
+          revision: latestRevision,
+          resync: true,
+          ...(sessionsChanged ? { sessionsChanged: true } : {}),
+          ...(libraryChanged ? { libraryChanged: true } : {}),
+          ...(sessionProjectIds.size ? { sessionProjectIds: [...sessionProjectIds] } : {}),
+          ...(!broadChange && filePaths.size ? { filePaths: [...filePaths] } : {}),
+          ...(activeChanged && scope.projectId ? { projectId: scope.projectId } : {}),
+          ...(activeChanged && scope.sessionId ? { sessionId: scope.sessionId } : {}),
+        })
+        .catch((error: unknown) => {
+          if (error instanceof OperationError && error.code === 'invalidRequest') {
+            console.error(JSON.stringify({ method: 'workbench.changed', code: error.code }));
+          } else peer.close();
+        })
+        .finally(() => {
+          changeSent = undefined;
+        });
       sessionsChanged = false;
       libraryChanged = false;
       activeChanged = false;
@@ -366,7 +378,7 @@ export async function startKernelServer(
         }
         clearTimeout(timeout);
         product = application?.connectProduct?.();
-        authenticated.add(socket);
+        authenticated.set(socket, peer);
         reply(message, status);
       } else {
         peer.receive(bytes.toString());

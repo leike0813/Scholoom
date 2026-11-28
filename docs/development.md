@@ -61,6 +61,14 @@ Agent、能力子执行与 PDF 共用宿主持有的进程容量，默认活动 
 
 执行沿 [#07](../.scratch/scholoom-foundations/issues/07-agent-runtime-boundaries.md#answer) 的 Deep Agents／LangChain／LangGraph 路线。当前支持单 Agent 材料任务与内置材料分析方法／能力；插件 MCP、受管 shell 和多 Agent 尚未接入。
 
+### 宿主自定义操作与事件
+
+宿主从 `@scholoom/protocol/contracts` 导入公共契约类型，声明操作的参数、结果、读写语义和等待时间，以及各事件的 JSON Schema。将同一张操作表交给 `@scholoom/broker/contracts` 的 `Broker` 和 `@scholoom/client/contracts` 的 `ContractClient`。后者同时接受该连接的事件表和 `RpcTransport`，提供类型化的 `call`、`subscribe`。传输收到文本帧时调用 `receive`，断开时调用 `close` 释放在途请求与订阅。订阅返回的函数可以单独释放监听。
+
+JSON-RPC 请求参数与事件载荷使用对象或数组。受信宿主为每条连接绑定主体、模块、角色、允许的方法和资源范围，将 `broker.consumer(context, methods).request` 交给服务端 `RpcPeer`。上下文元数据采用普通对象、数组和标量，绑定时复制并冻结；宿主提供的取消信号随调用生效。用 `broker.provider(owner, methods)` 将注册权限限定到指定操作。提供者在处理请求时核对资源权限。人工入口和显式选装的工具可以共用该提供者。宿主按连接范围选择要发送的事件，再用 `peer.notifyEvent` 按声明校验并发送。已受理写入失联返回 `outcomeUnknown`，应按领域记录核查实际效果。
+
+Scholoom 在认证成功后由 `connectProduct()` 绑定工作台来源，并按 `workbench.watch` 筛选和合并变化。产品客户端负责握手、停机与重连刷新。公共入口及其内部依赖由 `architecture.json` 的 `productIndependent` 列表约束，类型导入也接受检查。候选包构建和仓外运行命令见[最小宿主夹具](../tests/fixtures/operation-contract-host/README.md)。
+
 ## 工作区文件树与传输
 
 文件树由 `apps/desktop/src/renderer/src/workbench/file-explorer/Explorer.tsx` 提供，浏览器与 Electron 共用；业务操作经共同 protocol/client，`files.transfer`、`files.transferStatus`、`files.transferDecide`、`files.transferCancel` 及 `files.importBegin`／`files.importChunk`／`files.importFinish` 是同一契约。导入按 256 KiB 分块，单任务最多 10000 项。目录列表按版本分页，每页最多 100 项，可用 anchor 定位；`ProjectFileWatches` 只监听显式项目路径范围，并在连接释放时清除订阅。

@@ -11,7 +11,7 @@
 
 ## 产品与架构约束
 
-- 科研内核可脱离工作台执行；GUI 与 Agent 共用领域能力和数据权威。跨端契约以 `packages/protocol` 的 schema 为源，工作台经 `packages/client` 接入。
+- 科研内核可脱离工作台执行；GUI 与 Agent 共用领域能力和数据权威。Scholoom 跨端契约以 `packages/protocol` 的 schema 为源，工作台经 `packages/client` 接入。跨产品装配见[宿主自定义操作与事件](docs/development.md#宿主自定义操作与事件)。
 - 模块设计、依赖调整与重构先核对[模块依赖决议](.scratch/runtime-architecture/issues/01-module-dependencies-and-authority.md#answer)：跨模块动作经统一 broker，宿主管装配与生命周期；模块掌握自身记录和授权，私有包支持提取。人工基础操作独立于 harness，科研运行时依托 harness；依赖方向与同源契约须有可执行守卫。
 - 调用、传输及调度沿[内部接口决议](.scratch/runtime-architecture/issues/06-internal-interfaces-and-ipc.md#answer)：进程内 broker 直调，跨进程共用 JSON-RPC 机制并按角色注册；Node 子进程用 IPC，Zotero 插件兼容宿主用回环 WebSocket。操作语义沿同源契约，双向等待及积压有界，具体字段与参数经实施验证。
 - 系统访问及原生适配沿[平台决议](.scratch/runtime-architecture/issues/02-platform-access.md#answer)：普通模块使用有资源范围的平台能力，原生访问限定到受控适配；保证、释放责任和不可用状态进入共同契约，跨平台承诺以真实目标环境验证为准。

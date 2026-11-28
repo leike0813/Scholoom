@@ -1,14 +1,22 @@
 import {
+  compileSchema,
   type ErrorInfo,
+  type EventPayload,
   isErrorInfo,
   isJsonRpcNotification,
   isJsonRpcRequest,
   isJsonRpcResponse,
-  limits,
+  isRpcParams,
+  type OperationContract,
   OperationError,
-} from '@scholoom/protocol/core';
+  rpcFrameBytes,
+} from '@scholoom/protocol/contracts';
 
 export type RpcTransport = { send(frame: string): void | Promise<void>; close?(): void };
+type Events = Readonly<Record<string, OperationContract['params']>>;
+type NotificationArgs<E extends Events> = {
+  [K in keyof E & string]: [method: K, params: EventPayload<E[K]> & object, control?: boolean];
+}[keyof E & string];
 export type RpcLimits = {
   inFlight: number;
   incoming: number;
@@ -21,7 +29,7 @@ export const rpcLimits: RpcLimits = {
   incoming: 64,
   queued: 64,
   control: 8,
-  frameBytes: limits.frameBytes,
+  frameBytes: rpcFrameBytes,
 };
 type Pending = {
   resolve(value: unknown): void;
@@ -95,6 +103,25 @@ export class RpcPeer {
       { jsonrpc: '2.0', method, ...(params === undefined ? {} : { params }) },
       control,
     );
+  }
+
+  notifyEvent<const E extends Events>(
+    events: E,
+    ...args: NoInfer<NotificationArgs<E>>
+  ): Promise<void>;
+  async notifyEvent(
+    events: Events,
+    method: string,
+    params: unknown,
+    control = false,
+  ): Promise<void> {
+    if (!Object.hasOwn(events, method)) throw new OperationError('invalidRequest', '事件未声明。');
+    const schema = events[method];
+    if (schema === undefined || !compileSchema(schema)(params))
+      throw new OperationError('invalidRequest', '事件参数不符合契约。');
+    if (!isRpcParams(params))
+      throw new OperationError('invalidRequest', '事件参数无法通过JSON-RPC传输。');
+    await this.notify(method, params, control);
   }
 
   private async send(value: unknown, control = false): Promise<void> {
@@ -217,8 +244,15 @@ export class RpcPeer {
     this.closed = true;
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer);
+      const closingLoss =
+        pending.loss === 'outcomeUnknown' ? 'outcomeUnknown' : (info?.code ?? pending.loss);
       pending.reject(
-        new OperationError(info?.code ?? pending.loss, info?.message ?? 'RPC连接丢失。'),
+        new OperationError(
+          closingLoss,
+          closingLoss === 'outcomeUnknown' && info?.code !== 'outcomeUnknown'
+            ? '写入结果未知，请核查实际效果。'
+            : (info?.message ?? 'RPC连接丢失。'),
+        ),
       );
     }
     this.pending.clear();

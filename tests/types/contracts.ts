@@ -1,6 +1,7 @@
 import type { KernelApplication } from '../../apps/kernel/dist/application.js';
 import { Broker, eventChannel } from '../../packages/broker/dist/index.js';
 import type { RpcPeer } from '../../packages/broker/dist/rpc.js';
+import { ContractClient } from '../../packages/client/dist/contracts.js';
 import type { KernelClient } from '../../packages/client/dist/index.js';
 import { callExecutionControl } from '../../packages/harness/dist/node.js';
 import type {
@@ -199,6 +200,26 @@ function eventPortTypeChecks() {
   events.subscribe((value: { id: number }) => value.id.toFixed());
 }
 void eventPortTypeChecks;
+
+function hostClientTypeChecks() {
+  const client = new ContractClient(
+    contracts,
+    { progress: contracts.read.params },
+    {
+      send() {},
+    },
+  );
+  const result: Promise<number> = client.call('read', { id: 'sample' });
+  client.subscribe('progress', ({ id }) => id.toUpperCase());
+  // @ts-expect-error The operation determines the input.
+  client.call('write', { id: 'sample' });
+  // @ts-expect-error Only declared notifications can be subscribed to.
+  client.subscribe('other', () => {});
+  // @ts-expect-error The listener payload follows the event declaration.
+  client.subscribe('progress', (value: { id: number }) => value.id.toFixed());
+  return result;
+}
+void hostClientTypeChecks;
 
 function projectFilePortTypeChecks(port: ProjectFilePort) {
   // @ts-expect-error This module port cannot consume library capabilities.
