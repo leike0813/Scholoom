@@ -1,0 +1,259 @@
+:where(.scholoom-library-ui) {
+  color-scheme: light dark;
+  --space-unit: 4px;
+  --font-size-control: 13px;
+  --font-size-meta: 12px;
+  --radius-sm: 6px;
+  --bg: light-dark(#ffffff, #181818);
+  --surface: light-dark(#f3f3f3, #242424);
+  --surface-hover: light-dark(#ececec, #303030);
+  --surface-active: light-dark(#e8e8e8, #383838);
+  --elevated: light-dark(#ffffff, #252525);
+  --border: light-dark(#e8e8e8, #393939);
+  --border-strong: light-dark(#777777, #818181);
+  --text-primary: light-dark(#262626, #ededed);
+  --text-secondary: light-dark(#545454, #b5b5b5);
+  --text-tertiary: var(--text-secondary);
+  --accent: light-dark(#254ea9, #a4bdff);
+  --action-primary-bg: var(--text-primary);
+  --action-primary-text: var(--bg);
+  --status-error: light-dark(#9c2822, #ffaaa3);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--space-unit) * 2);
+  min-width: 0;
+  color: var(--text-primary);
+  background: var(--bg);
+  font: var(--font-size-control) / 1.5 var(--font-ui, system-ui, sans-serif);
+  overflow-wrap: anywhere;
+
+  &[data-theme="light"] {
+    color-scheme: light;
+  }
+  &[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  & :is(button, input, textarea, select, fieldset) {
+    box-sizing: border-box;
+    font: inherit;
+    min-width: 0;
+    max-width: 100%;
+  }
+  & :is(.btn, input:not([type="checkbox"]), textarea, select) {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    background: var(--elevated);
+    padding: var(--space-unit) calc(var(--space-unit) * 2);
+  }
+  & .btn:enabled:hover {
+    background: var(--surface-hover);
+  }
+  & .btn:disabled {
+    opacity: 0.6;
+  }
+  & .btn-primary {
+    color: var(--action-primary-text);
+    background: var(--action-primary-bg);
+  }
+  & .btn-primary:enabled:hover {
+    color: var(--text-primary);
+  }
+  & :is(button, input, textarea, select, summary):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  & .library-toolbar,
+  & .file-view-controls,
+  & .library-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: calc(var(--space-unit) * 2);
+  }
+  & .library-toolbar {
+    padding: calc(var(--space-unit) * 2);
+    background: var(--surface);
+  }
+  & .library-search {
+    flex: 1 1 12em;
+  }
+  & :is(.project-controls, .ui-form) {
+    display: grid;
+    gap: calc(var(--space-unit) * 2);
+    margin: 0;
+    padding: calc(var(--space-unit) * 2);
+    border: 1px solid var(--border);
+  }
+  & label {
+    display: grid;
+    gap: var(--space-unit);
+    min-width: 0;
+  }
+  & summary {
+    cursor: pointer;
+  }
+  & .catalog-item-list-body {
+    max-block-size: calc(var(--space-unit) * 70);
+  }
+  & .catalog-table-scroll {
+    max-width: 100%;
+  }
+  & .catalog-column-setting {
+    flex-wrap: wrap;
+  }
+  & .business-error {
+    color: var(--status-error);
+  }
+  & .pill {
+    padding-inline: var(--space-unit);
+    background: var(--surface);
+  }
+}
+
+.catalog-metadata-form {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+/* 条目列表 */
+.catalog-item-list-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.catalog-item-list-header {
+  display: flex;
+  padding: calc(var(--space-unit) * 2) calc(var(--space-unit) * 3);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--font-size-meta);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.catalog-item-list-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline-offset: -2px;
+}
+
+.catalog-table-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+}
+
+.catalog-table-scroll > .catalog-item-list-header,
+.catalog-table-scroll > .catalog-item-list-body {
+  width: var(--catalog-width);
+  min-width: 100%;
+}
+
+.catalog-column-settings,
+.catalog-selection-summary {
+  padding: var(--space-unit) calc(var(--space-unit) * 3);
+  margin: 0;
+  font-size: var(--font-size-control);
+}
+
+.catalog-column-setting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-unit);
+}
+
+.catalog-column-setting input[type="number"] {
+  width: calc(var(--space-unit) * 16);
+}
+
+/* 条目行 */
+.catalog-item-row {
+  display: flex;
+  align-items: center;
+  padding: 0 calc(var(--space-unit) * 3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--font-size-control);
+  color: var(--text-primary);
+  transition: background-color 0.1s;
+}
+
+.catalog-item-row:hover {
+  background: var(--surface-hover);
+}
+
+.catalog-item-row.selected {
+  background: var(--surface-active);
+  font-weight: 600;
+}
+
+.catalog-item-row:nth-child(even):not(.selected):not(:hover) {
+  background: var(--surface);
+}
+
+.catalog-item-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* 列 */
+.catalog-cell {
+  padding: 0 calc(var(--space-unit) * 2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalog-cell-title {
+  flex: 3;
+  font-weight: 500;
+}
+
+.catalog-cell-creators {
+  flex: 2;
+  color: var(--text-secondary);
+}
+
+.catalog-cell-date {
+  flex: 0 0 80px;
+  color: var(--text-secondary);
+}
+
+.catalog-cell-version {
+  flex: 0 0 60px;
+  font-size: var(--font-size-meta);
+  color: var(--text-tertiary);
+}
+
+.catalog-cell-attachment {
+  flex: 0 0 100px;
+  font-size: var(--font-size-meta);
+  color: var(--text-tertiary);
+}
+
+/* 分区 */
+.catalog-section {
+  padding: calc(var(--space-unit) * 4);
+  border-bottom: 1px solid var(--border);
+}
+
+.catalog-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--font-size-control);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: calc(var(--space-unit) * 3);
+}

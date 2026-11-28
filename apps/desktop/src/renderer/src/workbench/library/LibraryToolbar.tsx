@@ -1,3 +1,4 @@
+import { CatalogLookup } from '@scholoom/library-ui/workbench';
 import type { LibraryCollection } from '@scholoom/protocol';
 import type { ReactNode } from 'react';
 
@@ -24,64 +25,47 @@ interface LibraryToolbarProps {
 
 export function LibraryToolbar(props: LibraryToolbarProps) {
   return (
-    <div className="library-toolbar">
-      <input
-        type="search"
-        className="library-search"
-        placeholder="查找题录"
-        aria-label="查找题录"
-        maxLength={200}
-        value={props.query}
-        disabled={props.structured}
-        onChange={(event) => props.onQueryChange(event.target.value)}
-      />
-      <select
-        className="ui-control"
-        aria-label="按集合筛选"
-        value={props.collectionId}
-        disabled={props.structured}
-        onChange={(event) => props.onCollectionChange(event.target.value)}
-      >
-        <option value="">全部集合</option>
-        {props.collectionId && !props.collections.some((item) => item.id === props.collectionId) ? (
-          <option value={props.collectionId}>当前集合</option>
-        ) : null}
-        {props.collections.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.name}
-          </option>
-        ))}
-      </select>
-      <input
-        className="ui-control"
-        aria-label="按标签筛选"
-        placeholder="标签"
-        maxLength={100}
-        value={props.tag}
-        disabled={props.structured}
-        onChange={(event) => props.onTagChange(event.target.value)}
-      />
-      <div className="library-pagination">
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={!props.readable || props.currentPage <= 1}
-          aria-label="上一页题录"
-          onClick={props.onPrevious}
-        >
-          ◀
-        </button>
-        <span className="pagination-info">第 {props.currentPage} 页</span>
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={!props.readable || !props.hasNext}
-          aria-label="下一页题录"
-          onClick={props.onNext}
-        >
-          ▶
-        </button>
-      </div>
+    <CatalogLookup
+      query={props.query}
+      onQueryChange={props.onQueryChange}
+      readable={props.readable}
+      structured={props.structured}
+      currentPage={props.currentPage}
+      hasNext={props.hasNext}
+      onPrevious={props.onPrevious}
+      onNext={props.onNext}
+      filters={
+        <>
+          <select
+            className="ui-control"
+            aria-label="按集合筛选"
+            value={props.collectionId}
+            disabled={props.structured}
+            onChange={(event) => props.onCollectionChange(event.target.value)}
+          >
+            <option value="">全部集合</option>
+            {props.collectionId &&
+            !props.collections.some((item) => item.id === props.collectionId) ? (
+              <option value={props.collectionId}>当前集合</option>
+            ) : null}
+            {props.collections.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+          <input
+            className="ui-control"
+            aria-label="按标签筛选"
+            placeholder="标签"
+            maxLength={100}
+            value={props.tag}
+            disabled={props.structured}
+            onChange={(event) => props.onTagChange(event.target.value)}
+          />
+        </>
+      }
+    >
       <button
         type="button"
         className="btn btn-sm"
@@ -101,6 +85,6 @@ export function LibraryToolbar(props: LibraryToolbarProps) {
       >
         + 新建题录
       </button>
-    </div>
+    </CatalogLookup>
   );
 }

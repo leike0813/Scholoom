@@ -98,7 +98,8 @@ test('集合结构编辑保留当前成员，分层分页选父并移回根', as
     await uiPage.screenshot({ path: info.outputPath('collection-fields-light.png') });
     for (
       let i = 0;
-      i < 3 && (await uiPage.locator('html').getAttribute('data-theme')) !== 'dark';
+      i < 3 &&
+      (await uiPage.locator('[data-workbench-shell]').getAttribute('data-theme')) !== 'dark';
       i++
     )
       await uiPage.getByRole('button', { name: '切换主题', exact: true }).click();
@@ -412,6 +413,16 @@ test('native CSL fields and ordered host names preserve raw authority across typ
         ],
       }),
     ).toMatchObject({ state: 'committed' });
+    const beforeCorrection = await client.call('library.get', { sourceId: created.id });
+    const tags = ['文献, 原始'];
+    await client.call('library.update', {
+      sourceId: created.id,
+      revision: beforeCorrection.revision,
+      metadata: beforeCorrection.metadata,
+      collectionIds: beforeCorrection.collectionIds,
+      relatedIds: beforeCorrection.relatedIds,
+      tags,
+    });
     await panel.getByLabel('查找题录', { exact: true }).fill(title);
     await panel.getByRole('option', { name: `查看题录 ${title}`, exact: true }).click();
     await detail.getByText('创建者', { exact: true }).click();
@@ -455,6 +466,7 @@ test('native CSL fields and ordered host names preserve raw authority across typ
     await expect
       .poll(async () => (await client.call('library.get', { sourceId: created.id })).metadata)
       .toEqual(expected);
+    expect((await client.call('library.get', { sourceId: created.id })).tags).toEqual(tags);
     const authority = await client.call('library.record', { libraryId, sourceId: created.id });
     expect(authority).toMatchObject({
       originals: [original],
@@ -659,6 +671,9 @@ test('manual typed fields, creators and calendar parts preserve library original
       (await client.call('library.record', { libraryId, sourceId: created.id })).citationKey,
     ).toEqual({ value: `Pinned${suffix}`, pinned: true });
     await detail.getByLabel('题录题名', { exact: true }).fill(`${title}-未保存`);
+    await detail.getByRole('button', { name: '重新读取题录', exact: true }).click();
+    await expect(detail.getByRole('button', { name: '保存题录更正', exact: true })).toBeDisabled();
+    await detail.getByRole('button', { name: '保留草稿', exact: true }).click();
     const current = await client.call('library.get', { sourceId: created.id });
     await client.call('library.update', {
       sourceId: current.id,

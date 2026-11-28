@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { CatalogSelection } from '../../apps/desktop/src/renderer/src/workbench/library/CatalogSelection.js';
+import { CatalogSelection } from '../../packages/library-ui/src/CatalogSelection.js';
 
 test('catalog selection keeps identities through reordering and removes absent rows', () => {
   const selection = new CatalogSelection();

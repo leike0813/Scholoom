@@ -595,6 +595,16 @@
       "consumes": []
     },
     {
+      "name": "library-ui",
+      "package": "@scholoom/library-ui",
+      "root": "packages/library-ui",
+      "sourceRoot": "src",
+      "allows": ["@scholoom/protocol"],
+      "systemAdapters": [],
+      "provides": [],
+      "consumes": []
+    },
+    {
       "name": "desktop",
       "package": "@scholoom/desktop",
       "root": "apps/desktop",
@@ -605,6 +615,9 @@
         "@scholoom/client",
         "@scholoom/editor-ui",
         "@scholoom/kernel",
+        "@scholoom/library-ui",
+        "@scholoom/library-ui/styles.css",
+        "@scholoom/library-ui/workbench",
         "@scholoom/protocol",
         "@scholoom/workbench-shell",
         "@scholoom/workbench-shell/styles.css"

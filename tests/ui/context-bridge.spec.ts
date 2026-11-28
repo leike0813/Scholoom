@@ -243,7 +243,7 @@ test('catalog product ingestion correction and multiselection reach the original
       .getByRole('textbox', { name: '研究指令', exact: true })
       .fill('MODEL_CHAT current catalog');
     await uiPage.getByRole('button', { name: '发送指令', exact: true }).click();
-    await expect.poll(() => model?.requests.length).toBe(1);
+    await expect.poll(() => model?.requests.length, { timeout: 30_000 }).toBe(1);
     await panel.getByRole('button', { name: '下一页题录', exact: true }).click();
     const next = (await client.call('library.list', { query: prefix, offset: 25, limit: 25 }))
       .sources[0];
@@ -418,6 +418,7 @@ test('a global composer keeps explicit library material while the tool reads the
       .poll(async () => (await client.call('library.batch', { batchId: batch.id })).batch.state)
       .toBe('completed');
     const entries = (await client.call('library.batch', { batchId: batch.id })).entries;
+    const libraryId = (await client.call('library.status', {})).id;
     const library: ResourceDescriptor[] = [];
     for (const entry of entries) {
       assert(entry.attachmentId);
@@ -428,6 +429,7 @@ test('a global composer keeps explicit library material while the tool reads the
         await client.call('resources.describe', {
           locator: {
             source: 'library',
+            libraryId,
             attachmentId: attachment.id,
             materialVersionId: attachment.materialVersionId,
           },

@@ -99,6 +99,8 @@ export function packWorkspaceCandidate({
     ]);
     if (peerDependencies.react) {
       dependencyNames.add('@types/react');
+    }
+    if (peerDependencies['react-dom']) {
       dependencyNames.add('@types/react-dom');
     }
     for (const dependency of useBuilt ? [] : dependencyNames) {

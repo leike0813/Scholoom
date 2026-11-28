@@ -1,9 +1,9 @@
 import type { KernelClient } from '@scholoom/client';
+import { useLibraryRead } from '@scholoom/library-ui/workbench';
 import type { LibraryCollection } from '@scholoom/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { draftKey, readDraft, writeDraft } from '../drafts';
 import { CollectionDetailsEditor } from './CollectionDetailsEditor';
-import { useLibraryRead } from './useLibraryRead';
 
 interface NavigationProps {
   client: KernelClient;

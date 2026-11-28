@@ -3,7 +3,7 @@ import type { LibraryNote } from '@scholoom/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { draftKey, readDraft, writeDraft } from '../drafts';
 import { TrashActions } from './TrashActions';
-import { useLibraryRead as useRead } from './useLibraryRead';
+import { useLibraryRead as useRead } from '@scholoom/library-ui/workbench';
 
 const PAGE = 25;
 

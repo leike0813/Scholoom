@@ -1,4 +1,5 @@
 import type { KernelClient } from '@scholoom/client';
+import type { TrackDownload } from '@scholoom/library-ui/workbench';
 import type { LibraryAttachment, LibraryBatch } from '@scholoom/protocol';
 import { AttachmentsPanel } from '../AttachmentsPanel';
 
@@ -12,6 +13,7 @@ export function AttachmentsSection({
   tick,
   onBatch,
   onOpenResource,
+  trackDownload,
 }: {
   client: KernelClient;
   libraryId?: string | undefined;
@@ -22,6 +24,7 @@ export function AttachmentsSection({
   tick: number;
   onBatch: (batch: LibraryBatch) => void;
   onOpenResource?: ((material: LibraryAttachment) => void) | undefined;
+  trackDownload?: TrackDownload | undefined;
 }) {
   return (
     <div className="catalog-section" data-section="attachments" id="section-attachments">
@@ -36,6 +39,7 @@ export function AttachmentsSection({
         tick={tick}
         onBatch={onBatch}
         onOpenResource={onOpenResource}
+        trackDownload={trackDownload}
       />
     </div>
   );

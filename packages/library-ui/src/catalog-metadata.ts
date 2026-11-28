@@ -1,4 +1,4 @@
-import { type CslMetadata, catalogEditorNumericDate } from '@scholoom/protocol';
+import { type CslMetadata, catalogEditorNumericDate } from '@scholoom/protocol/library';
 
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);

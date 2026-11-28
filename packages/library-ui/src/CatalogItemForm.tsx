@@ -5,7 +5,7 @@ import {
   catalogEditorNumericDate,
   catalogEditorRoles,
   catalogEditorTypes,
-} from '@scholoom/protocol';
+} from '@scholoom/protocol/library';
 import { type Ref, useId, useState } from 'react';
 import {
   catalogDateCirca,
@@ -15,7 +15,7 @@ import {
   editCatalogField,
   moveCatalogCreator,
   removeCatalogDateEnd,
-} from './catalog-metadata';
+} from './catalog-metadata.js';
 
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -25,11 +25,13 @@ export function CatalogItemForm({
   onChange,
   prefix = '题录',
   titleRef,
+  disabled,
 }: {
   value: string;
   onChange: (value: string) => void;
   prefix?: string;
-  titleRef?: Ref<HTMLInputElement>;
+  titleRef?: Ref<HTMLInputElement> | undefined;
+  disabled?: boolean;
 }) {
   const formId = useId();
   const [dateModes, setDateModes] = useState<Record<string, 'literal' | 'parts'>>({});
@@ -59,7 +61,7 @@ export function CatalogItemForm({
     );
   };
   return (
-    <div className="ui-form">
+    <fieldset className="ui-form catalog-metadata-form" disabled={disabled}>
       <label>
         文献类型
         <select
@@ -403,6 +405,6 @@ export function CatalogItemForm({
           );
         })}
       </details>
-    </div>
+    </fieldset>
   );
 }

@@ -180,11 +180,12 @@ test('独立附件导入、批注、挂接与脱离保持原材料', async ({ ui
     const setTheme = async (theme: string) => {
       for (
         let i = 0;
-        i < 3 && (await uiPage.locator('html').getAttribute('data-theme')) !== theme;
+        i < 3 &&
+        (await uiPage.locator('[data-workbench-shell]').getAttribute('data-theme')) !== theme;
         i++
       )
         await uiPage.getByRole('button', { name: '切换主题', exact: true }).click();
-      await expect(uiPage.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(uiPage.locator('[data-workbench-shell]')).toHaveAttribute('data-theme', theme);
     };
     await setTheme('light');
     await uiPage.screenshot({ path: info.outputPath('standalone-attachments-light.png') });
@@ -577,7 +578,8 @@ test('人工更正附件名称、用途并移父，原会话与指令保持', as
     await uiPage.screenshot({ path: info.outputPath('attachment-details-light.png') });
     for (
       let i = 0;
-      i < 3 && (await uiPage.locator('html').getAttribute('data-theme')) !== 'dark';
+      i < 3 &&
+      (await uiPage.locator('[data-workbench-shell]').getAttribute('data-theme')) !== 'dark';
       i++
     )
       await uiPage.getByRole('button', { name: '切换主题', exact: true }).click();

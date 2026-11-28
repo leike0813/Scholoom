@@ -26,6 +26,7 @@ import { TaskList } from './tasks/TaskList';
 import { TaskPanel } from './tasks/TaskPanel';
 import { WorkbenchAgentPanel } from './WorkbenchAgentPanel';
 import '@scholoom/workbench-shell/styles.css';
+import '@scholoom/library-ui/styles.css';
 import './library/library.css';
 
 const THEME_ORDER: readonly ThemeMode[] = ['system', 'light', 'dark'];

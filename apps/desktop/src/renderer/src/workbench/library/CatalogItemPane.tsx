@@ -3,6 +3,7 @@
  * Sidenav + 滚动内容区 + 懒渲染
  */
 import type { KernelClient } from '@scholoom/client';
+import type { TrackDownload } from '@scholoom/library-ui/workbench';
 import type {
   LibraryAttachment,
   LibraryBatch,
@@ -27,6 +28,7 @@ interface CatalogItemPaneProps {
   tick: number;
   metadata: ReactNode;
   onBatch: (batch: LibraryBatch) => void;
+  trackDownload?: TrackDownload | undefined;
   onOpenResource?: ((material: LibraryAttachment) => void) | undefined;
   onOpenNote?: ((note: LibraryNote, libraryId: string) => void) | undefined;
   onOpenAnalysis?:
@@ -47,6 +49,7 @@ export function CatalogItemPane({
   tick,
   metadata,
   onBatch,
+  trackDownload,
   onOpenResource,
   onOpenNote,
   onOpenAnalysis,
@@ -108,6 +111,7 @@ export function CatalogItemPane({
           sourceId={entry.id}
           tick={tick}
           onBatch={onBatch}
+          trackDownload={trackDownload}
           onOpenResource={onOpenResource}
         />
         {libraryId ? (

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 
 export function useLibraryRead<T>(
-  key: string,
+  key: object | string,
   load: (() => Promise<T>) | undefined,
   tick = 0,
 ): { value: T | undefined; error: string } {
-  const [received, setReceived] = useState<{ key: string; value?: T; error?: string }>();
+  const [received, setReceived] = useState<{ key: object | string; value?: T; error?: string }>();
   const loader = useRef(load);
   loader.current = load;
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick invalidates this bounded read without clearing the current draft.
@@ -13,7 +13,8 @@ export function useLibraryRead<T>(
     const run = loader.current;
     if (!run) return;
     let active = true;
-    void run().then(
+    const result = async () => run();
+    void result().then(
       (value) => {
         if (active) setReceived({ key, value });
       },

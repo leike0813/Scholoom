@@ -88,6 +88,9 @@ importers:
       '@scholoom/kernel':
         specifier: workspace:*
         version: link:../kernel
+      '@scholoom/library-ui':
+        specifier: workspace:*
+        version: link:../../packages/library-ui
       '@scholoom/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -634,6 +637,19 @@ importers:
       '@types/better-sqlite3':
         specifier: 7.6.13
         version: 7.6.13
+
+  packages/library-ui:
+    dependencies:
+      '@scholoom/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+    devDependencies:
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      react:
+        specifier: 19.3.0
+        version: 19.3.0
 
   packages/material-reading:
     dependencies:

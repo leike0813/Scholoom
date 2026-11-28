@@ -2,9 +2,9 @@
  * 有界浏览库集合层级；只报告可用选择，不持有编辑器或整理草稿。
  */
 import type { KernelClient } from '@scholoom/client';
+import { useLibraryRead } from '@scholoom/library-ui/workbench';
 import type { LibraryCollection } from '@scholoom/protocol';
 import { useRef, useState } from 'react';
-import { useLibraryRead } from './useLibraryRead';
 
 const PAGE = 25;
 

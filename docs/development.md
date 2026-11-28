@@ -364,6 +364,14 @@ useStatusBarItem('reading', {
 
 基础摄取接受 CSL JSON。Scholoom 向同一提供者注入编辑器的格式转换端口及 Agent 批次授权核对，内核另行装配 `@scholoom/material-reading` 并保留工作台文件预览的独立生命周期。基础库依然维护同一库格式、迁移历史和全文索引一致性。未装配解析器时，显式 PDF／文档解析请求返回 `unavailable`。
 
+### 独立 React 界面接入
+
+React 宿主可从 `@scholoom/library-ui` 导入 `LibraryView`，并加载 `@scholoom/library-ui/styles.css`。传入稳定且各窗口不同的 `instanceScope`，以及由宿主绑定到一座库的 `channel`。默认在同一挂载区域展示当前题录详情，实例支持浅色、深色或跟随系统。Scholoom 经同一入口使用自己的草稿存储和右栏投影。
+
+通道的 `reads` 由 `@scholoom/protocol/library` 派生，包含 status、list、get、batch、attachments 和 readAttachment。可选 `writes` 逐项提供 ingest、update 和 importFiles。宿主将所属库变化订阅映射为刷新通知，并返回取消函数。换库时传入新通道，旧通道及在途操作保持原库归属。可信宿主负责库目录、允许摄取的文件来源及授权，通过 broker 显式选入 `libraryUpdateOperations` 和 `libraryUpdateHandlers` 后才提供更正；纯读取入口沿用 `libraryReadOperations`。产品的全文、阅读、引用、外链等行为由产品适配器装配。
+
+`pnpm library-ui:pack <空目录>` 构建版本相同的本地候选。安装和诊断入口覆盖样式及类型导出、隔离库批次回执、修订冲突和可读授权变化。见 [仓外双宿主夹具](../tests/fixtures/standalone-library-ui/README.md)。
+
 ### 独立文献库候选
 
 使用 Node 24 和 pnpm 11 运行 `pnpm library:pack <空输出目录>`。脚本在新的构建目录执行库、协议、平台和 broker 的现有构建，使用 npm 生成 tarball，并检查版本、声明、入口、许可、迁移 SQL 和原生程序执行权限。平台、架构和版本记录在输出的 `candidate.json`。Linux 原生候选需在目标 libc 上验证。旧库验证使用同一 profile 就地升级，启动迁移会保存独立的升级前数据库。

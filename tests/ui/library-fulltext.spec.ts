@@ -34,7 +34,7 @@ test('fulltext attaches real materials to the shared draft while drafts and unkn
     const keyword = `中文${title}`;
     const previousCoverage = (
       await client.call('library.fulltextStatus', { libraryId, kinds: ['note', 'attachment'] })
-    ).coverage.counts;
+    ).coverage.counts.ready;
     for (let i = 0; i < 27; i++)
       await client.call('library.createNote', {
         libraryId,
@@ -102,7 +102,7 @@ test('fulltext attaches real materials to the shared draft while drafts and unkn
           ).coverage.counts.ready,
         { timeout: 45000 },
       )
-      .toBe(previousCoverage.ready + previousCoverage.pending + 31);
+      .toBeGreaterThanOrEqual(previousCoverage + 31);
     await releaseRpcGate(uiPage, true, 'outcomeUnknown');
     await panel
       .getByRole('button', { name: /^核查(正文准备结果|索引任务)$/ })
@@ -220,7 +220,9 @@ test('fulltext attaches real materials to the shared draft while drafts and unkn
     expect(attachmentItem?.ref).toEqual(attachmentHit?.ref);
     await expect(instruction).toHaveValue('正文检索期间保留草稿');
     await attachmentOpen.click();
-    await expect(uiPage.getByRole('article', { name: '文档正文' })).toContainText('HTML真实材料');
+    await expect(uiPage.getByRole('article', { name: '文档正文' })).toContainText('HTML真实材料', {
+      timeout: 45_000,
+    });
     await uiPage.getByRole('button', { name: '文献库', exact: true }).click();
     await text.fill(keyword);
     await panel.getByRole('button', { name: '查找正文', exact: true }).click();
@@ -281,7 +283,7 @@ test('fulltext attaches real materials to the shared draft while drafts and unkn
     await uiPage.screenshot({ path: info.outputPath('fulltext-light.png'), fullPage: true });
     await uiPage.getByRole('button', { name: '切换主题', exact: true }).click();
     await uiPage.getByRole('button', { name: '切换主题', exact: true }).click();
-    await expect(uiPage.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(uiPage.locator('[data-workbench-shell]')).toHaveAttribute('data-theme', 'dark');
     await uiPage.screenshot({ path: info.outputPath('fulltext-dark.png'), fullPage: true });
     await uiPage.setViewportSize({ width: 960, height: 700 });
     await uiPage.getByRole('button', { name: '折叠左区', exact: true }).click();

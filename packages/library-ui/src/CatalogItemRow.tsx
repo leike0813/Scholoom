@@ -1,8 +1,8 @@
 /**
  * 条目行组件
  */
-import type { LibrarySource } from '@scholoom/protocol';
-import type { CatalogColumn } from './CatalogColumns';
+import type { LibrarySource } from '@scholoom/protocol/library';
+import type { CatalogColumn } from './CatalogColumns.js';
 
 interface CatalogItemRowProps {
   entry: LibrarySource;
@@ -28,19 +28,24 @@ export function CatalogItemRow({
     });
   };
 
-  const creators =
-    entry.metadata?.author && Array.isArray(entry.metadata.author)
-      ? entry.metadata.author
-          .map((a: any) => a.family || a.literal)
-          .filter(Boolean)
-          .join(', ')
-      : '';
+  const creators = Array.isArray(entry.metadata.author)
+    ? entry.metadata.author
+        .map((author: unknown) => {
+          if (!author || typeof author !== 'object') return '';
+          if ('family' in author && typeof author.family === 'string' && author.family)
+            return author.family;
+          return 'literal' in author && typeof author.literal === 'string' ? author.literal : '';
+        })
+        .filter(Boolean)
+        .join(', ')
+    : '';
 
   const issued = entry.metadata?.issued;
-  const date =
+  const dates =
     issued && typeof issued === 'object' && 'date-parts' in issued
-      ? ((issued['date-parts'] as any)?.[0]?.[0] ?? '')
-      : '';
+      ? issued['date-parts']
+      : undefined;
+  const date = Array.isArray(dates) && Array.isArray(dates[0]) ? (dates[0][0] ?? '') : '';
 
   const attachmentStatus =
     entry.attachmentState === 'recorded'

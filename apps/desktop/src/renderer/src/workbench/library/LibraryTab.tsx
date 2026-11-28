@@ -1,12 +1,23 @@
 import type { KernelClient } from '@scholoom/client';
+import { type LibraryChannel, type LibraryDrafts, LibraryView } from '@scholoom/library-ui';
+import {
+  CatalogIngest,
+  CatalogItemList,
+  MetadataEditor,
+  CATALOG_PAGE_SIZE as PAGE,
+  useCatalogDetail,
+  useCatalogNavigation,
+  useCatalogPage,
+  useCatalogSelection,
+  useDownloadFeedback,
+  useLibraryRead as useRead,
+} from '@scholoom/library-ui/workbench';
 import type {
   CatalogQuery,
   CatalogSelection as CatalogSelectionSnapshot,
-  CslMetadata,
   LibraryAttachment,
   LibraryBatch,
   LibraryNote,
-  LibraryOutputs,
   LibrarySearchInputs,
   LibraryStatus,
   ResourceRef,
@@ -14,51 +25,36 @@ import type {
   SearchReceipt,
 } from '@scholoom/protocol';
 import { checkCatalogQuery, validateLibrarySearch } from '@scholoom/protocol/library';
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AttachmentImport, AttachmentsPanel } from '../AttachmentsPanel';
 import { useContextContribution } from '../context-contributions';
 import { workbenchInstanceId } from '../context-drafts';
 import { draftKey, readDraft, subscribeDraft, writeDraft } from '../drafts';
 import { ConfirmAction } from '../shell/menu';
-import { CatalogItemForm } from './CatalogItemForm';
-import { CatalogItemList } from './CatalogItemList';
 import { CatalogItemPane } from './CatalogItemPane';
 import { CatalogOriginalActions } from './CatalogOriginalActions';
 import { CatalogSearchEditor } from './CatalogSearchEditor';
-import { CatalogSelection } from './CatalogSelection';
 import { CollectionNavigation } from './CollectionNavigation';
 import { FulltextSearch } from './FulltextSearch';
 import { LibraryCitationActions } from './LibraryCitationActions';
 import { LibraryOrganizationActions } from './LibraryOrganizationActions';
 import { LibraryToolbar } from './LibraryToolbar';
 import { type LibraryDetailsContribution, PublishLibraryDetails } from './library-details';
-import {
-  librarySaves,
-  readCatalogQuery,
-  readLibraryNavigation,
-  readLibrarySelection,
-} from './library-state';
+import { readCatalogQuery } from './library-state';
 import { ReadingSection } from './ReadingSection';
 import { RelatedItemsSection } from './RelatedItemsSection';
 import { SavedSearchNavigation } from './SavedSearchNavigation';
 import { TrashSection } from './TrashSection';
-import { useLibraryRead as useRead } from './useLibraryRead';
 
-const PAGE = 25;
+const workbenchDrafts: LibraryDrafts = {
+  read: readDraft,
+  write: writeDraft,
+  subscribe: subscribeDraft,
+};
 const UNFILED_QUERY: CatalogQuery = {
   version: 1,
   where: { field: 'collectionId', operator: 'exists', value: false },
 };
-/** 与协议 library.ingest.json 的上限一致；按字节核对多字节文本。 */
-const IMPORT_LIMIT = 262144;
 const BATCH_STATE: Record<LibraryBatch['state'], string> = {
   queued: '排队中',
   running: '处理中',
@@ -72,14 +68,6 @@ const ENTRY_STATE: Record<string, string> = {
   failed: '失败',
 };
 const EXCLUSION_REASON: Record<string, string> = { externalDependency: '外链未复制' };
-const IMPORT_FORMATS = {
-  csljson: 'CSL JSON',
-  bibtex: 'BibTeX',
-  ris: 'RIS',
-} as const;
-type ImportFormat = keyof typeof IMPORT_FORMATS;
-const importFormatOf = (value: string): ImportFormat =>
-  value === 'bibtex' || value === 'ris' ? value : 'csljson';
 /** 文件批次候选用文件名对应输入，题录批次用题名；不展开候选正文。 */
 const candidateLabel = (
   kind: LibraryBatch['kind'],
@@ -91,7 +79,6 @@ const candidateLabel = (
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : '操作未完成，请核对当前状态。';
-const bytesOf = (text: string): number => new TextEncoder().encode(text).length;
 
 interface LibraryTabProps {
   client: KernelClient;
@@ -108,37 +95,40 @@ interface LibraryTabProps {
 }
 
 export function LibraryTab(props: LibraryTabProps) {
-  const [revision, setRevision] = useState(0);
   const { client, enabled } = props;
-  const refresh = useCallback(() => setRevision((value) => value + 1), []);
-  useEffect(
-    () =>
-      client.subscribeChanges((change) => {
-        if (change.libraryChanged === true) refresh();
-      }),
-    [client, refresh],
-  );
-  const status = useRead<LibraryStatus>(
-    `status:${enabled}`,
-    enabled ? () => client.call('library.status', {}) : undefined,
-    revision,
-  );
-  if (!status.value)
-    return (
-      <section className="library-tab" aria-label="文献库">
-        <p role={status.error ? 'alert' : 'status'}>{status.error || '正在读取文献库…'}</p>
-      </section>
-    );
   const directory = client.getSnapshot().status?.dataDirectory ?? '';
-  const scope = draftKey(directory, workbenchInstanceId(), 'library', status.value.id);
+  const channel = useMemo<LibraryChannel>(
+    () => ({
+      reads: {
+        'library.status': (input) => client.call('library.status', input),
+        'library.list': (input) => client.call('library.list', input),
+        'library.get': (input) => client.call('library.get', input),
+        'library.batch': (input) => client.call('library.batch', input),
+        'library.attachments': (input) => client.call('library.attachments', input),
+        'library.readAttachment': (input) => client.call('library.readAttachment', input),
+      },
+      writes: {
+        'library.ingest': (input) => client.call('library.ingest', input),
+        'library.update': (input) => client.call('library.update', input),
+        'library.importFiles': (input) => client.call('library.importFiles', input),
+      },
+      subscribe: (refresh) =>
+        client.subscribeChanges((change) => {
+          if (change.libraryChanged === true) refresh();
+        }),
+    }),
+    [client],
+  );
+
   return (
-    <LibraryContents
-      key={scope}
-      {...props}
-      scope={scope}
-      status={{ value: status.value, error: status.error }}
-      revision={revision}
-      refresh={refresh}
+    <LibraryView
+      channel={channel}
+      enabled={enabled}
+      drafts={workbenchDrafts}
+      instanceScope={draftKey(directory, workbenchInstanceId(), 'library')}
+      render={(state) => (
+        <LibraryContents key={state.scope} {...props} {...state} channel={channel} />
+      )}
     />
   );
 }
@@ -151,11 +141,15 @@ function LibraryContents({
   onOpenNote,
   onOpenAnalysis,
   scope,
+  channel,
+  drafts,
   status,
   revision,
   refresh,
 }: LibraryTabProps & {
   scope: string;
+  channel: LibraryChannel;
+  drafts: LibraryDrafts;
   status: { value: LibraryStatus; error: string };
   revision: number;
   refresh: () => void;
@@ -176,18 +170,24 @@ function LibraryContents({
   const [destination, setDestination] = useState('');
   const [restored, setRestored] = useState('');
 
-  const [navigation] = useState(() => readLibraryNavigation(draftKey(scope, 'navigation')));
-  const [query, setQuery] = useState(navigation.query);
-  const [activeQuery, setActiveQuery] = useState(navigation.query.trim());
-  const [collectionFilter, setCollectionFilter] = useState(navigation.collectionId);
-  const [tagFilter, setTagFilter] = useState(navigation.tag);
+  const {
+    query,
+    setQuery,
+    activeQuery,
+    setActiveQuery,
+    collectionFilter,
+    setCollectionFilter,
+    tagFilter,
+    setTagFilter,
+    offsets,
+    setOffsets,
+    offset,
+  } = useCatalogNavigation(scope, drafts);
   const [collectionOffsets, setCollectionOffsets] = useState<number[]>([0]);
   const collectionOffset = collectionOffsets.at(-1) ?? 0;
-  const [offsets, setOffsets] = useState<number[]>(navigation.offsets);
   const [locatedId, setLocatedId] = useState('');
   const [listRound, setListRound] = useState(0);
   const locateToken = useRef(0);
-  const offset = offsets.at(-1) ?? 0;
   const [applied, setApplied] = useState<CatalogQuery | undefined>(() =>
     readCatalogQuery(draftKey(scope, 'applied-search')),
   );
@@ -258,8 +258,7 @@ function LibraryContents({
         String(offset),
         applied ? JSON.stringify(applied) : '',
       );
-  const selection = useMemo(() => new CatalogSelection(readLibrarySelection(rangeKey)), [rangeKey]);
-  const selected = useSyncExternalStore(selection.subscribe, selection.getSnapshot);
+  const { selection, selected } = useCatalogSelection(drafts, rangeKey);
   const selectedId = selected.primaryId ?? '';
   const manualForm = useRef<HTMLDetailsElement>(null);
   const managementId = useId();
@@ -267,11 +266,6 @@ function LibraryContents({
   const [managementOpen, setManagementOpen] = useState(false);
   const [independentAttachmentsOpen, setIndependentAttachmentsOpen] = useState(false);
   const titleInput = useRef<HTMLInputElement>(null);
-  const [editId, setEditId] = useState('');
-  const [editRevision, setEditRevision] = useState(0);
-  const [dirty, setDirty] = useState(false);
-  const savingKey = draftKey(scope, 'saving', selectedId);
-  const saving = useSyncExternalStore(librarySaves.subscribe, () => librarySaves.has(savingKey));
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -279,22 +273,9 @@ function LibraryContents({
       mounted.current = false;
     };
   }, []);
-  const [objectError, setObjectError] = useState('');
-  const [confirmReload, setConfirmReload] = useState(false);
-  const [metadataText, setMetadataText] = useState('');
-  const [tagsText, setTagsText] = useState('');
-  const [chosenCollections, setChosenCollections] = useState<readonly string[]>([]);
-  const [chosenRelated, setChosenRelated] = useState<readonly string[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyOffsets, setHistoryOffsets] = useState<number[]>([0]);
   const historyOffset = historyOffsets.at(-1) ?? 0;
-
-  const [newMetadataText, setNewMetadataText] = useState('{"title":""}');
-  const newMetadata = JSON.parse(newMetadataText) as CslMetadata;
-  const [version, setVersion] = useState('published');
-  const [importText, setImportText] = useState('');
-  const [importFormat, setImportFormat] = useState<ImportFormat>('csljson');
-  const [importVersion, setImportVersion] = useState('published');
 
   const [collectionName, setCollectionName] = useState('');
   const [parentId, setParentId] = useState('');
@@ -306,76 +287,16 @@ function LibraryContents({
   const entryOffset = entryOffsets.at(-1) ?? 0;
   const [poll, setPoll] = useState(0);
 
-  const importDraft = draftKey(scope, 'import');
-  const importFormatDraft = draftKey(scope, 'import-format');
-  const metadataDraft = useCallback(
-    (sourceId: string) => draftKey(scope, 'metadata', sourceId),
-    [scope],
-  );
-  const editSnapshot = JSON.stringify({
-    id: editId,
-    revision: editRevision,
-    metadataText,
-    tagsText,
-    chosenCollections,
-    chosenRelated,
-  });
-  const currentEdit = useRef({ id: editId, snapshot: editSnapshot });
-  currentEdit.current = { id: editId, snapshot: editSnapshot };
   const currentSelection = useRef(selectedId);
   const currentRange = useRef(rangeKey);
   if (currentSelection.current !== selectedId || currentRange.current !== rangeKey)
     locateToken.current++;
   currentSelection.current = selectedId;
   currentRange.current = rangeKey;
-  useEffect(
-    () =>
-      subscribeDraft(metadataDraft(selectedId), () => {
-        if (currentEdit.current.id !== selectedId) return;
-        const stored = readDraft(metadataDraft(selectedId));
-        if (!stored) {
-          setDirty(false);
-          return;
-        }
-        try {
-          const draft = JSON.parse(stored);
-          if (Number.isInteger(draft.revision))
-            setEditRevision((current) => Math.max(current, draft.revision));
-        } catch {
-          /* An invalid draft remains available for recovery. */
-        }
-      }),
-    [metadataDraft, selectedId],
-  );
-  useEffect(() => {
-    const key = draftKey(scope, 'error', selectedId);
-    setObjectError(readDraft(key));
-    setConfirmReload(false);
-    return subscribeDraft(key, () => setObjectError(readDraft(key)));
-  }, [scope, selectedId]);
-  useEffect(
-    () => selection.subscribe(() => writeDraft(rangeKey, JSON.stringify(selection.getSnapshot()))),
-    [selection, rangeKey],
-  );
-  useEffect(() => {
-    writeDraft(
-      draftKey(scope, 'navigation'),
-      JSON.stringify({ query, collectionId: collectionFilter, tag: tagFilter, offsets }),
-    );
-  }, [scope, query, collectionFilter, tagFilter, offsets]);
-
-  useEffect(() => {
-    setImportText(readDraft(importDraft));
-    setImportFormat(importFormatOf(readDraft(importFormatDraft)));
-  }, [importDraft, importFormatDraft]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setActiveQuery(query.trim()), query.trim() ? 150 : 0);
-    return () => clearTimeout(timer);
-  }, [query]);
 
   const readable = enabled && status.value?.read === true;
   const writable = enabled && status.value?.write === true;
+  const { trackDownload, downloadError } = useDownloadFeedback(readable);
 
   useEffect(() => {
     const value = status.value;
@@ -552,48 +473,44 @@ function LibraryContents({
     }
   };
 
-  const listRead = useRead<LibraryOutputs['library.list'] & { libraryRevision?: number }>(
-    `list:${readable}:${listRound}:${locatedId}:${offset}:${activeQuery}:${collectionFilter}:${tagFilter}:${applied ? `${revision}:${JSON.stringify(applied)}` : ''}`,
-    readable
-      ? () =>
-          locatedId
-            ? (async () => {
-                if ((await client.call('library.status', {})).id !== status.value.id)
-                  throw new Error('文献库已变化，请重新核查来源。');
-                const source = await client.call('library.get', { sourceId: locatedId });
-                if ((await client.call('library.status', {})).id !== status.value.id)
-                  throw new Error('文献库已变化，请重新核查来源。');
-                return { sources: [source] };
-              })()
-            : applied
-              ? (async () => {
-                  let observed = queryRevision.current;
-                  if (offset > 0 && observed === undefined) {
-                    const current = await client.call('library.status', {});
-                    if (current.id !== status.value.id)
-                      throw new Error('文献库已变化，请重新核查来源。');
-                    observed = current.revision;
-                  }
-                  return client.call('library.search', {
-                    libraryId: status.value.id,
-                    definition: applied,
-                    offset,
-                    limit: PAGE,
-                    ...(offset > 0 && observed !== undefined
-                      ? { observedLibraryRevision: observed }
-                      : {}),
-                  });
-                })()
-              : client.call('library.list', {
-                  offset,
-                  limit: PAGE,
-                  ...(activeQuery ? { query: activeQuery } : {}),
-                  ...(collectionFilter ? { collectionId: collectionFilter } : {}),
-                  ...(tagFilter.trim() ? { tag: tagFilter.trim() } : {}),
-                })
-      : undefined,
+  const listRead = useCatalogPage({
+    reads: channel.reads,
+    rangeKey: draftKey(rangeKey, String(listRound), applied ? String(revision) : ''),
+    readable,
+    offset,
+    query: activeQuery,
+    collectionId: collectionFilter,
+    tag: tagFilter.trim(),
     revision,
-  );
+    loadPage: locatedId
+      ? async () => {
+          if ((await client.call('library.status', {})).id !== status.value.id)
+            throw new Error('文献库已变化，请重新核查来源。');
+          const source = await channel.reads['library.get']({ sourceId: locatedId });
+          if ((await client.call('library.status', {})).id !== status.value.id)
+            throw new Error('文献库已变化，请重新核查来源。');
+          return { sources: [source] };
+        }
+      : applied
+        ? async () => {
+            let observed = queryRevision.current;
+            if (offset > 0 && observed === undefined) {
+              const current = await client.call('library.status', {});
+              if (current.id !== status.value.id) throw new Error('文献库已变化，请重新核查来源。');
+              observed = current.revision;
+            }
+            return client.call('library.search', {
+              libraryId: status.value.id,
+              definition: applied,
+              offset,
+              limit: PAGE,
+              ...(offset > 0 && observed !== undefined
+                ? { observedLibraryRevision: observed }
+                : {}),
+            });
+          }
+        : undefined,
+  });
   if (listRead.value?.libraryRevision !== undefined)
     queryRevision.current = listRead.value.libraryRevision;
   const sources =
@@ -674,13 +591,7 @@ function LibraryContents({
   }, [readable, listRead.value, locatedId, applied, activeQuery, query, selection, sources]);
   const visibleSelectedId = sources.some((source) => source.id === selectedId) ? selectedId : '';
 
-  const detailRead = useRead(
-    `get:${readable}:${visibleSelectedId}`,
-    readable && visibleSelectedId
-      ? () => client.call('library.get', { sourceId: visibleSelectedId })
-      : undefined,
-    revision,
-  );
+  const detailRead = useCatalogDetail(channel.reads, readable, visibleSelectedId, revision);
   const detail = readable ? detailRead.value : undefined;
 
   const historyRead = useRead(
@@ -727,67 +638,6 @@ function LibraryContents({
     return () => clearTimeout(timer);
   }, [batch]);
 
-  // 草稿只在切换条目或显式重读时替换，库范围刷新不覆盖未保存的更正。
-  useEffect(() => {
-    if (!detail) return;
-    if (detail.id === editId && (dirty || detail.revision <= editRevision)) return;
-    let saved:
-      | {
-          revision: number;
-          metadataText: string;
-          tagsText: string;
-          chosenCollections: string[];
-          chosenRelated: string[];
-        }
-      | undefined;
-    try {
-      const value = JSON.parse(readDraft(metadataDraft(detail.id)) || 'null');
-      if (
-        value &&
-        Number.isInteger(value.revision) &&
-        typeof value.metadataText === 'string' &&
-        typeof value.tagsText === 'string' &&
-        [value.chosenCollections, value.chosenRelated].every(
-          (ids) => Array.isArray(ids) && ids.every((id) => typeof id === 'string'),
-        )
-      )
-        saved = value;
-    } catch {
-      /* Keep the authoritative record readable if local storage was edited. */
-    }
-    setEditId(detail.id);
-    setEditRevision(saved?.revision ?? detail.revision);
-    setDirty(!!saved);
-    setMetadataText(saved?.metadataText ?? JSON.stringify(detail.metadata, null, 2));
-    setTagsText(saved?.tagsText ?? detail.tags.join(', '));
-    setChosenCollections(saved?.chosenCollections ?? [...detail.collectionIds]);
-    setChosenRelated(saved?.chosenRelated ?? [...detail.relatedIds]);
-  }, [detail, dirty, editId, editRevision, metadataDraft]);
-
-  useEffect(() => {
-    if (dirty && editId === selectedId)
-      writeDraft(
-        metadataDraft(editId),
-        JSON.stringify({
-          revision: editRevision,
-          metadataText,
-          tagsText,
-          chosenCollections,
-          chosenRelated,
-        }),
-      );
-  }, [
-    dirty,
-    editId,
-    selectedId,
-    editRevision,
-    metadataText,
-    tagsText,
-    chosenCollections,
-    chosenRelated,
-    metadataDraft,
-  ]);
-
   const navigateRelated = async (sourceId: string) => {
     const token = ++locateToken.current;
     const origin = selectedId;
@@ -817,47 +667,6 @@ function LibraryContents({
     refresh();
   };
 
-  const ingest = async (
-    json: string,
-    batchVersion: string,
-    origin: string,
-    format?: ImportFormat,
-  ) => {
-    if (bytesOf(json) > IMPORT_LIMIT) throw new Error('题录输入超过 256KiB 上限。');
-    applyBatch(
-      await client.call('library.ingest', {
-        batchId: crypto.randomUUID(),
-        json,
-        version: batchVersion,
-        origin,
-        ...(format ? { format } : {}),
-      }),
-    );
-  };
-
-  const createRecord = () =>
-    run(async () => {
-      const metadata = { ...newMetadata, title: newMetadata.title.trim() };
-      await ingest(JSON.stringify([metadata]), version.trim(), 'workbench-manual');
-      setNewMetadataText('{"title":""}');
-    });
-
-  const importRecords = () =>
-    run(() => ingest(importText, importVersion.trim(), 'workbench-import', importFormat));
-
-  const selectFile = (input: HTMLInputElement) => {
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    void run(async () => {
-      if (file.size > IMPORT_LIMIT) throw new Error('所选文件超过 256KiB 上限。');
-      const text = await file.text();
-      if (bytesOf(text) > IMPORT_LIMIT) throw new Error('所选文件超过 256KiB 上限。');
-      setImportText(text);
-      writeDraft(importDraft, text);
-    });
-  };
-
   const createCollection = () =>
     run(async () => {
       await client.call('library.saveCollection', {
@@ -867,81 +676,6 @@ function LibraryContents({
       setCollectionName('');
       refresh();
     });
-
-  const saveDetail = async () => {
-    if (!detail || saving) return;
-    if (librarySaves.has(savingKey)) return;
-    librarySaves.set(savingKey, true);
-    const errorKey = draftKey(scope, 'error', detail.id);
-    writeDraft(errorKey, '');
-    setObjectError('');
-    try {
-      const submitted = currentEdit.current;
-      let metadata: CslMetadata;
-      try {
-        metadata = JSON.parse(metadataText) as CslMetadata;
-      } catch {
-        throw new Error('题录草稿格式无效，草稿已保留；请重新读取题录后继续。');
-      }
-      const updated = await client.call('library.update', {
-        sourceId: detail.id,
-        revision: editRevision,
-        metadata,
-        tags: [
-          ...new Set(
-            tagsText
-              .split(',')
-              .map((tag) => tag.trim())
-              .filter(Boolean),
-          ),
-        ],
-        collectionIds: [...chosenCollections],
-        relatedIds: [...chosenRelated],
-      });
-      const key = metadataDraft(detail.id);
-      try {
-        const draft = JSON.parse(readDraft(key) || 'null');
-        if (draft?.revision === editRevision) {
-          const same =
-            draft.metadataText === metadataText &&
-            draft.tagsText === tagsText &&
-            JSON.stringify(draft.chosenCollections) === JSON.stringify(chosenCollections) &&
-            JSON.stringify(draft.chosenRelated) === JSON.stringify(chosenRelated);
-          writeDraft(key, same ? '' : JSON.stringify({ ...draft, revision: updated.revision }));
-        }
-      } catch {
-        /* Preserve an unreadable local draft for explicit recovery. */
-      }
-      if (
-        mounted.current &&
-        currentSelection.current === detail.id &&
-        currentEdit.current.id === detail.id
-      ) {
-        setEditRevision((current) => (current === editRevision ? updated.revision : current));
-        if (currentEdit.current.snapshot === submitted.snapshot) {
-          setDirty(false);
-        }
-      }
-      refresh();
-    } catch (reason) {
-      const message = messageOf(reason);
-      writeDraft(errorKey, message);
-      if (mounted.current && currentSelection.current === detail.id) setObjectError(message);
-    } finally {
-      librarySaves.set(savingKey, false);
-    }
-  };
-
-  const reloadDetail = () => {
-    if (!detail) return;
-    writeDraft(metadataDraft(detail.id), '');
-    setEditRevision(0);
-    setDirty(false);
-    setConfirmReload(false);
-    writeDraft(draftKey(scope, 'error', detail.id), '');
-    setObjectError('');
-    refresh();
-  };
 
   const resumeBatch = () =>
     run(async () => {
@@ -957,6 +691,7 @@ function LibraryContents({
       {[
         ...new Set([
           error,
+          downloadError,
           status.error,
           collectionsRead.error,
           detailRead.error,
@@ -1117,6 +852,7 @@ function LibraryContents({
               tick={revision}
               onBatch={applyBatch}
               onOpenResource={onOpenResource}
+              trackDownload={trackDownload}
             />
           ) : null}
         </details>
@@ -1405,108 +1141,20 @@ function LibraryContents({
           </fieldset>
 
           <fieldset className="project-controls" disabled={!enabled}>
-            <details ref={manualForm}>
-              <summary>手动建项</summary>
-              <CatalogItemForm
-                value={newMetadataText}
-                onChange={setNewMetadataText}
-                prefix=""
+            {channel.writes?.['library.ingest'] ? (
+              <CatalogIngest
+                ingest={channel.writes['library.ingest']}
+                scope={scope}
+                drafts={drafts}
+                writable={writable}
+                manualForm={manualForm}
                 titleRef={titleInput}
+                formats={['bibtex', 'ris']}
+                legacyDraft={() => readDraft(draftKey(directory, 'library', 'import'))}
+                onBatch={applyBatch}
+                onError={setError}
               />
-              <label>
-                版本标签
-                <input
-                  aria-label="版本标签"
-                  value={version}
-                  onChange={(event) => setVersion(event.target.value)}
-                />
-              </label>
-              <p>未知发表版本填 unspecified，不参与自动去重。</p>
-              <button
-                type="button"
-                className="btn"
-                disabled={!writable || !newMetadata.title.trim()}
-                onClick={() => void createRecord()}
-              >
-                创建题录
-              </button>
-            </details>
-
-            <details>
-              <summary>{importFormat === 'csljson' ? 'CSL JSON 导入' : '书目格式导入'}</summary>
-              {!importText && readDraft(draftKey(directory, 'library', 'import')) && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    if (readDraft(importDraft)) return;
-                    const legacy = readDraft(draftKey(directory, 'library', 'import'));
-                    writeDraft(importDraft, legacy);
-                    setImportText(legacy);
-                  }}
-                >
-                  恢复旧导入草稿
-                </button>
-              )}
-              <label>
-                输入格式
-                <select
-                  aria-label="书目输入格式"
-                  value={importFormat}
-                  onChange={(event) => {
-                    const next = importFormatOf(event.target.value);
-                    setImportFormat(next);
-                    writeDraft(importFormatDraft, next);
-                  }}
-                >
-                  {Object.entries(IMPORT_FORMATS).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {IMPORT_FORMATS[importFormat]} 文本
-                <textarea
-                  className="composer-input"
-                  aria-label={`${IMPORT_FORMATS[importFormat]} 文本`}
-                  rows={8}
-                  spellCheck={false}
-                  value={importText}
-                  onChange={(event) => {
-                    setImportText(event.target.value);
-                    writeDraft(importDraft, event.target.value);
-                  }}
-                />
-              </label>
-              <label>
-                选择本机文件
-                <input
-                  type="file"
-                  accept="application/json,.json,.bib,.bibtex,.ris,application/x-bibtex,text/plain"
-                  aria-label={`选择 ${IMPORT_FORMATS[importFormat]} 文件`}
-                  onChange={(event) => selectFile(event.currentTarget)}
-                />
-              </label>
-              <label>
-                导入版本标签
-                <input
-                  aria-label="导入版本标签"
-                  value={importVersion}
-                  onChange={(event) => setImportVersion(event.target.value)}
-                />
-              </label>
-              <p>上限 256KiB／1000 条；选择文件只读取你选中的书目文本。</p>
-              <button
-                type="button"
-                className="btn"
-                disabled={!writable || !importText.trim()}
-                onClick={() => void importRecords()}
-              >
-                导入批次
-              </button>
-            </details>
+            ) : null}
 
             <details>
               <summary>集合</summary>
@@ -1793,6 +1441,7 @@ function LibraryContents({
               selection={selection}
               scope={scope}
               rangeKey={rangeKey}
+              drafts={drafts}
             />
           </div>
           <PublishLibraryDetails contribution={details}>
@@ -1810,202 +1459,124 @@ function LibraryContents({
                 tick={revision}
                 onBatch={applyBatch}
                 onOpenResource={onOpenResource}
+                trackDownload={trackDownload}
                 onOpenNote={onOpenNote}
                 onOpenAnalysis={onOpenAnalysis}
                 metadata={
-                  <div className="catalog-section" id="section-metadata">
-                    {detail ? (
-                      <p>
-                        版本 {detail.version} · 更新于 {detail.updatedAt}
-                      </p>
-                    ) : (
-                      <p className="empty-hint">正在读取题录…</p>
-                    )}
-                    {detail ? (
-                      <fieldset className="project-controls" disabled={!enabled}>
-                        {objectError && (
-                          <p className="business-error" role="alert">
-                            {objectError}
-                          </p>
-                        )}
-                        {!dirty &&
-                          readDraft(draftKey(directory, 'library', 'metadata', detail.id)) && (
+                  detail ? (
+                    <MetadataEditor
+                      key={detail.id}
+                      detail={detail}
+                      scope={scope}
+                      drafts={drafts}
+                      enabled={enabled}
+                      readable={readable}
+                      writable={writable}
+                      update={channel.writes?.['library.update']}
+                      refresh={refresh}
+                      exportCsl
+                      legacyDraft={() =>
+                        readDraft(draftKey(directory, 'library', 'metadata', detail.id))
+                      }
+                      organization={({
+                        collectionIds,
+                        relatedIds,
+                        changeCollections,
+                        changeRelated,
+                      }) => (
+                        <>
+                          <fieldset>
+                            <legend>集合</legend>
+                            {collections.map((collection) => (
+                              <label key={collection.id}>
+                                <input
+                                  type="checkbox"
+                                  checked={collectionIds.includes(collection.id)}
+                                  onChange={() =>
+                                    changeCollections(toggled(collectionIds, collection.id))
+                                  }
+                                />
+                                集合 {collection.name}
+                              </label>
+                            ))}
+                          </fieldset>
+                          <RelatedItemsSection
+                            key={`${status.value.id}:${detail.id}`}
+                            client={client}
+                            libraryId={status.value.id}
+                            source={detail}
+                            chosenIds={relatedIds}
+                            revision={revision}
+                            readable={readable}
+                            writable={writable}
+                            onChange={changeRelated}
+                            onNavigate={navigateRelated}
+                          />
+                        </>
+                      )}
+                      actions={
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={!readable}
+                          onClick={() => setHistoryOpen((value) => !value)}
+                        >
+                          {historyOpen ? '收起历史' : '查看历史'}
+                        </button>
+                      }
+                    >
+                      <CatalogOriginalActions
+                        key={detail.id}
+                        client={client}
+                        scope={scope}
+                        libraryId={status.value.id}
+                        sourceId={detail.id}
+                        revision={detail.revision}
+                        single={catalogSelection.items.length === 1}
+                        readable={readable}
+                        writable={writable}
+                        onCommitted={refresh}
+                      />
+                      {historyOpen ? (
+                        <>
+                          {historyRead.error ? (
+                            <p className="business-error" role="alert">
+                              {historyRead.error}
+                            </p>
+                          ) : null}
+                          <ul>
+                            {(historyRead.value?.sources ?? []).map((snapshot) => (
+                              <li key={snapshot.revision}>
+                                {snapshot.metadata.title} · {snapshot.updatedAt}
+                              </li>
+                            ))}
+                          </ul>
+                          <div className="file-view-controls">
                             <button
                               type="button"
                               className="btn"
+                              disabled={!readable || historyOffsets.length < 2}
+                              onClick={() => setHistoryOffsets((current) => current.slice(0, -1))}
+                            >
+                              上一页历史
+                            </button>
+                            <button
+                              type="button"
+                              className="btn"
+                              disabled={!readable || historyRead.value?.nextOffset === undefined}
                               onClick={() => {
-                                if (readDraft(metadataDraft(detail.id))) return;
-                                writeDraft(
-                                  metadataDraft(detail.id),
-                                  readDraft(draftKey(directory, 'library', 'metadata', detail.id)),
-                                );
-                                setEditRevision(0);
-                                refresh();
+                                const next = historyRead.value?.nextOffset;
+                                if (next !== undefined)
+                                  setHistoryOffsets((current) => [...current, next]);
                               }}
                             >
-                              恢复旧题录草稿
-                            </button>
-                          )}
-                        <CatalogItemForm
-                          key={`metadata:${detail.id}`}
-                          value={metadataText}
-                          onChange={(value) => {
-                            setMetadataText(value);
-                            setDirty(true);
-                          }}
-                        />
-                        <details>
-                          <summary>CSL JSON 导出（交换格式）</summary>
-                          <label>
-                            CSL JSON 导出
-                            <textarea
-                              className="composer-input"
-                              aria-label="题录 CSL JSON"
-                              rows={10}
-                              spellCheck={false}
-                              readOnly
-                              value={metadataText}
-                            />
-                          </label>
-                        </details>
-                        <label id="section-tags">
-                          标签
-                          <input
-                            aria-label="题录标签"
-                            value={tagsText}
-                            onChange={(event) => {
-                              setTagsText(event.target.value);
-                              setDirty(true);
-                            }}
-                          />
-                        </label>
-                        <fieldset>
-                          <legend>集合</legend>
-                          {collections.map((collection) => (
-                            <label key={collection.id}>
-                              <input
-                                type="checkbox"
-                                checked={chosenCollections.includes(collection.id)}
-                                onChange={() => {
-                                  setChosenCollections((current) =>
-                                    toggled(current, collection.id),
-                                  );
-                                  setDirty(true);
-                                }}
-                              />
-                              集合 {collection.name}
-                            </label>
-                          ))}
-                        </fieldset>
-                        <RelatedItemsSection
-                          key={`${status.value.id}:${detail.id}`}
-                          client={client}
-                          libraryId={status.value.id}
-                          source={detail}
-                          chosenIds={editId === detail.id ? chosenRelated : detail.relatedIds}
-                          revision={revision}
-                          readable={readable}
-                          writable={writable}
-                          onChange={(ids) => {
-                            setChosenRelated(ids);
-                            setDirty(true);
-                          }}
-                          onNavigate={navigateRelated}
-                        />
-                        <div className="file-view-controls">
-                          <button
-                            type="button"
-                            className="btn"
-                            disabled={!writable || saving}
-                            onClick={() => void saveDetail()}
-                          >
-                            保存题录更正
-                          </button>
-                          <button
-                            type="button"
-                            className="btn"
-                            disabled={!readable || saving}
-                            onClick={() => (dirty ? setConfirmReload(true) : reloadDetail())}
-                          >
-                            重新读取题录
-                          </button>
-                          <button
-                            type="button"
-                            className="btn"
-                            disabled={!readable}
-                            onClick={() => setHistoryOpen((value) => !value)}
-                          >
-                            {historyOpen ? '收起历史' : '查看历史'}
-                          </button>
-                        </div>
-                        {confirmReload && (
-                          <div role="alertdialog" aria-label="确认丢弃题录草稿">
-                            <p>重新读取会丢弃当前更正。</p>
-                            <button type="button" className="btn" onClick={reloadDetail}>
-                              丢弃并重新读取
-                            </button>
-                            <button
-                              type="button"
-                              className="btn"
-                              onClick={() => setConfirmReload(false)}
-                            >
-                              保留草稿
+                              下一页历史
                             </button>
                           </div>
-                        )}
-                        <CatalogOriginalActions
-                          key={detail.id}
-                          client={client}
-                          scope={scope}
-                          libraryId={status.value.id}
-                          sourceId={detail.id}
-                          revision={detail.revision}
-                          single={catalogSelection.items.length === 1}
-                          readable={readable}
-                          writable={writable}
-                          onCommitted={refresh}
-                        />
-                        {historyOpen ? (
-                          <>
-                            {historyRead.error ? (
-                              <p className="business-error" role="alert">
-                                {historyRead.error}
-                              </p>
-                            ) : null}
-                            <ul>
-                              {(historyRead.value?.sources ?? []).map((snapshot) => (
-                                <li key={snapshot.revision}>
-                                  {snapshot.metadata.title} · {snapshot.updatedAt}
-                                </li>
-                              ))}
-                            </ul>
-                            <div className="file-view-controls">
-                              <button
-                                type="button"
-                                className="btn"
-                                disabled={!readable || historyOffsets.length < 2}
-                                onClick={() => setHistoryOffsets((current) => current.slice(0, -1))}
-                              >
-                                上一页历史
-                              </button>
-                              <button
-                                type="button"
-                                className="btn"
-                                disabled={!readable || historyRead.value?.nextOffset === undefined}
-                                onClick={() => {
-                                  const next = historyRead.value?.nextOffset;
-                                  if (next !== undefined)
-                                    setHistoryOffsets((current) => [...current, next]);
-                                }}
-                              >
-                                下一页历史
-                              </button>
-                            </div>
-                          </>
-                        ) : null}
-                      </fieldset>
-                    ) : null}
-                  </div>
+                        </>
+                      ) : null}
+                    </MetadataEditor>
+                  ) : null
                 }
               />
             </div>

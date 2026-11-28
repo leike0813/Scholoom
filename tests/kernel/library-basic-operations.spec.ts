@@ -14,12 +14,20 @@ import {
   libraryGrantHandlers,
   libraryGrantOperations,
   libraryReadOperations,
+  type UpdateLibraryInputs,
+  type UpdateLibraryOutputs,
+  libraryUpdateHandlers,
+  libraryUpdateOperations,
 } from '../../packages/library/dist/node.js';
 
 test('standalone host bounds operation scopes and can reopen confirmed imports', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-library-consumer-'));
   const profile = join(root, 'profile');
-  const contracts = { ...libraryBasicOperations, ...libraryGrantOperations };
+  const contracts = {
+    ...libraryBasicOperations,
+    ...libraryGrantOperations,
+    ...libraryUpdateOperations,
+  };
   const context = {
     moduleId: 'consumer',
     principal: { kind: 'human', id: 'local' },
@@ -27,9 +35,14 @@ test('standalone host bounds operation scopes and can reopen confirmed imports',
   } as const;
   let catalog = new LiteratureCatalog(profile, () => {});
   const ports = () => {
-    const broker = new Broker<typeof contracts, BasicLibraryInputs, BasicLibraryOutputs>(contracts);
+    const broker = new Broker<
+      typeof contracts,
+      BasicLibraryInputs & UpdateLibraryInputs,
+      BasicLibraryOutputs & UpdateLibraryOutputs
+    >(contracts);
     broker.register<keyof typeof libraryBasicOperations>('library', libraryBasicHandlers(catalog));
     broker.register<'library.grant'>('library-admin', libraryGrantHandlers(catalog));
+    broker.register<keyof typeof libraryUpdateOperations>('library', libraryUpdateHandlers(catalog));
     return {
       read: broker.consumer(
         context,
@@ -37,19 +50,28 @@ test('standalone host bounds operation scopes and can reopen confirmed imports',
       ),
       write: broker.consumer(context, ['library.ingest', 'library.importFiles']),
       admin: broker.consumer(context, ['library.grant']),
+      update: broker.consumer(context, ['library.update']),
     };
   };
   const grants = { read: true, write: true, send: false, autoBackup: false };
   const input = {
     batchId: randomUUID(),
     format: 'csljson',
-    json: JSON.stringify({ title: 'Independent evidence' }),
+    json: JSON.stringify([
+      { title: 'Independent evidence' },
+      {
+        title: 'Related evidence',
+        type: 'article-journal',
+        author: [{ family: 'Doe', given: 'Ada' }],
+        issued: { 'date-parts': [[2024]] },
+      },
+    ]),
     origin: 'fixture',
     version: 'unspecified',
   } as const;
   try {
     await catalog.initialize();
-    const { read, write, admin } = ports();
+    const { read, write, admin, update } = ports();
     const { id: libraryId } = await read.call('library.status', {});
     const batch = (batchId: string) => read.call('library.batch', { batchId });
     await expect(write.call('library.ingest', input)).rejects.toMatchObject({
@@ -77,9 +99,49 @@ test('standalone host bounds operation scopes and can reopen confirmed imports',
     const { entries } = await batch(input.batchId);
     const sourceId = entries[0]?.sourceId;
     assert(sourceId);
+    const relatedId = entries[1]?.sourceId;
+    assert(relatedId);
     await expect(write.call('library.ingest', input)).resolves.toMatchObject({
       id: input.batchId,
       state: 'completed',
+    });
+    // The correction handler is selected on its own: it carries the record's revision
+    // and keeps the fields the caller did not edit when the full update is submitted.
+    const collection = catalog.saveCollection({ name: 'Evidence' });
+    const related = await read.call('library.get', { sourceId: relatedId });
+    const correction = {
+      sourceId: relatedId,
+      revision: related.revision,
+      metadata: { ...related.metadata, title: 'Corrected evidence' },
+      tags: ['review'],
+      collectionIds: [collection.id],
+      relatedIds: [sourceId],
+    };
+    await expect(update.call('library.update', correction)).resolves.toMatchObject({
+      id: relatedId,
+      revision: related.revision + 1,
+      metadata: {
+        title: 'Corrected evidence',
+        type: 'article-journal',
+        author: [{ family: 'Doe', given: 'Ada' }],
+        issued: { 'date-parts': [[2024]] },
+      },
+      tags: ['review'],
+      collectionIds: [collection.id],
+      relatedIds: [sourceId],
+    });
+    // A competing correction still holding the previous revision is refused.
+    await expect(update.call('library.update', correction)).rejects.toMatchObject({
+      code: 'contentChanged',
+    });
+    // The read and the basic write scope keep their own bounds.
+    // @ts-expect-error A JavaScript caller can still try a correction through a typed read port.
+    await expect(read.call('library.update', correction)).rejects.toMatchObject({
+      code: 'permissionDenied',
+    });
+    // @ts-expect-error The basic write port does not carry correction authority.
+    await expect(write.call('library.update', correction)).rejects.toMatchObject({
+      code: 'permissionDenied',
     });
     const file = join(root, 'evidence.html');
     const bytes = Buffer.from('<p>Evidence</p>'.repeat(20000));
@@ -114,6 +176,13 @@ test('standalone host bounds operation scopes and can reopen confirmed imports',
       id: sourceId,
       metadata: { title: 'Independent evidence' },
     });
+    await expect(reopened.read.call('library.get', { sourceId: relatedId })).resolves.toMatchObject({
+      id: relatedId,
+      metadata: { title: 'Corrected evidence' },
+      tags: ['review'],
+      collectionIds: [collection.id],
+      relatedIds: [sourceId],
+    });
     await expect(
       reopened.read.call('library.batch', { batchId: importInput.batchId }),
     ).resolves.toMatchObject({ batch: { state: 'completed' } });
@@ -138,6 +207,17 @@ test('standalone host bounds operation scopes and can reopen confirmed imports',
     await expect(reopened.write.call('library.ingest', input)).rejects.toMatchObject({
       code: 'permissionDenied',
     });
+    const revoked = await reopened.read.call('library.get', { sourceId: relatedId });
+    await expect(
+      reopened.update.call('library.update', {
+        sourceId: relatedId,
+        revision: revoked.revision,
+        metadata: revoked.metadata,
+        tags: revoked.tags,
+        collectionIds: revoked.collectionIds,
+        relatedIds: revoked.relatedIds,
+      }),
+    ).rejects.toMatchObject({ code: 'permissionDenied' });
   } finally {
     await catalog.close();
   }

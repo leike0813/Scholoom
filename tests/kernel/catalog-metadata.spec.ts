@@ -7,7 +7,7 @@ import {
   editCatalogField,
   moveCatalogCreator,
   removeCatalogDateEnd,
-} from '../../apps/desktop/src/renderer/src/workbench/library/catalog-metadata.js';
+} from '../../packages/library-ui/src/catalog-metadata.js';
 import {
   catalogEditorFields,
   catalogEditorRoles,

@@ -125,11 +125,12 @@ test('相关文献跨页整理与定位返回保留两端草稿和原列表', as
     for (const theme of ['light', 'dark']) {
       for (
         let i = 0;
-        i < 3 && (await uiPage.locator('html').getAttribute('data-theme')) !== theme;
+        i < 3 &&
+        (await uiPage.locator('[data-workbench-shell]').getAttribute('data-theme')) !== theme;
         i++
       )
         await uiPage.getByRole('button', { name: '切换主题', exact: true }).click();
-      await expect(uiPage.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(uiPage.locator('[data-workbench-shell]')).toHaveAttribute('data-theme', theme);
       await again
         .getByRole('button', { name: `定位相关文献 ${data.first.metadata.title}`, exact: true })
         .scrollIntoViewIfNeeded();

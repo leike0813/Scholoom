@@ -16,6 +16,7 @@ import {
   LiteratureCatalog,
   libraryBasicHandlers,
   libraryGrantHandlers,
+  libraryUpdateHandlers,
 } from '@scholoom/library/node';
 import { MaterialReading } from '@scholoom/material-reading';
 import { failure, ManagedNode, ProcessAdmission } from '@scholoom/platform/node';
@@ -594,6 +595,7 @@ export class ManualApplication {
         authorizeIngest: (context) => this.libraryBatchAuthorization(context),
       }),
     );
+    this.registerProjectHandlers('library-update', libraryUpdateHandlers(this.library));
     this.broker.register('library-admin', libraryGrantHandlers(this.library));
     this.broker.register('library-internal', {
       'library.acceptAnalysis': (input, context) => {
@@ -2091,6 +2093,7 @@ export class ManualApplication {
       | keyof EditorInputs
       | keyof ReturnType<typeof libraryBasicHandlers>
       | keyof ReturnType<typeof libraryGrantHandlers>
+      | keyof ReturnType<typeof libraryUpdateHandlers>
     >
   > = {
     'tasks.graphs': (input, context) =>
@@ -2455,9 +2458,6 @@ export class ManualApplication {
     },
     'library.resume': async (input, context) => {
       return this.library.resume(input.batchId, this.libraryBatchAuthorization(context));
-    },
-    'library.update': async (input) => {
-      return this.library.update(input);
     },
     'library.collections': (input, context) =>
       this.analysisRead(context, () => this.library.collections(input)),

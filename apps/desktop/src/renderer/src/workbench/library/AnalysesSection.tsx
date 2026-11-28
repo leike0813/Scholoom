@@ -1,8 +1,8 @@
 import type { KernelClient } from '@scholoom/client';
+import { useLibraryRead } from '@scholoom/library-ui/workbench';
 import type { AnalysisSourceStatus, AnalysisSummary, ResourceRef } from '@scholoom/protocol';
 import { useEffect, useId, useRef, useState } from 'react';
 import { analysisRoleLabels, modeLabels } from '../analysis-labels';
-import { useLibraryRead } from './useLibraryRead';
 
 type AnalysisRef = Extract<ResourceRef, { source: 'analysis' }>;
 type OpenAnalysis = (ref: AnalysisRef, stillCurrent: () => boolean) => Promise<void>;

@@ -1,8 +1,8 @@
 import type { KernelClient } from '@scholoom/client';
+import { useLibraryRead } from '@scholoom/library-ui/workbench';
 import type { TrashRecord, TrashTarget } from '@scholoom/protocol';
 import { useState } from 'react';
 import { PurgePendingAction, TrashRecordAction } from './TrashActions';
-import { useLibraryRead } from './useLibraryRead';
 
 const PAGE = 25;
 const dateFormat = new Intl.DateTimeFormat('zh-CN', {

@@ -8,7 +8,7 @@ import {
   editCatalogDatePart,
   editCatalogField,
   moveCatalogCreator,
-} from '../../apps/desktop/src/renderer/src/workbench/library/catalog-metadata.js';
+} from '../../packages/library-ui/src/catalog-metadata.js';
 import { LiteratureCatalog } from '../../packages/library/dist/node.js';
 import type { CslMetadata } from '../../packages/protocol/dist/library.js';
 import { validateLibrary } from '../../packages/protocol/dist/library.js';

@@ -1,5 +1,3 @@
-import { readDraft } from '../drafts';
-
 const defaults = [
   { id: 'title', label: '题名', width: 60, visible: true },
   { id: 'creators', label: '作者', width: 40, visible: true },
@@ -14,9 +12,9 @@ export type CatalogColumn = {
   visible: boolean;
 };
 
-export function readCatalogColumns(key: string): CatalogColumn[] {
+export function readCatalogColumns(text: string): CatalogColumn[] {
   try {
-    const saved = JSON.parse(readDraft(key)) as CatalogColumn[];
+    const saved = JSON.parse(text) as CatalogColumn[];
     if (
       Array.isArray(saved) &&
       saved.length === defaults.length &&

@@ -7,6 +7,10 @@ export {
   libraryGrantHandlers,
   libraryGrantOperations,
   libraryReadOperations,
+  type UpdateLibraryInputs,
+  type UpdateLibraryOutputs,
+  libraryUpdateHandlers,
+  libraryUpdateOperations,
 } from './basic-operations.js';
 export { LiteratureCatalog } from './catalog.js';
 export {

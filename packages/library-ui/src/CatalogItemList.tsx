@@ -1,7 +1,7 @@
 /**
  * 虚拟化条目列表
  */
-import type { LibrarySource } from '@scholoom/protocol';
+import type { LibrarySource } from '@scholoom/protocol/library';
 import {
   type CSSProperties,
   useCallback,
@@ -10,11 +10,11 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { draftKey, readDraft, writeDraft } from '../drafts';
-import { useVirtualizedList } from '../useVirtualizedList';
-import { CatalogColumns, readCatalogColumns } from './CatalogColumns';
-import { CatalogItemRow } from './CatalogItemRow';
-import type { CatalogSelection } from './CatalogSelection';
+import { CatalogColumns, readCatalogColumns } from './CatalogColumns.js';
+import { CatalogItemRow } from './CatalogItemRow.js';
+import type { CatalogSelection } from './CatalogSelection.js';
+import { draftKey, type LibraryDrafts } from './drafts.js';
+import { useVirtualizedList } from './useVirtualizedList.js';
 
 const ROW_HEIGHT = 28;
 
@@ -23,12 +23,21 @@ interface CatalogItemListProps {
   selection: CatalogSelection;
   scope: string;
   rangeKey: string;
+  drafts: LibraryDrafts;
 }
 
-export function CatalogItemList({ entries, selection, scope, rangeKey }: CatalogItemListProps) {
+export function CatalogItemList({
+  entries,
+  selection,
+  scope,
+  rangeKey,
+  drafts,
+}: CatalogItemListProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const selected = useSyncExternalStore(selection.subscribe, selection.getSnapshot);
-  const [columns, setColumns] = useState(() => readCatalogColumns(draftKey(scope, 'columns')));
+  const [columns, setColumns] = useState(() =>
+    readCatalogColumns(drafts.read(draftKey(scope, 'columns'))),
+  );
   const visibleIds = entries.map((entry) => entry.id);
   const restoredRange = useRef<string | null>(null);
   const scrollRange = entries.length ? rangeKey : null;
@@ -37,12 +46,12 @@ export function CatalogItemList({ entries, selection, scope, rangeKey }: Catalog
     if (!scrollRange) return;
     const container = containerRef.current;
     if (!container) return;
-    container.scrollTop = Number(readDraft(draftKey(scrollRange, 'scroll'))) || 0;
+    container.scrollTop = Number(drafts.read(draftKey(scrollRange, 'scroll'))) || 0;
     restoredRange.current = scrollRange;
     return () => {
       restoredRange.current = null;
     };
-  }, [scrollRange]);
+  }, [drafts, scrollRange]);
 
   const { visibleRange, offsetTop, scrollToIndex } = useVirtualizedList(entries.length, {
     rowHeight: ROW_HEIGHT,
@@ -99,7 +108,7 @@ export function CatalogItemList({ entries, selection, scope, rangeKey }: Catalog
         columns={columns}
         onChange={(next) => {
           setColumns(next);
-          writeDraft(draftKey(scope, 'columns'), JSON.stringify(next));
+          drafts.write(draftKey(scope, 'columns'), JSON.stringify(next));
         }}
       />
       <p role="status" aria-label="题录选择" className="catalog-selection-summary">
@@ -138,7 +147,7 @@ export function CatalogItemList({ entries, selection, scope, rangeKey }: Catalog
           aria-multiselectable="true"
           onScroll={(event) => {
             if (entries.length && restoredRange.current === rangeKey)
-              writeDraft(draftKey(rangeKey, 'scroll'), String(event.currentTarget.scrollTop));
+              drafts.write(draftKey(rangeKey, 'scroll'), String(event.currentTarget.scrollTop));
           }}
           onKeyDown={handleKeyDown}
         >

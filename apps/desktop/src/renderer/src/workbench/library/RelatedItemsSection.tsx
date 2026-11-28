@@ -2,7 +2,7 @@ import type { KernelClient } from '@scholoom/client';
 import type { LibraryOutputs, LibrarySource, TrashRecord } from '@scholoom/protocol';
 import { strings } from '@scholoom/protocol/library';
 import { useEffect, useRef, useState } from 'react';
-import { useLibraryRead } from './useLibraryRead';
+import { useLibraryRead } from '@scholoom/library-ui/workbench';
 
 const PAGE = 25;
 const LIMIT = strings.maxItems;

@@ -23,6 +23,7 @@
     "@scholoom/agent-ui": "workspace:*",
     "@scholoom/client": "workspace:*",
     "@scholoom/kernel": "workspace:*",
+    "@scholoom/library-ui": "workspace:*",
     "@scholoom/protocol": "workspace:*",
     "@scholoom/workbench-shell": "workspace:*",
     "hast-util-to-jsx-runtime": "2.3.6",
