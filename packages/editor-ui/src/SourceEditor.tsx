@@ -1,5 +1,5 @@
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
-import { defaultKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, indentWithTab, isolateHistory } from '@codemirror/commands';
 import {
   bracketMatching,
   foldGutter,
@@ -8,6 +8,7 @@ import {
   indentOnInput,
   indentUnit,
   syntaxHighlighting,
+  syntaxTree,
 } from '@codemirror/language';
 import {
   closeSearchPanel,
@@ -27,6 +28,13 @@ import {
 import { tags } from '@lezer/highlight';
 import { contextLimits } from '@scholoom/protocol';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ChooseCitation,
+  citationFormat,
+  citationPositionChanged,
+  citationText,
+  useCitationChoice,
+} from './choose-citation.js';
 import { languageForPath } from './language.js';
 import { sourceDocument } from './source-document.js';
 
@@ -52,6 +60,7 @@ export interface SourceEditorProps {
   autoFocus?: boolean;
   onChange: (content: string) => void;
   onSave: () => void | Promise<void>;
+  chooseCitation?: ChooseCitation | undefined;
   onSelection?: ((selection: { quote: string } | { error: 'tooLarge' } | null) => void) | undefined;
 }
 
@@ -64,6 +73,7 @@ export function SourceEditor({
   autoFocus = true,
   onChange,
   onSave,
+  chooseCitation,
   onSelection,
 }: SourceEditorProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -79,6 +89,8 @@ export function SourceEditor({
   const [indent, setIndent] = useState('空格 2');
   const [lineTarget, setLineTarget] = useState('');
   const language = useMemo(() => languageForPath(path), [path]);
+  const format = citationFormat(path);
+  const citation = useCitationChoice(chooseCitation);
   // biome-ignore lint/correctness/useExhaustiveDependencies: content seeds the document; later changes are synchronized incrementally.
   const shared = useMemo(() => sourceDocument(documentId, content), [documentId]);
   const changeHistory = (redoChange = false) => {
@@ -209,6 +221,55 @@ export function SourceEditor({
   const runUndo = (redoChange = false) => {
     if (editor.current) changeHistory(redoChange);
   };
+  const insertCitation = () => {
+    const view = editor.current;
+    if (!view || !format || readonlyRef.current) return;
+    const state = view.state;
+    void citation.run(
+      (key) => {
+        if (
+          editor.current !== view ||
+          view.state.doc !== state.doc ||
+          view.state.selection !== state.selection ||
+          readonlyRef.current
+        )
+          throw citationPositionChanged();
+        const { from, to } = state.selection.main;
+        const line = state.doc.lineAt(from);
+        const before = line.text.slice(0, from - line.from);
+        for (const position of [from, to])
+          for (
+            let node = syntaxTree(state).resolveInner(position, -1);
+            node.parent;
+            node = node.parent
+          )
+            if (/Code|Comment|Link|URL|String|Math|Control/iu.test(node.name))
+              throw new Error('请在正文中插入引文。');
+        if (
+          state.selection.ranges.length !== 1 ||
+          to > line.to ||
+          (format === 'latex' && /(?<!\\)%/u.test(before)) ||
+          (format === 'typst' && before.includes('//'))
+        )
+          throw new Error('请在正文中插入引文。');
+        const text = citationText(format, key);
+        const after = state.sliceDoc(to, line.to);
+        if ((before.match(/\\+$/u)?.[0].length ?? 0) % 2) throw new Error('请在正文中插入引文。');
+        const leading = format === 'typst' && /[\p{XID_Continue}+-]$/u.test(before) ? ' ' : '';
+        const trailing =
+          format === 'typst' && /^(?:[.:]*[\p{XID_Continue}_-]|\[)/u.test(after) ? ' ' : '';
+        const insert = `${leading}${text}${trailing}`;
+        view.dispatch({
+          changes: { from, to, insert },
+          selection: { anchor: from + insert.length },
+          annotations: isolateHistory.of('full'),
+          scrollIntoView: true,
+          userEvent: 'input.citation',
+        });
+      },
+      () => editor.current === view && view.focus(),
+    );
+  };
   const goToLine = () => {
     const view = editor.current;
     const target = Number(lineTarget);
@@ -292,7 +353,18 @@ export function SourceEditor({
         >
           重做
         </button>
+        {chooseCitation && format ? (
+          <button
+            className="btn"
+            type="button"
+            disabled={readOnly || citation.pending}
+            onClick={insertCitation}
+          >
+            从文献库插入引文
+          </button>
+        ) : null}
       </div>
+      {citation.error ? <p role="alert">{citation.error}</p> : null}
       <div className="codemirror-host" ref={host} />
       <div className="source-editor-status" role="status" aria-label="编辑器状态">
         <span>

@@ -1,6 +1,12 @@
 import { contextLimits } from '@scholoom/protocol';
 import katex from 'katex';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ChooseCitation,
+  citationPositionChanged,
+  citationText,
+  useCitationChoice,
+} from './choose-citation.js';
 import { boundedSelection, type ContentSelection, selectionText } from './content-selection.js';
 import { Dialog } from './Dialog.js';
 import { useEditorActions } from './EditorActions.js';
@@ -37,6 +43,7 @@ export interface VisualEditorProps {
   onPending: (pending: boolean) => void;
   registerFlush: (flush: (() => Promise<void>) | undefined) => void;
   onSave: () => void | Promise<void>;
+  chooseCitation?: ChooseCitation | undefined;
   onSelection?: ((selection: ContentSelection | null) => void) | undefined;
 }
 
@@ -309,12 +316,14 @@ export function VisualEditor(props: VisualEditorProps): React.JSX.Element {
   const callbacks = useRef(props);
   const requestedContent = useRef(props.content);
   const selectionRef = useRef<VisualSelection | null>(null);
+  const selectionRevision = useRef(0);
   const loadPromise = useRef<Promise<void> | null>(null);
   const [commands, setCommands] = useState<Command[]>([]);
   const [objectScope] = useState(() => crypto.randomUUID());
   const [blocked, setBlocked] = useState(false);
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
   const [status, setStatus] = useState('');
+  const citation = useCitationChoice(props.chooseCitation);
   const [, refreshTools] = useState(0);
   callbacks.current = props;
   readOnlyRef.current = props.readOnly;
@@ -762,6 +771,7 @@ export function VisualEditor(props: VisualEditorProps): React.JSX.Element {
         };
         setCommands(instance.commands());
         disposeEvent = instance.subscribe(DispatchEvent, (transaction) => {
+          if (transaction?.selectionSet) selectionRevision.current++;
           if (toolsFrame.current === undefined)
             toolsFrame.current = requestAnimationFrame(() => {
               toolsFrame.current = undefined;
@@ -914,6 +924,39 @@ export function VisualEditor(props: VisualEditorProps): React.JSX.Element {
     await flush();
     await props.onSave();
   };
+  const insertCitation = async () => {
+    const instance = editorRef.current;
+    if (!instance || loadingRef.current || blockedRef.current || readOnlyRef.current) return;
+    const version = docVersion.current;
+    const selection = selectionRevision.current;
+    const lifecycle = instanceVersion.current;
+    const { path } = callbacks.current;
+    const current = () =>
+      editorRef.current === instance &&
+      instanceVersion.current === lifecycle &&
+      docVersion.current === version &&
+      selectionRevision.current === selection &&
+      callbacks.current.path === path &&
+      !loadingRef.current &&
+      !blockedRef.current &&
+      !readOnlyRef.current;
+    await citation.run(
+      (key) => {
+        if (!current()) throw citationPositionChanged();
+        if (!instance.insertCitationReference(citationText('markdown', key)))
+          throw new Error('请在正文中插入引文。');
+      },
+      () => instanceVersion.current === lifecycle && instance.focus(),
+      async () => {
+        try {
+          await flush();
+        } catch {
+          return false;
+        }
+        return current();
+      },
+    );
+  };
   const format = useMemo(
     () =>
       groups.map(([title, ids]) => ({
@@ -939,6 +982,16 @@ export function VisualEditor(props: VisualEditorProps): React.JSX.Element {
       }}
     >
       <div className="visual-editor-tools" role="toolbar" aria-label="编辑工具">
+        {props.chooseCitation ? (
+          <button
+            className="btn"
+            type="button"
+            disabled={props.readOnly || blocked || !commands.length || citation.pending}
+            onClick={() => void insertCitation()}
+          >
+            从文献库插入引文
+          </button>
+        ) : null}
         {props.onSelection && (
           <button
             className="btn"
@@ -989,6 +1042,7 @@ export function VisualEditor(props: VisualEditorProps): React.JSX.Element {
           保存
         </button>
       </div>
+      {citation.error ? <p role="alert">{citation.error}</p> : null}
       {status && <div role="status">{status}</div>}
       {blocked && <div role="alert">无法保证无损编辑。请从工作台源码入口处理该文档。</div>}
       <div className="codemirror-host visual-editor-host" ref={mount} />

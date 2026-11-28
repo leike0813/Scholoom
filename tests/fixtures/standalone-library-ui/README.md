@@ -44,3 +44,9 @@ node node_modules/@playwright/test/cli.js test \
 - 浅色与深色主题切换，以及列表行和题录字段的基础键盘/可访问入口。
 
 每次运行使用新的消费目录和端口。测试证据、运行库、样例文件及失败 trace 留在 `SCHOOLOOM_LIBRARY_UI_RESULTS`。
+
+## 文献库与编辑器组合
+
+先构建编辑服务和界面，然后用 `node scripts/pack-library-editor.mjs <空候选目录>` 生成同版本协议、文献库和编辑器包。用本目录的 `prepare.mjs <候选目录> <空仓外目录> integration` 安装组合。沿上方 Playwright 命令并设置 `SCHOOLOOM_LIBRARY_EDITOR_INTEGRATION=1` 运行组合用例。使用同批候选，把 `integration` 改为 `combined` 可验证仅有文献库和文献界面的宿主，独立编辑器沿 [编辑器消费夹具](../standalone-editor-consumption/README.md) 准备和运行。
+
+组合页经真实库选择正式引文。稿件与书目由磁盘项目提供，原件查看使用同一个库附件读取契约。测试从磁盘核对各稿件格式、显式保存和书目内容，分别覆盖换稿、迟到选择、不可用引用键、原件换版和撤权。临时的测试控制端仍只由运行器使用。

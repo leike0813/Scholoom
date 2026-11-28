@@ -51,7 +51,7 @@ export function useCatalogPage({
   revision,
   loadPage,
 }: {
-  reads: LibraryReads;
+  reads: Pick<LibraryReads, 'library.list'>;
   rangeKey: string;
   readable: boolean;
   offset: number;

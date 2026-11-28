@@ -30,6 +30,13 @@ const includeService = kind !== 'ui';
 const overrides = {};
 for (const [name, { filename }] of Object.entries(manifest.packages)) {
   if (
+    ![
+      '@scholoom/broker',
+      '@scholoom/editor',
+      '@scholoom/editor-ui',
+      '@scholoom/platform',
+      '@scholoom/protocol',
+    ].includes(name) ||
     (name === '@scholoom/editor' && !includeService) ||
     (name === '@scholoom/editor-ui' && !includeUi)
   )

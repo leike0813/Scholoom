@@ -1,11 +1,9 @@
 import { type LibraryChannel, LibraryView } from '@scholoom/library-ui';
 import { OperationError } from '@scholoom/protocol/core';
-import type { LibraryInputs } from '@scholoom/protocol/library';
 import { useEffect, useRef, useState } from 'react';
 
-type Method = keyof LibraryInputs;
 type Transport = {
-  call(method: Method, input: unknown): Promise<unknown>;
+  call(method: string, input: unknown): Promise<unknown>;
   subscribe(listener: () => void): () => void;
 };
 
@@ -98,7 +96,7 @@ function electronTransport(): Transport | undefined {
   };
 }
 
-const transport = electronTransport() ?? httpTransport();
+export const transport = electronTransport() ?? httpTransport();
 
 type Mount = 'a' | 'b';
 

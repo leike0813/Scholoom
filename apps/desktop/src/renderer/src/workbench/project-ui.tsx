@@ -4,7 +4,8 @@ import {
   type RenderPdf,
   FileEditor as SharedFileEditor,
 } from '@scholoom/editor-ui';
-import { type ReactNode, useCallback, useMemo } from 'react';
+import { type LibraryCitationChannel, LibraryCitationPicker } from '@scholoom/library-ui';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { draftKey } from './drafts';
 import { EditorProductActions } from './EditorProductActions';
 import { fileDocument } from './file-document';
@@ -45,6 +46,43 @@ export function FileEditor({
 }) {
   const { client, resourceTarget, enabled = true } = props;
   const project = useMemo(() => projectTarget(resourceTarget), [resourceTarget]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a configuration switch replaces the library channel.
+  const channel = useMemo<LibraryCitationChannel>(
+    () => ({
+      reads: {
+        'library.status': (input) => client.call('library.status', input),
+        'library.list': (input) => client.call('library.list', input),
+        'library.record': (input) => client.call('library.record', input),
+      },
+      subscribe: (refresh) =>
+        client.subscribeChanges((change) => {
+          if (change.libraryChanged || change.resync) refresh();
+        }),
+    }),
+    [client, directory],
+  );
+  const [picker, setPicker] = useState<{
+    channel: LibraryCitationChannel;
+    finish: (key: string | null) => void;
+  }>();
+  const chooseCitation = useCallback(
+    (signal: AbortSignal) =>
+      new Promise<string | null>((resolve) => {
+        if (signal.aborted) {
+          resolve(null);
+          return;
+        }
+        const abort = () => finish(null);
+        const finish = (key: string | null) => {
+          signal.removeEventListener('abort', abort);
+          setPicker((current) => (current?.finish === finish ? undefined : current));
+          resolve(key);
+        };
+        signal.addEventListener('abort', abort, { once: true });
+        setPicker({ channel, finish });
+      }),
+    [channel],
+  );
   const locatorKey = resourceKey(resourceTarget);
   const document = useMemo(
     () =>
@@ -68,6 +106,7 @@ export function FileEditor({
         {...props}
         document={document}
         bindFileId={bindFileId}
+        chooseCitation={enabled && project ? chooseCitation : undefined}
         renderPdf={renderPdf}
         renderHistory={({ projectFile: ref, canUndo, visible, reload, close }) => {
           return ref ? (
@@ -98,6 +137,13 @@ export function FileEditor({
             : undefined
         }
       />
+      {enabled && picker?.channel === channel ? (
+        <LibraryCitationPicker
+          channel={channel}
+          onChoose={picker.finish}
+          onCancel={() => picker.finish(null)}
+        />
+      ) : null}
     </EditorProductActions>
   );
 }

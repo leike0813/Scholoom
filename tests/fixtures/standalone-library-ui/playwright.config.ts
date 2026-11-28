@@ -3,6 +3,9 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig<{ host: 'browser' | 'electron' }>({
   testDir: '.',
   testMatch: 'consumer.spec.ts',
+  ...(process.env.SCHOOLOOM_LIBRARY_EDITOR_INTEGRATION === '1'
+    ? { grep: /@integration/ }
+    : { grepInvert: /@integration/ }),
   fullyParallel: false,
   workers: 1,
   timeout: 180_000,

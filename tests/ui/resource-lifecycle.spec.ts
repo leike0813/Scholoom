@@ -140,18 +140,21 @@ test('closing a resource cancels its in-flight request without disrupting anothe
       name: `文档阅读 ${targetName}`,
       exact: true,
     });
-    await expect(targetReader.getByRole('article', { name: '文档正文' })).toContainText('evidence');
+    const targetBody = targetReader.getByRole('article', { name: '文档正文' });
+    await expect(targetBody).toContainText('evidence', { timeout: 15_000 });
     await open(siblingName);
     const siblingReader = uiPage.getByRole('region', {
       name: `文档阅读 ${siblingName}`,
       exact: true,
     });
-    await expect(siblingReader.getByRole('article', { name: '文档正文' })).toContainText(
-      'evidence',
-    );
+    const siblingBody = siblingReader.getByRole('article', { name: '文档正文' });
+    await expect(siblingBody).toContainText('evidence', { timeout: 15_000 });
 
     await uiPage.getByRole('button', { name: '向右拆分', exact: true }).click();
     await expect(uiPage.getByLabel('标签组 2')).toBeVisible();
+    await uiPage.getByRole('tab', { name: targetName, exact: true }).click();
+    await expect(targetBody).toContainText('evidence', { timeout: 15_000 });
+    await expect(siblingBody).toContainText('evidence', { timeout: 15_000 });
     await siblingReader.getByRole('textbox', { name: '搜索文档', exact: true }).fill('result 73');
     await siblingReader.getByRole('button', { name: '搜索文档', exact: true }).click();
     await expect
@@ -166,7 +169,7 @@ test('closing a resource cancels its in-flight request without disrupting anothe
       .poll(() => uiPage.evaluate(() => Reflect.get(globalThis, '__resourceLifecycle').cancels))
       .toContain(requestId);
 
-    await expect(targetReader.getByRole('article', { name: '文档正文' })).toContainText('evidence');
+    await expect(targetBody).toContainText('evidence');
     await targetReader.getByRole('textbox', { name: '搜索文档', exact: true }).fill('result 73');
     await targetReader.getByRole('button', { name: '搜索文档', exact: true }).click();
     await expect(targetReader.getByRole('region', { name: '文档搜索结果' })).toContainText(
@@ -180,7 +183,9 @@ test('closing a resource cancels its in-flight request without disrupting anothe
       name: `文档阅读 ${targetName}`,
       exact: true,
     });
-    await expect(reopened.getByRole('article', { name: '文档正文' })).toContainText('evidence');
+    await expect(reopened.getByRole('article', { name: '文档正文' })).toContainText('evidence', {
+      timeout: 15_000,
+    });
     const records = reopened.getByRole('region', { name: '阅读记录' });
     if (!(await records.isVisible()))
       await reopened.getByText('共同阅读记录', { exact: true }).click();

@@ -1,6 +1,7 @@
 import type { LibraryBatch, LibraryStatus } from '@scholoom/protocol/library';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AttachmentsPanel } from './AttachmentsPanel.js';
+import type { LibraryAttachmentTarget } from './attachment-resource.js';
 import { CatalogIngest } from './CatalogIngest.js';
 import { CatalogItemList } from './CatalogItemList.js';
 import { CatalogLookup } from './CatalogLookup.js';
@@ -17,7 +18,7 @@ import { MetadataEditor } from './MetadataEditor.js';
 import type { LibraryChannel } from './ports.js';
 import { useLibraryRead } from './useLibraryRead.js';
 
-interface LibraryViewProps {
+export interface LibraryViewProps {
   channel: LibraryChannel;
   /** Stable and distinct for each independently editable window or mount. */
   instanceScope: string;
@@ -25,6 +26,8 @@ interface LibraryViewProps {
   enabled?: boolean;
   theme?: 'light' | 'dark';
   render?: (state: LibraryViewState) => ReactNode;
+  /** 宿主打开当前绑定库中来源一致的附件。 */
+  onOpenAttachment?: ((target: LibraryAttachmentTarget) => void | Promise<void>) | undefined;
 }
 
 interface LibraryViewState {
@@ -34,6 +37,7 @@ interface LibraryViewState {
   revision: number;
   refresh: () => void;
   enabled: boolean;
+  onOpenAttachment?: (target: LibraryAttachmentTarget) => void | Promise<void>;
 }
 
 function browserDrafts() {
@@ -51,6 +55,7 @@ export function LibraryView({
   theme,
   drafts,
   render,
+  onOpenAttachment,
 }: LibraryViewProps) {
   const [localDrafts] = useState(() => drafts ?? browserDrafts());
   const { status, revision, refresh } = useLibraryStatus(channel, enabled);
@@ -74,6 +79,7 @@ export function LibraryView({
     revision,
     refresh,
     enabled,
+    ...(onOpenAttachment ? { onOpenAttachment } : {}),
   };
   if (render) return render(state);
   return <EmbeddedLibrary key={scope} {...state} channel={channel} theme={theme} />;
@@ -88,7 +94,11 @@ function EmbeddedLibrary({
   revision,
   refresh,
   theme,
-}: LibraryViewState & { channel: LibraryChannel; theme: LibraryViewProps['theme'] }) {
+  onOpenAttachment,
+}: LibraryViewState & {
+  channel: LibraryChannel;
+  theme: LibraryViewProps['theme'];
+}) {
   const { reads, writes } = channel;
   const canRead = enabled && status.value.read;
   const canWrite = canRead && status.value.write;
@@ -99,6 +109,7 @@ function EmbeddedLibrary({
   );
   const rangeKey = draftKey(scope, 'range', activeQuery, String(offset));
   const { selection, selected } = useCatalogSelection(drafts, rangeKey);
+  const libraryId = status.value.id;
   const page = useCatalogPage({
     reads,
     rangeKey,
@@ -236,6 +247,7 @@ function EmbeddedLibrary({
           <div className="catalog-section">
             <div className="catalog-section-header">附件</div>
             <AttachmentsPanel
+              libraryId={libraryId}
               reads={reads}
               importFiles={writes?.['library.importFiles']}
               enabled={enabled}
@@ -245,6 +257,7 @@ function EmbeddedLibrary({
               tick={revision}
               onBatch={onBatch}
               trackDownload={trackDownload}
+              {...(onOpenAttachment ? { onOpenAttachment } : {})}
             />
           </div>
         </section>

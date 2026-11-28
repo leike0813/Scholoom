@@ -198,6 +198,8 @@ HTML排版与历史产物共用HtmlRenderView，复用renderedHtml的静态清�
 
 公共 `resources.describe/read/document/save` 由 editor 的 `ResourceAccess` 经窄端口组合项目与库权威，`ManualApplication` 可在无模型、无 harness 时使用。项目引用使用稳定 fileId，库附件引用包含附件和材料版本；库笔记使用独立的`{source:'note',libraryId,noteId}`，响应不含 nativePath。UTF-8 文字读取位置以 UTF-16 为单位，base64 以字节为单位，单片最多 256 KiB。项目字节读取绑定内容依据并在读取前后复查；正文保存复用所属领域条件保存和身份保护。附件正文只读，笔记按当前授权可写，阅读记录仍保存到原库。
 
+独立组合宿主可给 `LibraryView` 传入 `onOpenAttachment` 接收带原库及版本的引用，按可信端返回的格式选择查看器。可信端从 `@scholoom/editor/node` 装配 `AttachmentResourceAccess`，经 broker 绑定 `libraryAttachmentReadOperations` 所列的库只读端口。描述和读取核对原库、材料版本、内容依据及当前权限。查看器订阅原通道，失权时清除原件，视图关闭或换库时丢弃在途结果。仓内复验见 `tests/kernel/resource-access.spec.ts` 和 `tests/ui/resource-opening.spec.ts`。
+
 库分析正文使用`{source:'analysis',libraryId,analysisId,revision,role}`，必须指定正修订和已有合法角色，不接受latest。角色、修订及容量schema由`packages/protocol/src/library-analysis-contracts.ts`共用；basis取该角色manifest。ResourceAccess经`library.analysis/readAnalysis`读取指定版本，Markdown／JSON复用共同文本源码和轻量预览；保存、执行、阅读记录及文档解析资格均不扩大。读取片后和返回前复核身份、依据、授权及父子回收状态，原附件失效或原项目产物移走不阻断库内历史正文。人工仅需库read，Agent另核原项目send、执行有效性和库send，后续模型请求继续复核；targetRead不能扩大到库分析。资源key包含库、成果、修订、角色，打开不切换会话或工作域。定向入口为`tests/kernel/analysis-resources.spec.ts`、`tab-state.spec.ts`及报告资源测试；文献详情发现和人工接纳产品入口沿persist变更3.3后续接入。
 
 资源正文保存将原 strong basis 作为内部 `project.saveFile.resourceBasis` 传入所属项目，串行保存内核对原读取句柄与发布前的实际版本，不能仅在资源层核验后降为文本相等判断。同路径同内容的替换也拒绝旧版本保存；原文本读取令牌、fileId 及创建收据仍各自核验。`resource-identity.spec.ts` 的 queued／publishing 用例控制真实替换时序并核对文件未被覆盖；这不表示锁住外部编辑器。
@@ -215,6 +217,8 @@ HTML排版与历史产物共用HtmlRenderView，复用renderedHtml的静态清�
 ## 科研写作与排版
 
 写作服务由 `@scholoom/editor/node` 提供，人工工作台经 `ManualApplication` 使用共同 broker 和同一服务装配。独立可信 Node 宿主通过 `createEditorService` 绑定私有数据目录、调用主体、文档授权、材料读取和条件导出。宿主管理文件及其版本，服务管理作业与产物。宿主按数据目录独占装配，等待关闭后即可从同一目录重开，查询持久作业并读取原产物。未确认停止的旧工作空间在准入前恢复占用。Quarto、配套 Pandoc、LaTeX 及可选的 rsvg-convert 由宿主提供。Typst 及其许可证随目标平台的候选交付，能力通过 `editor.tools` 查询。
+
+宿主可把 `FileEditor.chooseCitation` 接到 `@scholoom/library-ui` 的 `LibraryCitationPicker`。选择器分页读题录，确认时经可选的 `libraryRecordReadOperations` 核对所选记录修订，只把正式键交给编辑器。每次选择绑定原回调，取消返回 `null`，视图切换时宿主按回调的 `AbortSignal` 关闭选择器。正文分别使用 Pandoc、LaTeX 或 Typst 引文语法，插入进入原编辑历史，稿件由作者显式保存。项目书目沿独立入口维护。问题定位可先核对库读授权、所选修订和正式键，再核对编辑视图、当前位置和格式。
 
 浏览器和 Electron renderer 可用 `@scholoom/editor-ui` 的 `FileEditor`、`createEditorDocuments` 和 `styles.css`。同一文档的视图传入同一个文档对象，宿主在离开前等待 `document.flush()`。宿主提供存储键、读写和文件观察，独立主题容器使用 `scholoom-editor-ui` 和 `data-theme`。产品在入口适配中接回文献、选区与共同输入。报告视图经 `@scholoom/editor-ui/reports` 装配，需要可信端的 `createEditorReportService` 或产品原连接。客户端状态提供与视图 `directory` 一致的配置身份 `dataDirectory`，并用 `instanceId` 区分连接实例。每个独立报告服务绑定一个项目，历史版本由宿主文档权威按原依据提供，受保护安装由可信宿主核对。
 

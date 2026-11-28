@@ -22,6 +22,31 @@ const allowed = new Set([
   'library.update',
   'library.importFiles',
 ]);
+if (process.env.SCHOOLOOM_LIBRARY_EDITOR_INTEGRATION === '1') {
+  for (const method of [
+    'library.record',
+    'library.attachment',
+    'resources.describe',
+    'resources.read',
+    'resources.save',
+    'files.resource',
+    'files.save',
+    'files.transferStatus',
+    'files.watch',
+    'files.unwatch',
+    'editor.acquireTypstPackage',
+    'editor.bibliographyConvert',
+    'editor.references',
+    'editor.tools',
+    'editor.convert',
+    'editor.render',
+    'editor.job',
+    'editor.cancel',
+    'editor.output',
+    'editor.export',
+  ])
+    allowed.add(method);
+}
 let view;
 const fromFixture = (event) =>
   (() => {

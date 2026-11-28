@@ -1,4 +1,4 @@
-import { history, redo, undo } from '@codemirror/commands';
+import { history, isolateHistory, redo, undo } from '@codemirror/commands';
 import {
   ChangeSet,
   type EditorSelection,
@@ -54,10 +54,14 @@ function recordChanges(
   document: SharedDocument,
   changes: EditorTransaction['changes'],
   event?: string,
+  isolation?: 'before' | 'after' | 'full',
 ) {
   const transaction = document.state.update({
     changes,
-    ...(event ? { annotations: Transaction.userEvent.of(event) } : {}),
+    annotations: [
+      ...(event ? [Transaction.userEvent.of(event)] : []),
+      ...(isolation ? [isolateHistory.of(isolation)] : []),
+    ],
   });
   document.state = transaction.state;
   return transaction;
@@ -98,7 +102,12 @@ export function sourceDocument(id: string, initialContent: string) {
       for (const transaction of transactions) {
         if (!transaction.docChanged) continue;
         const event = transaction.annotation(Transaction.userEvent);
-        const canonical = recordChanges(document, transaction.changes, event);
+        const canonical = recordChanges(
+          document,
+          transaction.changes,
+          event,
+          transaction.annotation(isolateHistory),
+        );
         syncViews(document, canonical.changes, view);
         changed = true;
       }

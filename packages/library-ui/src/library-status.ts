@@ -2,7 +2,13 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { LibraryChannel } from './ports.js';
 import { useLibraryRead } from './useLibraryRead.js';
 
-export function useLibraryStatus(channel: LibraryChannel, enabled: boolean) {
+export function useLibraryStatus(
+  channel: {
+    reads: Pick<LibraryChannel['reads'], 'library.status'>;
+    subscribe: LibraryChannel['subscribe'];
+  },
+  enabled: boolean,
+) {
   const [revision, setRevision] = useState(0);
   const key = useMemo(() => ({ channel, enabled }), [channel, enabled]);
   const active = useRef<typeof key | undefined>(undefined);

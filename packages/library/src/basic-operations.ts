@@ -29,6 +29,16 @@ export const libraryUpdateOperations = {
   'library.update': libraryOperations['library.update'],
 } as const;
 
+export const libraryRecordReadOperations = {
+  'library.record': libraryOperations['library.record'],
+} as const;
+
+export const libraryAttachmentReadOperations = {
+  'library.status': libraryReadOperations['library.status'],
+  'library.attachment': libraryOperations['library.attachment'],
+  'library.readAttachment': libraryReadOperations['library.readAttachment'],
+} as const;
+
 type BasicMethod = keyof typeof libraryBasicOperations | keyof typeof libraryGrantOperations;
 export interface BasicLibraryInputs extends Pick<LibraryInputs, BasicMethod> {}
 export interface BasicLibraryOutputs extends Pick<LibraryOutputs, BasicMethod> {}
@@ -52,13 +62,15 @@ export function libraryBasicHandlers(
   catalog: LiteratureCatalog,
   options: IngestOptions = {},
 ): LibraryHandlers<keyof typeof libraryBasicOperations> {
+  const { 'library.status': status, 'library.readAttachment': readAttachment } =
+    libraryAttachmentReadHandlers(catalog);
   return {
-    'library.status': () => catalog.status(),
+    'library.status': status,
     'library.list': (input) => catalog.list(input),
     'library.get': ({ sourceId }) => catalog.get(sourceId),
     'library.batch': (input) => catalog.batch(input),
     'library.attachments': (input) => catalog.attachments(input),
-    'library.readAttachment': (input) => catalog.readAttachment(input),
+    'library.readAttachment': readAttachment,
     'library.ingest': (input, context) => {
       const authorize = options.authorizeIngest?.(context);
       if (context.principal.kind !== 'human' && !authorize)
@@ -90,5 +102,21 @@ export function libraryUpdateHandlers(
 ): LibraryHandlers<keyof typeof libraryUpdateOperations> {
   return {
     'library.update': (input) => catalog.update(input),
+  };
+}
+
+export function libraryRecordReadHandlers(
+  catalog: LiteratureCatalog,
+): LibraryHandlers<keyof typeof libraryRecordReadOperations> {
+  return { 'library.record': (input) => catalog.record(input) };
+}
+
+export function libraryAttachmentReadHandlers(
+  catalog: LiteratureCatalog,
+): LibraryHandlers<keyof typeof libraryAttachmentReadOperations> {
+  return {
+    'library.status': () => catalog.status(),
+    'library.attachment': (input) => catalog.attachment(input.attachmentId),
+    'library.readAttachment': (input) => catalog.readAttachment(input),
   };
 }

@@ -15,8 +15,8 @@ const fixture = dirname(fileURLToPath(import.meta.url));
 const repository = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
 const [candidateArgument, consumerArgument, kind = 'combined'] = process.argv.slice(2);
 assert(
-  candidateArgument && consumerArgument && ['ui', 'combined'].includes(kind),
-  'Usage: prepare.mjs <candidate directory> <empty external directory> [ui|combined]',
+  candidateArgument && consumerArgument && ['ui', 'combined', 'integration'].includes(kind),
+  'Usage: prepare.mjs <candidate directory> <empty external directory> [ui|combined|integration]',
 );
 const candidate = resolve(candidateArgument);
 const consumer = resolve(consumerArgument);
@@ -26,13 +26,19 @@ assert(
 );
 assert.equal(readdirSync(consumer).length, 0, 'The external consumer directory must be empty.');
 const manifest = JSON.parse(readFileSync(join(candidate, 'candidate.json'), 'utf8'));
-assert.equal(manifest.version, '0.1.0-library-ui.0');
+const integration = kind === 'integration';
+assert(
+  ['0.1.0-library-ui.0', '0.1.0-library-editor.0'].includes(manifest.version) &&
+    (!integration || manifest.version === '0.1.0-library-editor.0'),
+  'Expected a library UI or library/editor candidate.',
+);
 const required = [
   '@scholoom/library-ui',
   '@scholoom/library',
   '@scholoom/broker',
   '@scholoom/protocol',
   '@scholoom/platform',
+  ...(integration ? ['@scholoom/editor', '@scholoom/editor-ui'] : []),
 ];
 for (const name of required)
   assert(manifest.packages?.[name], `Missing ${name} from candidate.json.`);
@@ -56,6 +62,14 @@ const files = [
   ...(uiOnly ? [] : ['server.mjs', 'host.mjs', 'electron.cjs', 'preload.cjs']),
 ];
 for (const file of files) cpSync(join(fixture, file), join(consumer, file));
+if (integration) {
+  cpSync(join(fixture, 'integration-entry.tsx'), join(consumer, 'entry.tsx'));
+  cpSync(join(fixture, 'integration-host.mjs'), join(consumer, 'integration-host.mjs'));
+  cpSync(
+    join(fixture, '../standalone-editor-consumption/disk-project.mjs'),
+    join(consumer, 'disk-project.mjs'),
+  );
+}
 const base = JSON.parse(readFileSync(join(fixture, 'package.json'), 'utf8'));
 base.dependencies = {
   '@scholoom/library-ui': manifest.version,
@@ -67,6 +81,9 @@ base.dependencies = {
         '@scholoom/platform': manifest.version,
       }),
   '@scholoom/protocol': manifest.version,
+  ...(integration
+    ? { '@scholoom/editor': manifest.version, '@scholoom/editor-ui': manifest.version }
+    : {}),
   react: '19.3.0',
   'react-dom': '19.3.0',
 };
@@ -110,10 +127,9 @@ for (const project of tree) collect(project.dependencies);
 for (const forbidden of [
   '@scholoom/desktop',
   '@scholoom/workbench-shell',
-  '@scholoom/editor',
-  '@scholoom/editor-ui',
   '@scholoom/harness',
   '@scholoom/models',
+  ...(!integration ? ['@scholoom/editor', '@scholoom/editor-ui'] : []),
 ])
   assert(!names.has(forbidden), `Unexpected ${forbidden} in production tree.`);
 if (uiOnly) {

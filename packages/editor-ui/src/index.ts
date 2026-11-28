@@ -1,4 +1,5 @@
 export { ContentDiff } from './ContentDiff.js';
+export type { ChooseCitation } from './choose-citation.js';
 export { Dialog } from './Dialog.js';
 export { EditorActionsProvider } from './EditorActions.js';
 export type { FileViewMode } from './editor-target.js';

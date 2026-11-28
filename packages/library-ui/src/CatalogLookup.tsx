@@ -11,6 +11,7 @@ export function CatalogLookup({
   onPrevious,
   onNext,
   children,
+  searchRef,
 }: {
   query: string;
   onQueryChange: (query: string) => void;
@@ -22,10 +23,12 @@ export function CatalogLookup({
   onPrevious: () => void;
   onNext: () => void;
   children?: ReactNode;
+  searchRef?: React.Ref<HTMLInputElement> | undefined;
 }) {
   return (
     <div className="library-toolbar">
       <input
+        ref={searchRef}
         type="search"
         className="library-search"
         aria-label="查找题录"

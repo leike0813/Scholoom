@@ -14,8 +14,10 @@ import {
 } from '@scholoom/editor/node';
 import {
   LiteratureCatalog,
+  libraryAttachmentReadHandlers,
   libraryBasicHandlers,
   libraryGrantHandlers,
+  libraryRecordReadHandlers,
   libraryUpdateHandlers,
 } from '@scholoom/library/node';
 import { MaterialReading } from '@scholoom/material-reading';
@@ -596,6 +598,9 @@ export class ManualApplication {
       }),
     );
     this.registerProjectHandlers('library-update', libraryUpdateHandlers(this.library));
+    this.registerProjectHandlers('library-record-read', libraryRecordReadHandlers(this.library));
+    const { 'library.attachment': attachment } = libraryAttachmentReadHandlers(this.library);
+    this.registerProjectHandlers('library-attachment-read', { 'library.attachment': attachment });
     this.broker.register('library-admin', libraryGrantHandlers(this.library));
     this.broker.register('library-internal', {
       'library.acceptAnalysis': (input, context) => {
@@ -2094,6 +2099,8 @@ export class ManualApplication {
       | keyof ReturnType<typeof libraryBasicHandlers>
       | keyof ReturnType<typeof libraryGrantHandlers>
       | keyof ReturnType<typeof libraryUpdateHandlers>
+      | keyof ReturnType<typeof libraryRecordReadHandlers>
+      | 'library.attachment'
     >
   > = {
     'tasks.graphs': (input, context) =>
@@ -2235,7 +2242,6 @@ export class ManualApplication {
       if (input.ref.source === 'project') this.changed(input.ref.projectId);
       return result;
     },
-    'library.attachment': (input) => this.library.attachment(input.attachmentId),
     'files.readBytes': (input, context) => {
       this.checkProjectScope(input.projectId, context);
       const { projectId, fileId, ...range } = input;
@@ -2378,7 +2384,6 @@ export class ManualApplication {
       return this.zotero.replaceTitle(input, context);
     },
     'library.createSourceInstance': async (input) => this.library.createSourceInstance(input),
-    'library.record': async (input) => this.library.record(input),
     'library.recordHistory': async (input) => this.library.recordHistory(input),
     'library.commitRecords': async (input) => this.library.commitRecords(input),
     'library.commitResult': async (input) => this.library.commitResult(input),

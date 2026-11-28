@@ -4,7 +4,8 @@ import { once } from 'node:events';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { _electron as electron, expect, test as fixture } from '@playwright/test';
+import { _electron as electron, expect, test as fixture, type Page } from '@playwright/test';
+import type { LibrarySource } from '../../../packages/protocol/dist/library.js';
 
 type Host = 'browser' | 'electron';
 const test = fixture.extend<{ host: Host }>({ host: ['browser', { option: true }] });
@@ -30,6 +31,20 @@ async function trusted<T = Record<string, unknown>>(action: string, input: unkno
   const value = (await response.json()) as T & { error?: { code: string; message: string } };
   if (value.error) throw new Error(`${value.error.code}: ${value.error.message}`);
   return value;
+}
+
+async function fixtureRecordCall(
+  method: 'library.get' | 'library.update',
+  input: unknown,
+): Promise<LibrarySource> {
+  const response = await fetch(`${originOf()}/operation`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify([method, input]),
+  });
+  const value = await response.json();
+  if (value.error) throw new Error(value.error.message);
+  return value.result;
 }
 
 async function launchService(directory: string) {
@@ -579,5 +594,260 @@ test('searches and reopens the same record, batches and attachment bytes after r
     }
   } finally {
     await session.close().catch(() => {});
+  }
+});
+
+const citationButton = (page: Page) =>
+  page.getByRole('button', { name: '从文献库插入引文', exact: true });
+const manuscript = (page: Page, file: string) =>
+  page.getByRole('textbox', { name: `文件内容 ${file}`, exact: true });
+
+async function requestCitation(page: Page, title = 'Integration Evidence') {
+  await citationButton(page).click();
+  const picker = page.getByRole('dialog', { name: /文献库/u });
+  const search = picker.getByRole('searchbox', { name: '查找题录' });
+  await expect(search).toBeFocused();
+  await search.fill(title);
+  const record = picker.getByRole('option', { name: title, exact: true });
+  await expect(record).toBeVisible();
+  return { picker, record };
+}
+
+test('writes one undoable formal citation per format using the installed packages @integration', async ({
+  host,
+}, info) => {
+  const session = await openPage(host, info);
+  const { page } = session;
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const project = join(runDirectory, 'project');
+  const bibliography = await readFile(join(project, 'refs.bib'));
+  const formats = [
+    ['main.md', '[@Smith2024]'],
+    ['main.qmd', '[@Smith2024]'],
+    ['native.tex', '\\cite{Smith2024}'],
+    ['native.typ', '@Smith2024'],
+  ] as const;
+  try {
+    await expect(page.getByLabel('宿主传输')).toHaveText(host === 'browser' ? 'http' : 'electron');
+    const sample = await trusted<{ citationKey: string; cslId: string }>('samples');
+    expect(sample.citationKey).toBe('Smith2024');
+    expect(sample.cslId).not.toBe(sample.citationKey);
+    for (const [file, citation] of formats) {
+      const onDisk = join(project, file);
+      const before = await readFile(onDisk, 'utf8');
+      await page.getByRole('button', { name: file, exact: true }).click();
+      const body = manuscript(page, file);
+      await expect(body).toContainText('Manuscript draft');
+      const line =
+        before.split('\n').findLastIndex((text) => text.includes('Manuscript draft')) + 1;
+      await page.getByRole('textbox', { name: '跳转到行号', exact: true }).fill(String(line));
+      await page.getByRole('button', { name: '跳转到指定行', exact: true }).click();
+      await body.press('End');
+      await page.keyboard.insertText(' Keep this draft ');
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const { picker, record } = await requestCitation(page);
+        await record.click();
+        await picker.getByRole('button', { name: /插入|确认/u }).press('Enter');
+        await expect(picker).toBeHidden();
+        await expect(body).toContainText(citation);
+        expect(await readFile(onDisk, 'utf8')).toBe(before);
+        if (attempt === 0) {
+          await body.press('ControlOrMeta+z');
+          await expect(body).not.toContainText(citation);
+          await expect(body).toContainText('Keep this draft');
+          await body.press('End');
+        }
+      }
+      await body.press('ControlOrMeta+s');
+      await expect.poll(() => readFile(onDisk, 'utf8')).toContain(citation);
+      const expectedLines = before.split('\n');
+      expectedLines[line - 1] += ` Keep this draft ${citation}`;
+      const expected = expectedLines.join('\n');
+      expect((await readFile(onDisk, 'utf8')).trimEnd()).toBe(expected.trimEnd());
+    }
+    expect(await readFile(join(project, 'refs.bib'))).toEqual(bibliography);
+
+    await page.getByRole('button', { name: 'main.qmd', exact: true }).click();
+    await page.getByRole('button', { name: '可视编辑', exact: true }).click();
+    const prose = page.locator('.ProseMirror[contenteditable="true"]').first();
+    await expect(prose).toContainText('Manuscript draft', { timeout: 45_000 });
+    await prose.press('ControlOrMeta+End');
+    await prose.press('Enter');
+    await page.keyboard.insertText('Visual draft ');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { picker, record } = await requestCitation(page);
+      await record.click();
+      await picker.getByRole('button', { name: /插入|确认/u }).press('Enter');
+      await expect(picker).toBeHidden();
+      await expect(prose.getByText(/Visual draft.*Smith2024/u)).toBeVisible();
+      if (attempt === 0) {
+        await prose.press('ControlOrMeta+z');
+        await expect(prose.getByText('Visual draft', { exact: true })).toBeVisible();
+      }
+    }
+    await page.getByRole('button', { name: '源码', exact: true }).click();
+    const source = manuscript(page, 'main.qmd');
+    await expect(source).toContainText('Visual draft [@Smith2024]');
+    expect(await readFile(join(project, 'main.qmd'), 'utf8')).not.toContain('Visual draft');
+    await source.press('ControlOrMeta+s');
+    await expect
+      .poll(() => readFile(join(project, 'main.qmd'), 'utf8'))
+      .toContain('Visual draft [@Smith2024]');
+    expect(await readFile(join(project, 'refs.bib'))).toEqual(bibliography);
+    expect(errors).toEqual([]);
+    await writeFile(
+      info.outputPath('trusted-evidence.json'),
+      JSON.stringify(await trusted('dump')),
+    );
+  } finally {
+    await session.close();
+  }
+});
+
+test('opens the selected original and drops protected content after read revocation @integration', async ({
+  host,
+}, info) => {
+  const session = await openPage(host, info);
+  const { page } = session;
+  try {
+    const disk = join(runDirectory, 'project', 'main.qmd');
+    const before = await readFile(disk, 'utf8');
+    const source = manuscript(page, 'main.qmd');
+    await expect(source).toContainText('Manuscript draft');
+    await source.press('ControlOrMeta+End');
+    await page.keyboard.insertText('\nUnsubmitted note');
+    const library = page.getByRole('region', { name: '文献库', exact: true });
+    await library.getByRole('searchbox', { name: '查找题录' }).fill('Integration Evidence');
+    await library
+      .getByRole('option', { name: '查看题录 Integration Evidence', exact: true })
+      .click();
+    await library.getByRole('button', { name: '打开原件 original.txt' }).click();
+    const original = page.getByRole('region', { name: '原件 original.txt' });
+    await expect(original).toContainText('Original attachment evidence');
+    await expect(source).toContainText('Unsubmitted note');
+    await expect(
+      trusted('replaceOriginal', { content: 'Replacement attachment evidence' }),
+    ).rejects.toThrow(/contentChanged/u);
+    await trusted('grant', { read: true, write: true, send: false, autoBackup: false });
+    await expect(original.getByRole('alert')).toBeVisible();
+    await expect(original).not.toContainText('Replacement attachment evidence');
+    await expect(original).not.toContainText('Original attachment evidence');
+    await writeFile(
+      join(runDirectory, 'sample-files', 'original.txt'),
+      'Original attachment evidence',
+    );
+    await original.getByRole('button', { name: '关闭原件' }).click();
+    await trusted('grant', { read: true, write: true, send: false, autoBackup: false });
+    await library.getByRole('button', { name: '打开原件 original.txt' }).click();
+    await expect(original).toContainText('Original attachment evidence');
+    await original.getByRole('button', { name: '关闭原件' }).click();
+    await trusted('block', { method: 'resources.read', reply: true });
+    await library.getByRole('button', { name: '打开原件 original.txt' }).click();
+    await expect
+      .poll(async () => {
+        const { heldReplies } = await trusted<{ heldReplies: string[] }>('dump');
+        return heldReplies.includes('resources.read');
+      })
+      .toBe(true);
+    await trusted('grant', { read: false, write: false, send: false, autoBackup: false });
+    await expect(original.getByRole('alert')).toBeVisible();
+    await trusted('release', { method: 'resources.read' });
+    await expect(original.getByRole('alert')).toBeVisible();
+    await expect(original).not.toContainText('Original attachment evidence');
+    await original.getByRole('button', { name: '关闭原件' }).click();
+    await expect(original).toBeHidden();
+    await expect(source).toContainText('Unsubmitted note');
+    expect(await readFile(disk, 'utf8')).toBe(before);
+  } finally {
+    await trusted('release', { method: 'resources.read' }).catch(() => {});
+    await session.close();
+  }
+});
+
+test('expired and dismissed citation results keep the active manuscript unchanged @integration', async ({
+  host,
+}, info) => {
+  const session = await openPage(host, info);
+  const { page } = session;
+  const method = 'library.record';
+  try {
+    const source = manuscript(page, 'main.qmd');
+    await expect(source).toContainText('Manuscript draft');
+    const { picker, record } = await requestCitation(page);
+    await record.click();
+    await trusted('block', { method });
+    await picker.getByRole('button', { name: /插入|确认/u }).press('Enter');
+    await expect
+      .poll(async () => {
+        const { requests } = await trusted<{ requests: { method: string }[] }>('dump');
+        return requests.some((request) => request.method === method);
+      })
+      .toBe(true);
+    // The host can replace the active editor even while the dialog owns keyboard focus.
+    await page.getByRole('button', { name: 'main.md', exact: true }).dispatchEvent('click');
+    await expect(picker).toBeHidden();
+    const draft = manuscript(page, 'main.md');
+    await draft.press('ControlOrMeta+End');
+    await page.keyboard.insertText('\nNew draft input');
+    await trusted('release', { method });
+    await expect(draft).toContainText('New draft input');
+    await expect(draft).not.toContainText('Smith2024');
+    await page.getByRole('button', { name: 'main.qmd', exact: true }).click();
+    await expect(source).not.toContainText('[@Smith2024]');
+    const unavailable = await requestCitation(page, 'Integration Evidence Without Key');
+    await unavailable.record.click();
+    await unavailable.picker.getByRole('button', { name: /插入|确认/u }).press('Enter');
+    await expect(unavailable.picker.getByRole('alert')).toContainText(/正式引用键/u);
+    await page.keyboard.press('Escape');
+    const unsupported = await requestCitation(page, 'Integration Evidence Spaced Key');
+    await unsupported.record.click();
+    await unsupported.picker.getByRole('button', { name: /插入|确认/u }).press('Enter');
+    await expect(page.getByRole('alert')).toContainText(/安全表示/u);
+    await expect(source).not.toContainText(/Key With Space|integration-evidence/u);
+
+    const { samples } = await trusted<{ samples: { sourceId: string }[] }>('samples');
+    const sourceId = samples[0]?.sourceId;
+    if (!sourceId) throw new Error('Missing fixture record.');
+    const changed = await requestCitation(page);
+    await changed.record.click();
+    await trusted('block', { method });
+    await changed.picker.getByRole('button', { name: /插入|确认/u }).press('Enter');
+    await expect
+      .poll(async () => {
+        const { requests } = await trusted<{ requests: { method: string }[] }>('dump');
+        return requests.filter((request) => request.method === method).length;
+      })
+      .toBe(4);
+    const existing = await fixtureRecordCall('library.get', { sourceId });
+    await fixtureRecordCall('library.update', {
+      sourceId,
+      revision: existing.revision,
+      metadata: { ...existing.metadata, abstract: 'New revision while the chooser is pending.' },
+      tags: existing.tags,
+      collectionIds: existing.collectionIds,
+      relatedIds: existing.relatedIds,
+    });
+    await trusted('release', { method });
+    await expect(changed.picker.getByRole('alert')).toContainText(/题录已变化/u);
+    await page.keyboard.press('Escape');
+    await expect(source).not.toContainText('[@Smith2024]');
+
+    await page.getByRole('button', { name: 'native.typ', exact: true }).click();
+    const typst = manuscript(page, 'native.typ');
+    await expect(typst).toContainText('Manuscript draft');
+    await typst.fill('Public prose\n/* notes\nNested comment\n*/\n');
+    await page.getByRole('textbox', { name: '跳转到行号', exact: true }).fill('3');
+    await page.getByRole('button', { name: '跳转到指定行', exact: true }).click();
+    await typst.press('End');
+    const comment = await requestCitation(page);
+    await comment.record.click();
+    await comment.picker.getByRole('button', { name: /插入|确认/u }).press('Enter');
+    await expect(page.getByRole('alert')).toContainText('正文');
+    await expect(typst).toContainText('Nested comment');
+    await expect(typst).not.toContainText('@Smith2024');
+  } finally {
+    await trusted('release', { method }).catch(() => {});
+    await session.close();
   }
 });

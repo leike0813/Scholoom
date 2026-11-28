@@ -5,6 +5,7 @@
  */
 
 import { inputRules } from 'prosemirror-inputrules';
+import { closeHistory } from 'prosemirror-history';
 import { keydownHandler } from 'prosemirror-keymap';
 import { Node as ProsemirrorNode, Schema, DOMParser, ParseOptions, Slice, Fragment } from 'prosemirror-model';
 import { EditorState, Plugin, PluginKey, TextSelection, Transaction } from 'prosemirror-state';
@@ -781,6 +782,33 @@ export class Editor  {
 
   public getSelectedText(): string {
     return this.state.doc.textBetween(this.state.selection.from, this.state.selection.to);
+  }
+
+  public insertCitationReference(text: string): boolean {
+    const { state, dispatch } = this.view;
+    const { selection, schema } = state;
+    const { $from, $to } = selection;
+    const { cite, cite_id } = schema.marks;
+    if (
+      !(selection instanceof TextSelection) ||
+      !$from.sameParent($to) ||
+      !cite ||
+      !cite_id ||
+      !$from.parent.type.allowsMarkType(cite) ||
+      !$from.parent.type.allowsMarkType(cite_id) ||
+      [$from, $to].some(pos => pos.marks().some(mark =>
+        mark.type.spec.code || [cite, cite_id, schema.marks.link, schema.marks.math].includes(mark.type)
+      ))
+    ) return false;
+
+    const reference = Fragment.fromArray([
+      schema.text('[', [cite.create()]),
+      schema.text(text.slice(1, -1), [cite.create(), cite_id.create()]),
+      schema.text(']', [cite.create()]),
+    ]);
+    dispatch(closeHistory(state.tr).replaceSelection(new Slice(reference, 0, 0)).scrollIntoView());
+    dispatch(closeHistory(this.view.state.tr));
+    return true;
   }
 
   public replaceSelection(value: string): void {

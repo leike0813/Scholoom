@@ -1,6 +1,7 @@
 import type { LibraryAttachment, LibraryBatch } from '@scholoom/protocol/library';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AttachmentImport, type AttachmentImportOptions } from './AttachmentImport.js';
+import { attachmentResource, type LibraryAttachmentTarget } from './attachment-resource.js';
 import type { TrackDownload } from './download-feedback.js';
 import type { LibraryReads, LibraryWrites } from './ports.js';
 
@@ -47,6 +48,8 @@ export type AttachmentRowSlot = (
 ) => ReactNode;
 
 export interface AttachmentsPanelProps {
+  /** 当前绑定库的身份；打开原件要求附件实际来源与之一致。 */
+  libraryId?: string | undefined;
   /** 当前库实例的读取端口；身份需稳定，避免重复取数。 */
   reads: AttachmentReads;
   /** 当前库实例的人工摄取入口；省略时不显示导入区。 */
@@ -62,6 +65,8 @@ export interface AttachmentsPanelProps {
   onBatch?: ((batch: LibraryBatch) => void) | undefined;
   /** 行内已知动作。 */
   rowActions?: AttachmentRowSlot | undefined;
+  /** 宿主可为当前库中来源一致的附件提供查看。 */
+  onOpenAttachment?: ((target: LibraryAttachmentTarget) => void | Promise<void>) | undefined;
   /** 行内已知扩展内容。 */
   rowDetails?: AttachmentRowSlot | undefined;
   /** 宿主导入区的已知选项与名称。 */
@@ -77,6 +82,7 @@ export interface AttachmentsPanelProps {
  * 已读取的页面只对产生它的实例、端口、题录与授权有效，迟到结果不回写到新画面。
  */
 export function AttachmentsPanel({
+  libraryId,
   reads,
   importFiles,
   enabled,
@@ -86,6 +92,7 @@ export function AttachmentsPanel({
   tick = 0,
   onBatch,
   rowActions,
+  onOpenAttachment,
   rowDetails,
   importOptions,
   notice,
@@ -112,10 +119,15 @@ export function AttachmentsPanel({
    * 画面身份随实例、端口、题录与读取授权推进代次；重选同一题录仍是新画面，
    * 因此迟到结果与行内动作不会覆盖它。
    */
-  const instance = useRef({ reads, readable, sourceId, epoch: 0 });
+  const instance = useRef({ reads, libraryId, readable, sourceId, epoch: 0 });
   const tracked = instance.current;
-  if (tracked.reads !== reads || tracked.readable !== readable || tracked.sourceId !== sourceId) {
-    instance.current = { reads, readable, sourceId, epoch: tracked.epoch + 1 };
+  if (
+    tracked.reads !== reads ||
+    tracked.libraryId !== libraryId ||
+    tracked.readable !== readable ||
+    tracked.sourceId !== sourceId
+  ) {
+    instance.current = { reads, libraryId, readable, sourceId, epoch: tracked.epoch + 1 };
   }
   const epoch = instance.current.epoch;
   const identity = `${String(epoch)}:${String(offset)}`;
@@ -207,6 +219,14 @@ export function AttachmentsPanel({
     );
   };
 
+  const open = (attachment: LibraryAttachment) => {
+    if (!onOpenAttachment) return;
+    run(attachment.id, async () => {
+      if (stale(epoch)) return;
+      await onOpenAttachment(attachmentResource(attachment));
+    });
+  };
+
   const deliver = async (attachment: LibraryAttachment) => {
     const seen = epoch;
     if (attachment.byteLength > DOWNLOAD_LIMIT) throw new Error('附件超过 128MiB 下载上限。');
@@ -284,6 +304,17 @@ export function AttachmentsPanel({
               </span>
               {attachment.error ? ` · ${attachment.error.message}` : ''}
               <div className="file-view-controls">
+                {onOpenAttachment && libraryId && attachment.libraryId === libraryId ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-label={`打开原件 ${attachment.name}`}
+                    disabled={!readable || busyId === attachment.id}
+                    onClick={() => open(attachment)}
+                  >
+                    打开原件
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="btn"

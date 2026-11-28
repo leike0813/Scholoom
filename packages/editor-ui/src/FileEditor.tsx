@@ -13,6 +13,7 @@ import {
   useState,
 } from 'react';
 import { ContentDiff } from './ContentDiff.js';
+import { type ChooseCitation, citationPositionChanged } from './choose-citation.js';
 import type { ContentSelection } from './content-selection.js';
 import { useEditorActions } from './EditorActions.js';
 import {
@@ -26,6 +27,7 @@ import { MarkdownPreview } from './MarkdownPreview.js';
 import type { EditorClient, EditorFileTarget, EditorResourcePort, EditorTarget } from './ports.js';
 import { RenderPane, type RenderPdf } from './RenderPane.js';
 import { SourceEditor } from './SourceEditor.js';
+import { sourceDocument } from './source-document.js';
 import { useFileWatch } from './useFileWatch.js';
 
 const VisualEditor = lazy(() =>
@@ -59,6 +61,7 @@ function FileEditorView({
   renderPdf,
   renderHistory,
   renderRecords,
+  chooseCitation,
   children,
 }: {
   client: EditorClient;
@@ -78,6 +81,7 @@ function FileEditorView({
     | ((controls: FileEditorControls & { close(): void; visible: boolean }) => ReactNode)
     | undefined;
   renderRecords?: ((controls: FileEditorControls) => ReactNode) | undefined;
+  chooseCitation?: ChooseCitation | undefined;
   children?: ReactNode;
 }) {
   const project = useMemo(() => projectTarget(resourceTarget), [resourceTarget]);
@@ -118,6 +122,27 @@ function FileEditorView({
   const projectWritable = !!project && descriptorMatches && !!descriptor?.capabilities.write;
   const instanceId = useId();
   const viewId = editorViewId ?? instanceId;
+  const [path, setPath] = useState(initialPath);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: any change of view target cancels a pending choice.
+  const chooseForDocument = useMemo<ChooseCitation | undefined>(
+    () =>
+      chooseCitation &&
+      (async (signal) => {
+        const before = document.get();
+        const result = await chooseCitation(signal);
+        const after = document.get();
+        if (
+          result !== null &&
+          (before.content !== after.content ||
+            before.source !== after.source ||
+            before.visualRecovery !== after.visualRecovery ||
+            before.conversionOwner !== after.conversionOwner)
+        )
+          throw citationPositionChanged();
+        return result;
+      }),
+    [chooseCitation, document, normalizedMode, viewId, path],
+  );
   const context = useEditorActions();
   const [sourceSelection, setSourceSelection] = useState<ContentSelection | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 模式或文稿切换使旧视图选择失效。
@@ -206,7 +231,6 @@ function FileEditorView({
       mounted.current = false;
     };
   }, []);
-  const [path, setPath] = useState(initialPath);
   const [historyOpen, setHistoryOpen] = useState<boolean>();
   const [saving, setSaving] = useState(false);
   const readResource = useCallback(async () => {
@@ -436,6 +460,7 @@ function FileEditorView({
       readOnly={readOnly}
       autoFocus={resourceTarget.focusOnOpen !== false && resourceTarget.openMode !== 'preview'}
       onSave={save}
+      chooseCitation={chooseForDocument}
       onSelection={(selection) =>
         setSourceSelection(
           selection && 'quote' in selection ? { kind: 'text', ...selection } : selection,
@@ -632,8 +657,11 @@ function FileEditorView({
             onPending={pending}
             registerFlush={registerFlush}
             onSave={save}
+            chooseCitation={chooseForDocument}
             onChange={(content) => {
-              if (document.get().conversionOwner !== viewId) return;
+              const before = document.get();
+              if (before.conversionOwner !== viewId) return;
+              sourceDocument(document.identity, before.content).replaceExternal(content);
               document.update({ content, visualRecovery: undefined }, true);
               dirtyCallback.current?.();
             }}

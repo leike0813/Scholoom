@@ -14,11 +14,14 @@ import {
   libraryGrantHandlers,
   libraryGrantOperations,
   libraryReadOperations,
-  type UpdateLibraryInputs,
-  type UpdateLibraryOutputs,
+  libraryRecordReadHandlers,
+  libraryRecordReadOperations,
   libraryUpdateHandlers,
   libraryUpdateOperations,
+  type UpdateLibraryInputs,
+  type UpdateLibraryOutputs,
 } from '../../packages/library/dist/node.js';
+import type { LibraryInputs, LibraryOutputs } from '../../packages/protocol/dist/library.js';
 
 test('standalone host bounds operation scopes and can reopen confirmed imports', async () => {
   const root = await mkdtemp(join(tmpdir(), 'scholoom-library-consumer-'));
@@ -42,7 +45,16 @@ test('standalone host bounds operation scopes and can reopen confirmed imports',
     >(contracts);
     broker.register<keyof typeof libraryBasicOperations>('library', libraryBasicHandlers(catalog));
     broker.register<'library.grant'>('library-admin', libraryGrantHandlers(catalog));
-    broker.register<keyof typeof libraryUpdateOperations>('library', libraryUpdateHandlers(catalog));
+    broker.register<keyof typeof libraryUpdateOperations>(
+      'library',
+      libraryUpdateHandlers(catalog),
+    );
+    const records = new Broker<
+      typeof libraryRecordReadOperations,
+      Pick<LibraryInputs, 'library.record'>,
+      Pick<LibraryOutputs, 'library.record'>
+    >(libraryRecordReadOperations);
+    records.register<'library.record'>('library-record-read', libraryRecordReadHandlers(catalog));
     return {
       read: broker.consumer(
         context,
@@ -51,6 +63,7 @@ test('standalone host bounds operation scopes and can reopen confirmed imports',
       write: broker.consumer(context, ['library.ingest', 'library.importFiles']),
       admin: broker.consumer(context, ['library.grant']),
       update: broker.consumer(context, ['library.update']),
+      record: records.consumer(context, ['library.record']),
     };
   };
   const grants = { read: true, write: true, send: false, autoBackup: false };
@@ -71,7 +84,7 @@ test('standalone host bounds operation scopes and can reopen confirmed imports',
   } as const;
   try {
     await catalog.initialize();
-    const { read, write, admin, update } = ports();
+    const { read, write, admin, update, record: recordPort } = ports();
     const { id: libraryId } = await read.call('library.status', {});
     const batch = (batchId: string) => read.call('library.batch', { batchId });
     await expect(write.call('library.ingest', input)).rejects.toMatchObject({
@@ -101,6 +114,34 @@ test('standalone host bounds operation scopes and can reopen confirmed imports',
     assert(sourceId);
     const relatedId = entries[1]?.sourceId;
     assert(relatedId);
+    const recordInput = { libraryId, sourceId, limit: 1 };
+    const current = await recordPort.call('library.record', recordInput);
+    expect(current).toMatchObject({ sourceId, citationKey: null });
+    expect(
+      catalog.commitRecords({
+        libraryId,
+        requestId: randomUUID(),
+        changes: [
+          {
+            sourceId,
+            revision: current.revision,
+            key: { value: 'Smith2024', pinned: true, intent: 'explicit' },
+          },
+        ],
+      }).state,
+    ).toBe('committed');
+    await expect(recordPort.call('library.record', recordInput)).resolves.toMatchObject({
+      sourceId,
+      revision: current.revision + 1,
+      citationKey: { value: 'Smith2024', pinned: true },
+    });
+    await expect(
+      recordPort.call('library.record', { ...recordInput, libraryId: randomUUID() }),
+    ).rejects.toMatchObject({ code: 'instanceMismatch' });
+    // @ts-expect-error A JavaScript caller can still try an administration operation.
+    await expect(recordPort.call('library.grant', grants)).rejects.toMatchObject({
+      code: 'permissionDenied',
+    });
     await expect(write.call('library.ingest', input)).resolves.toMatchObject({
       id: input.batchId,
       state: 'completed',
@@ -176,13 +217,15 @@ test('standalone host bounds operation scopes and can reopen confirmed imports',
       id: sourceId,
       metadata: { title: 'Independent evidence' },
     });
-    await expect(reopened.read.call('library.get', { sourceId: relatedId })).resolves.toMatchObject({
-      id: relatedId,
-      metadata: { title: 'Corrected evidence' },
-      tags: ['review'],
-      collectionIds: [collection.id],
-      relatedIds: [sourceId],
-    });
+    await expect(reopened.read.call('library.get', { sourceId: relatedId })).resolves.toMatchObject(
+      {
+        id: relatedId,
+        metadata: { title: 'Corrected evidence' },
+        tags: ['review'],
+        collectionIds: [collection.id],
+        relatedIds: [sourceId],
+      },
+    );
     await expect(
       reopened.read.call('library.batch', { batchId: importInput.batchId }),
     ).resolves.toMatchObject({ batch: { state: 'completed' } });
@@ -218,6 +261,30 @@ test('standalone host bounds operation scopes and can reopen confirmed imports',
         relatedIds: revoked.relatedIds,
       }),
     ).rejects.toMatchObject({ code: 'permissionDenied' });
+    await expect(reopened.record.call('library.record', recordInput)).resolves.toMatchObject({
+      sourceId,
+      citationKey: { value: 'Smith2024' },
+    });
+    await reopened.admin.call('library.grant', grants);
+    expect(
+      await catalog.changeTrash(
+        {
+          libraryId,
+          requestId: randomUUID(),
+          target: { kind: 'source', id: relatedId },
+          expectedRevision: revoked.revision,
+          action: 'trash',
+        },
+        context.principal,
+      ),
+    ).toMatchObject({ state: 'committed' });
+    await expect(
+      reopened.record.call('library.record', { ...recordInput, sourceId: relatedId }),
+    ).rejects.toMatchObject({ code: 'objectDeleted' });
+    await reopened.admin.call('library.grant', { ...grants, read: false, write: false });
+    await expect(reopened.record.call('library.record', recordInput)).rejects.toMatchObject({
+      code: 'permissionDenied',
+    });
   } finally {
     await catalog.close();
   }

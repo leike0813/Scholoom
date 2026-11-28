@@ -8,9 +8,18 @@ import { r } from '@codemirror/legacy-modes/mode/r';
 import { stex } from '@codemirror/legacy-modes/mode/stex';
 import type { Extension } from '@codemirror/state';
 
-const typst: StreamParser<null> = {
-  startState: () => null,
-  token(stream) {
+const typst: StreamParser<{ commentDepth: number }> = {
+  startState: () => ({ commentDepth: 0 }),
+  token(stream, state) {
+    if (state.commentDepth > 0 || stream.match('/*')) {
+      if (state.commentDepth === 0) state.commentDepth++;
+      while (!stream.eol() && state.commentDepth > 0) {
+        if (stream.match('/*')) state.commentDepth++;
+        else if (stream.match('*/')) state.commentDepth--;
+        else stream.next();
+      }
+      return 'blockComment';
+    }
     if (stream.match('//')) {
       stream.skipToEnd();
       return 'comment';

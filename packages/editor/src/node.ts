@@ -1,3 +1,4 @@
+export { AttachmentResourceAccess, type AttachmentResourcePort } from './attachment-access.js';
 export { decodeRisWriterResult } from './bibliography-data.js';
 export {
   assembleEditor,

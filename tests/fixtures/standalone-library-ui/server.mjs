@@ -12,10 +12,17 @@ assert(controlSecret && controlSecret.length >= 32, 'The runner must provide a c
 const origin = `http://127.0.0.1:${port}`;
 const staticRoot = fileURLToPath(new URL('./dist/', import.meta.url));
 await mkdir(directory, { recursive: true });
-const host = await createHost({
-  profile: join(directory, 'profile'),
-  sampleDirectory: join(directory, 'sample-files'),
-});
+const integration = process.env.SCHOOLOOM_LIBRARY_EDITOR_INTEGRATION === '1';
+const host = integration
+  ? await (await import('./integration-host.mjs')).createIntegrationHost({
+      profile: join(directory, 'profile'),
+      sampleDirectory: join(directory, 'sample-files'),
+      projectDirectory: join(directory, 'project'),
+    })
+  : await createHost({
+      profile: join(directory, 'profile'),
+      sampleDirectory: join(directory, 'sample-files'),
+    });
 
 function inside(root, path) {
   const part = relative(root, path);
@@ -39,7 +46,11 @@ async function body(request) {
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url ?? '/', origin);
-    if (url.pathname === '/ready') return json(response, 200, { libraryId: host.libraryId });
+    if (url.pathname === '/ready')
+      return json(response, 200, {
+        libraryId: host.libraryId,
+        ...(host.projectId ? { projectId: host.projectId } : {}),
+      });
     if (url.pathname === '/operation' && request.method === 'POST') {
       const [method, input] = await body(request);
       return json(response, 200, { result: await host.call(method, input) });

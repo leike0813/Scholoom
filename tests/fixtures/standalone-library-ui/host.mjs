@@ -5,10 +5,14 @@ import { isAbsolute, relative, sep } from 'node:path';
 import { Broker } from '@scholoom/broker';
 import {
   LiteratureCatalog,
+  libraryAttachmentReadHandlers,
+  libraryAttachmentReadOperations,
   libraryBasicHandlers,
   libraryBasicOperations,
   libraryGrantHandlers,
   libraryGrantOperations,
+  libraryRecordReadHandlers,
+  libraryRecordReadOperations,
   libraryUpdateHandlers,
   libraryUpdateOperations,
 } from '@scholoom/library/node';
@@ -23,6 +27,7 @@ export const readMethods = [
   'library.readAttachment',
 ];
 export const writeMethods = ['library.ingest', 'library.update', 'library.importFiles'];
+export const recordReadMethods = ['library.record', 'library.attachment'];
 export const rendererMethods = [...readMethods, ...writeMethods];
 
 const inside = (root, path) => {
@@ -34,11 +39,12 @@ const inside = (root, path) => {
  * Trusted host around one library instance. The renderer only reaches the
  * declared operations; grants, gates and evidence stay with the runner.
  */
-export async function createHost({ profile, sampleDirectory }) {
+export async function createHost({ profile, sampleDirectory, additionalMethods = [], extension }) {
   await mkdir(sampleDirectory, { recursive: true });
   const sampleRoot = await realpath(sampleDirectory);
   const listeners = new Set();
   const requests = [];
+  const blockers = new Map();
   let revision = 0;
   let gate;
   const catalog = new LiteratureCatalog(profile, () => {
@@ -56,20 +62,28 @@ export async function createHost({ profile, sampleDirectory }) {
     ...libraryBasicOperations,
     ...libraryGrantOperations,
     ...libraryUpdateOperations,
+    ...libraryRecordReadOperations,
+    ...libraryAttachmentReadOperations,
   });
   broker.register('fixture-basic', libraryBasicHandlers(catalog));
   broker.register('fixture-grant', libraryGrantHandlers(catalog));
   broker.register('fixture-update', libraryUpdateHandlers(catalog));
+  broker.register('fixture-record', libraryRecordReadHandlers(catalog));
+  // The basic handlers already provide library.status and library.readAttachment.
+  broker.register('fixture-attachment', {
+    'library.attachment': libraryAttachmentReadHandlers(catalog)['library.attachment'],
+  });
   const context = {
     moduleId: 'standalone-library-ui',
     principal: { kind: 'human', id: 'fixture-host' },
     role: 'host',
     instanceId: randomUUID(),
   };
-  const reads = broker.consumer(context, readMethods);
+  const reads = broker.consumer(context, [...readMethods, ...recordReadMethods]);
   const writes = broker.consumer(context, writeMethods);
   const scope = broker.consumer(context, readMethods);
   const grants = broker.consumer(context, ['library.grant']);
+  const allowed = new Set([...rendererMethods, ...additionalMethods]);
 
   async function samplePath(path) {
     if (typeof path !== 'string' || !isAbsolute(path))
@@ -81,14 +95,18 @@ export async function createHost({ profile, sampleDirectory }) {
   }
 
   async function call(method, input) {
-    if (!rendererMethods.includes(method) || !input || typeof input !== 'object')
+    if (!input || typeof input !== 'object')
       throw new OperationError('permissionDenied', '宿主未允许该操作。');
+    const known = allowed.has(method);
+    if (!known && !extension) throw new OperationError('permissionDenied', '宿主未允许该操作。');
     let request = input;
     if (method === 'library.importFiles')
       request = { ...input, paths: await Promise.all(input.paths.map(samplePath)) };
     if (writeMethods.includes(method) && !catalog.status().write)
       throw new OperationError('permissionDenied', '宿主未开放写入。');
     requests.push({ sequence: requests.length + 1, method, input: request });
+    const blocker = blockers.get(method);
+    if (blocker && !blocker.reply) await blocker.promise;
     if (gate?.method === method) {
       gate.remaining--;
       if (gate.remaining < 0) {
@@ -101,8 +119,16 @@ export async function createHost({ profile, sampleDirectory }) {
         });
       }
     }
-    if (writeMethods.includes(method)) return writes.call(method, request);
-    return reads.call(method, request);
+    const result = await (!known
+      ? extension(method, request)
+      : writeMethods.includes(method)
+        ? writes.call(method, request)
+        : reads.call(method, request));
+    if (blocker?.reply) {
+      blocker.ready = true;
+      await blocker.promise;
+    }
+    return result;
   }
 
   async function control(action, input = {}) {
@@ -114,12 +140,37 @@ export async function createHost({ profile, sampleDirectory }) {
       case 'gate':
         gate = { method: input.method, remaining: Number(input.after ?? 0) };
         return { gate: { method: input.method, after: input.after ?? 0 } };
+      case 'block': {
+        const method = String(input.method ?? '');
+        if (!method) throw new OperationError('invalidRequest', '缺少操作名。');
+        blockers.get(method)?.release();
+        let release;
+        const promise = new Promise((resolve) => {
+          release = resolve;
+        });
+        blockers.set(method, { promise, release, reply: input.reply === true, ready: false });
+        return { blocked: method };
+      }
+      case 'release': {
+        const method = input.method ? String(input.method) : undefined;
+        const released = [];
+        for (const [name, blocker] of blockers) {
+          if (method && name !== method) continue;
+          blocker.release();
+          blockers.delete(name);
+          released.push(name);
+        }
+        return { released };
+      }
       case 'dump':
         return {
           libraryId,
           status: catalog.status(),
           revision,
           sampleRoot,
+          heldReplies: [...blockers]
+            .filter(([, blocker]) => blocker.ready)
+            .map(([method]) => method),
           requests: requests.map(({ method, input: value }) => ({ method, input: value })),
         };
       case 'batches': {
@@ -243,6 +294,7 @@ export async function createHost({ profile, sampleDirectory }) {
   return {
     libraryId,
     sampleRoot,
+    catalog,
     call,
     control,
     subscribe(listener) {

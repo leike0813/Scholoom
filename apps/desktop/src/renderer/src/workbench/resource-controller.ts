@@ -1,4 +1,7 @@
 import type { KernelClient } from '@scholoom/client';
+
+export { attachmentResource } from '@scholoom/library-ui';
+
 import type {
   LibraryAttachment,
   LibraryNote,
@@ -54,18 +57,6 @@ export function fileResource(target: FileTarget): ResourceTarget {
     name: path.split('/').at(-1) ?? path,
     ...(create ? { create } : {}),
     ...(openMode ? { openMode } : {}),
-  };
-}
-export function attachmentResource(attachment: LibraryAttachment): ResourceTarget {
-  return {
-    locator: {
-      source: 'library',
-      ...(attachment.libraryId ? { libraryId: attachment.libraryId } : {}),
-      attachmentId: attachment.id,
-      materialVersionId: attachment.materialVersionId,
-    },
-    name: attachment.name,
-    originalName: attachment.originalName,
   };
 }
 export function noteResource(note: LibraryNote, libraryId: string): ResourceTarget {

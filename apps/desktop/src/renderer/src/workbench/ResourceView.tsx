@@ -1,6 +1,6 @@
 import type { KernelClient } from '@scholoom/client';
 import type { ResourceDescriptor } from '@scholoom/protocol';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { workbenchInstanceId } from './context-drafts';
 import { DocumentReader } from './DocumentReader';
 import { HtmlRenderView } from './HtmlRenderView';
@@ -63,6 +63,11 @@ export function ResourceView({
   }>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const library = target.locator.source === 'library' ? target.locator : undefined;
+  const libraryId = library?.libraryId;
+  const [libraryAccess, setLibraryAccess] = useState<{ checked: boolean; error?: string }>({
+    checked: false,
+  });
   const readerKind =
     target.locator.source === 'library'
       ? loaded && ['pdf', 'epub', 'html', 'image'].includes(loaded.resource.format)
@@ -70,13 +75,45 @@ export function ResourceView({
         : undefined
       : initialReaderKind;
   const [reportSource, setReportSource] = useState(false);
+  useLayoutEffect(() => {
+    if (!enabled || !libraryId) return;
+    let generation = 0;
+    const refresh = () => {
+      const request = ++generation;
+      setLibraryAccess({ checked: false });
+      void client
+        .call('library.status', {})
+        .then((status) => {
+          if (request !== generation) return;
+          if (status.id !== libraryId) throw new Error('材料引用属于另一文献库。');
+          if (!status.read) throw new Error('文献库读取未授权。');
+          setLibraryAccess({ checked: true });
+        })
+        .catch((reason: unknown) => {
+          if (request !== generation) return;
+          port.cancelPending();
+          setLibraryAccess({
+            checked: true,
+            error: reason instanceof Error ? reason.message : '无法核对文献库读取权限。',
+          });
+        });
+    };
+    const release = client.subscribeChanges((change) => {
+      if (change.libraryChanged || change.resync) refresh();
+    });
+    refresh();
+    return () => {
+      generation++;
+      release();
+    };
+  }, [client, enabled, libraryId, port]);
   useEffect(() => {
-    if (loaded || !enabled || (!initialReaderKind && target.locator.source !== 'library')) return;
+    if (loaded || !enabled || (!initialReaderKind && !library)) return;
     return port.subscribe(() => setAttempt((value) => value + 1));
-  }, [loaded, enabled, initialReaderKind, target.locator.source, port]);
+  }, [loaded, enabled, initialReaderKind, library, port]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 权限通知重试尚未成功打开的资源。
   useEffect(() => {
-    if (!enabled || (!initialReaderKind && target.locator.source !== 'library')) return;
+    if (!enabled || (!initialReaderKind && !library)) return;
     let active = true;
     setLoaded(undefined);
     setError('');
@@ -115,17 +152,38 @@ export function ResourceView({
     return () => {
       active = false;
     };
-  }, [client, port, target, enabled, initialReaderKind, attempt]);
-  if (target.locator.source === 'library' && !loaded)
-    return error ? <p role="alert">{error}</p> : <p role="status">正在打开资源…</p>;
+  }, [client, port, target, enabled, initialReaderKind, attempt, library]);
+  if (library && (!enabled || !loaded))
+    return error ? (
+      <p role="alert">{error}</p>
+    ) : libraryAccess.error ? (
+      <p role="alert">{libraryAccess.error}</p>
+    ) : (
+      <p role="status">{enabled ? '正在打开资源…' : '需连接内核。'}</p>
+    );
+  const resourceEnabled = enabled && (!library || !libraryAccess.error);
+  const withLibraryAccess = (content: React.ReactNode) =>
+    library ? (
+      <>
+        {libraryAccess.error ? <p role="alert">{libraryAccess.error}</p> : null}
+        <div
+          inert={!libraryAccess.checked}
+          style={{ display: 'contents', visibility: libraryAccess.checked ? 'visible' : 'hidden' }}
+        >
+          {content}
+        </div>
+      </>
+    ) : (
+      content
+    );
   if (!readerKind)
-    return (
+    return withLibraryAccess(
       <FileEditor
         client={client}
         directory={directory}
         resourceTarget={target}
         port={port}
-        enabled={enabled}
+        enabled={resourceEnabled}
         records={loaded?.records}
         revision={revision}
         mode={mode}
@@ -145,7 +203,7 @@ export function ResourceView({
             />
           </details>
         ) : null}
-      </FileEditor>
+      </FileEditor>,
     );
   if (error) return <p role="alert">{error}</p>;
   if (!loaded) return <p role="status">{enabled ? '正在打开资源…' : '需连接内核。'}</p>;
@@ -206,29 +264,31 @@ export function ResourceView({
         viewId={viewId}
       />
     );
-  return readerKind === 'image' ? (
-    <ImageResourceView
-      resource={loaded.resource}
-      formatName={loaded.records?.attachment.originalName ?? loaded.resource.name}
-      port={port}
-      enabled={enabled}
-      viewId={viewId}
-    />
-  ) : readerKind === 'pdf' ? (
-    <PdfReader
-      resource={loaded.resource}
-      port={port}
-      records={loaded.records}
-      enabled={enabled}
-      viewId={viewId}
-    />
-  ) : (
-    <DocumentReader
-      resource={loaded.resource}
-      port={port}
-      records={loaded.records}
-      enabled={enabled}
-      viewId={viewId}
-    />
+  return withLibraryAccess(
+    readerKind === 'image' ? (
+      <ImageResourceView
+        resource={loaded.resource}
+        formatName={loaded.records?.attachment.originalName ?? loaded.resource.name}
+        port={port}
+        enabled={resourceEnabled}
+        viewId={viewId}
+      />
+    ) : readerKind === 'pdf' ? (
+      <PdfReader
+        resource={loaded.resource}
+        port={port}
+        records={loaded.records}
+        enabled={resourceEnabled}
+        viewId={viewId}
+      />
+    ) : (
+      <DocumentReader
+        resource={loaded.resource}
+        port={port}
+        records={loaded.records}
+        enabled={resourceEnabled}
+        viewId={viewId}
+      />
+    ),
   );
 }

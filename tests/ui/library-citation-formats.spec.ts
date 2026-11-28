@@ -211,7 +211,7 @@ test('library citation UI uses real format import, explicit styles and safe outp
     await expect(citationTrigger).toBeFocused();
     await uiPage.getByRole('button', { name: '切换主题', exact: true }).click();
     await uiPage.getByRole('button', { name: '切换主题', exact: true }).click();
-    await expect(uiPage.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(uiPage.locator('[data-workbench-shell]')).toHaveAttribute('data-theme', 'dark');
     await citationTrigger.click();
     await expect(citation).toBeVisible();
     await dialog.getByRole('button', { name: '下载输出', exact: true }).scrollIntoViewIfNeeded();

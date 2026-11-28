@@ -13,6 +13,11 @@ import {
   type ResourceRef,
   resourceFormatForName,
 } from '@scholoom/protocol/resources';
+import {
+  AttachmentResourceAccess,
+  readResourceUtf8,
+  resourceChunkLimit,
+} from './attachment-access.js';
 
 type DocumentMethod = keyof ResourceDocumentInputs;
 export interface ResourceParser {
@@ -25,7 +30,6 @@ export interface ResourceParser {
   ): Promise<ResourceDocumentOutputs[DocumentMethod]>;
 }
 const changed = () => new OperationError('contentChanged', '资源内容已变化，请重新打开并核对。');
-const textByteLimit = 8 * 1024 * 1024;
 /** Resource orchestration owns no project, attachment, permission or draft records. */
 export class ResourceAccess {
   private readonly pending = new Map<string, { controller: AbortController; owner: string }>();
@@ -33,18 +37,6 @@ export class ResourceAccess {
     private readonly ports: ResourcePortFactory,
     private readonly parser: ResourceParser,
   ) {}
-  private async libraryIdentity(ports: ResourcePorts, ref: ResourceLocator) {
-    if (ref.source !== 'library') return;
-    if (!ref.libraryId)
-      throw new OperationError(
-        'instanceMismatch',
-        '历史材料缺少来源库依据，请核查原库并重新选择材料。',
-      );
-    const status = await ports.library['library.status']({});
-    if (status.id !== ref.libraryId)
-      throw new OperationError('instanceMismatch', '材料引用属于另一文献库。');
-    if (!status.read) throw new OperationError('permissionDenied', '文献库读取未授权。');
-  }
 
   private renderPort(ports: ResourcePorts) {
     if (ports.target) throw new OperationError('permissionDenied', '产物不开放跨项目读取。');
@@ -125,7 +117,11 @@ export class ResourceAccess {
     options: { requireReadable?: boolean } = {},
   ): Promise<ResourceDescriptor> {
     const ports = this.ports(context);
-    await this.libraryIdentity(ports, locator);
+    if (locator.source === 'library')
+      return new AttachmentResourceAccess(ports.library).describe(locator, {
+        ...options,
+        signal: context.signal,
+      });
     if (locator.source === 'analysis') {
       const manifest = await this.analysisLocation(ports, locator);
       let readable = true,
@@ -172,65 +168,28 @@ export class ResourceAccess {
         capabilities: { read: true, write: status.write, readingRecords: false, render: false },
       };
     }
-    if (locator.source === 'project') {
-      const location = await this.projectLocation(ports, locator);
-      const bytes = await this.projectBytes(ports, {
-        projectId: locator.projectId,
-        fileId: location.fileId,
-        limit: 1,
-      });
-      const kind = resourceFormatForName(bytes.path);
-      return {
-        ref: { source: 'project', projectId: locator.projectId, fileId: location.fileId },
-        name: bytes.path.split('/').at(-1) ?? bytes.path,
-        path: bytes.path,
-        basis: bytes.basis,
-        format: kind,
-        capabilities: {
-          read: true,
-          write: !ports.target && ['text', 'html'].includes(kind) && bytes.size <= 262144,
-          readingRecords: false,
-          render: supportsManuscriptRendering(bytes.path),
-        },
-      };
-    }
-    const attachment = await ports.library['library.attachment']({
-      attachmentId: locator.attachmentId,
+    const location = await this.projectLocation(ports, locator);
+    const bytes = await this.projectBytes(ports, {
+      projectId: locator.projectId,
+      fileId: location.fileId,
+      limit: 1,
     });
-    if (attachment.materialVersionId !== locator.materialVersionId) throw changed();
-    let readable = false;
-    let unavailableReason = attachment.error?.message;
-    try {
-      const bytes = await ports.library['library.readAttachment']({
-        attachmentId: locator.attachmentId,
-        limit: 1,
-      });
-      if (bytes.materialVersionId !== locator.materialVersionId) throw changed();
-      readable = true;
-    } catch (error) {
-      if (options.requireReadable) throw error;
-      if (error instanceof OperationError && error.code === 'permissionDenied') throw error;
-      unavailableReason = error instanceof Error ? error.message : '附件材料当前不可读。';
-    }
-    const status = await ports.library['library.status']({});
-    await this.libraryIdentity(ports, locator);
-    if (!status.read) throw new OperationError('permissionDenied', '文献库读取未授权。');
+    const kind = resourceFormatForName(bytes.path);
     return {
-      ref: locator,
-      name: attachment.name,
-      basis: locator.materialVersionId,
-      format: resourceFormatForName(attachment.originalName),
-      ...(!readable ? { unavailableReason: unavailableReason ?? '附件材料当前不可读。' } : {}),
+      ref: { source: 'project', projectId: locator.projectId, fileId: location.fileId },
+      name: bytes.path.split('/').at(-1) ?? bytes.path,
+      path: bytes.path,
+      basis: bytes.basis,
+      format: kind,
       capabilities: {
-        read: readable,
-        write: false,
-        readingRecords: true,
-        render: false,
+        read: true,
+        write: !ports.target && ['text', 'html'].includes(kind) && bytes.size <= 262144,
+        readingRecords: false,
+        render: supportsManuscriptRendering(bytes.path),
       },
     };
   }
   private async verify(ports: ResourcePorts, ref: ResourceRef, basis: string) {
-    await this.libraryIdentity(ports, ref);
     if (ref.source === 'analysis') {
       const manifest = await this.analysisLocation(ports, ref);
       if (manifest.basis !== basis) throw changed();
@@ -258,14 +217,7 @@ export class ResourceAccess {
         basis,
         limit: 1,
       });
-    } else {
-      const value = await ports.library['library.readAttachment']({
-        attachmentId: ref.attachmentId,
-        limit: 1,
-      });
-      if (value.materialVersionId !== ref.materialVersionId || basis !== ref.materialVersionId)
-        throw changed();
-    }
+    } else await new AttachmentResourceAccess(ports.library).verify(ref, basis);
   }
   private async projectBytes(
     ports: ResourcePorts,
@@ -308,8 +260,10 @@ export class ResourceAccess {
     input: ResourceInputs['resources.read'],
     context: CallContext,
   ): Promise<ResourceOutputs['resources.read']> {
-    const { ref, basis, encoding, offset = 0, limit = 262144 } = input;
+    const { ref, basis, encoding, offset = 0, limit = resourceChunkLimit } = input;
     const ports = this.ports(context);
+    if (ref.source === 'library')
+      return new AttachmentResourceAccess(ports.library).read({ ...input, ref }, context.signal);
     await this.verify(ports, ref, basis);
     if (ref.source === 'analysis') {
       const manifest = await this.analysisLocation(ports, ref);
@@ -387,80 +341,29 @@ export class ResourceAccess {
       await this.verify(ports, ref, basis);
       return value;
     }
-    if (encoding === 'base64') {
-      if (ref.source === 'project') {
-        const value = await this.projectBytes(ports, {
-          projectId: ref.projectId,
-          fileId: ref.fileId,
-          basis,
-          offset,
-          limit,
-        });
-        return {
-          ref,
-          basis,
-          data: value.data,
-          offset,
-          size: value.size,
-          unit: 'byte',
-          truncated: false,
-          ...(value.nextOffset === undefined ? {} : { nextOffset: value.nextOffset }),
-        };
-      }
-      const value = await ports.library['library.readAttachment']({
-        attachmentId: ref.attachmentId,
-        offset,
-        limit,
-      });
-      await this.verify(ports, ref, basis);
-      return {
-        ref,
-        basis,
-        data: value.base64,
-        offset,
-        size: value.byteLength,
-        unit: 'byte',
-        truncated: false,
-        ...(value.nextOffset === undefined ? {} : { nextOffset: value.nextOffset }),
-      };
-    }
-    const parts: Buffer[] = [];
-    let byteOffset = 0;
-    for (;;) {
-      context.signal?.throwIfAborted();
-      const value = await this.read(
-        { ref, basis, encoding: 'base64', offset: byteOffset, limit: 262144 },
-        context,
+    if (encoding === 'utf8')
+      return readResourceUtf8(
+        input,
+        (chunk) => this.read(chunk, context),
+        () => this.verify(ports, ref, basis),
+        context.signal,
       );
-      context.signal?.throwIfAborted();
-      if (value.size > textByteLimit)
-        throw new OperationError('tooLarge', '资源超过 UTF-8 文本读取上限。');
-      parts.push(Buffer.from(value.data, 'base64'));
-      if (value.nextOffset === undefined) break;
-      if (value.nextOffset <= byteOffset)
-        throw new OperationError('unavailable', '资源读取未推进。');
-      byteOffset = value.nextOffset;
-    }
-    let content: string;
-    try {
-      content = new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(parts));
-    } catch {
-      throw new OperationError('invalidRequest', '资源不是有效的 UTF-8 文本。');
-    }
-    if (content.includes('\0')) throw new OperationError('invalidRequest', '资源不是 UTF-8 文本。');
-    if (offset > content.length) throw new OperationError('invalidRequest', '文本位置超出范围。');
-    await this.verify(ports, ref, basis);
-    context.signal?.throwIfAborted();
-    const end = Math.min(content.length, offset + limit);
+    const value = await this.projectBytes(ports, {
+      projectId: ref.projectId,
+      fileId: ref.fileId,
+      basis,
+      offset,
+      limit,
+    });
     return {
       ref,
       basis,
-      data: content.slice(offset, end),
+      data: value.data,
       offset,
-      size: content.length,
-      unit: 'utf16',
+      size: value.size,
+      unit: 'byte',
       truncated: false,
-      ...(end < content.length ? { nextOffset: end } : {}),
+      ...(value.nextOffset === undefined ? {} : { nextOffset: value.nextOffset }),
     };
   }
   async save(

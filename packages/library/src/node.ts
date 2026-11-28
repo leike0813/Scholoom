@@ -2,15 +2,19 @@ export type { MaterialReadingPort } from '@scholoom/protocol/library';
 export {
   type BasicLibraryInputs,
   type BasicLibraryOutputs,
+  libraryAttachmentReadHandlers,
+  libraryAttachmentReadOperations,
   libraryBasicHandlers,
   libraryBasicOperations,
   libraryGrantHandlers,
   libraryGrantOperations,
   libraryReadOperations,
-  type UpdateLibraryInputs,
-  type UpdateLibraryOutputs,
+  libraryRecordReadHandlers,
+  libraryRecordReadOperations,
   libraryUpdateHandlers,
   libraryUpdateOperations,
+  type UpdateLibraryInputs,
+  type UpdateLibraryOutputs,
 } from './basic-operations.js';
 export { LiteratureCatalog } from './catalog.js';
 export {
