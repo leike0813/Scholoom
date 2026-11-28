@@ -13,6 +13,10 @@ import {
   runEditorRisWriter,
 } from '@scholoom/editor/node';
 import {
+  type ExternalLibraryAccess,
+  type ExternalLibraryCatalog,
+  type ExternalLibraryIdentity,
+  externalLibraryQueries,
   LiteratureCatalog,
   libraryAttachmentReadHandlers,
   libraryBasicHandlers,
@@ -1854,6 +1858,23 @@ export class ManualApplication {
       (method) => consumes.includes(method),
     );
     return this.broker.consumer({ ...context, moduleId }, methods);
+  }
+  libraryExternalQueries(authorize: ExternalLibraryAccess['authorize']) {
+    const port = (identity: ExternalLibraryIdentity) =>
+      this.modulePort(
+        {
+          moduleId: 'library-mcp',
+          role: 'host',
+          principal: { kind: 'agent', id: identity.callerId },
+        },
+        'library-mcp',
+      );
+    const catalog: ExternalLibraryCatalog = {
+      checkSelection: (identity) => this.library.checkSelection(identity),
+      list: (input, identity) => port(identity).call('library.list', input),
+      get: (input, identity) => port(identity).call('library.get', input),
+    };
+    return externalLibraryQueries({ current: () => catalog, authorize });
   }
   libraryTools(context: CallContext): LibraryToolPort {
     const port = this.modulePort(context, 'harness');

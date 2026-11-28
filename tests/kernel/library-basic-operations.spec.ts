@@ -8,6 +8,7 @@ import { Broker } from '../../packages/broker/dist/index.js';
 import {
   type BasicLibraryInputs,
   type BasicLibraryOutputs,
+  externalLibraryQueries,
   LiteratureCatalog,
   libraryBasicHandlers,
   libraryBasicOperations,
@@ -184,6 +185,65 @@ test('standalone host bounds operation scopes and can reopen confirmed imports',
     await expect(write.call('library.update', correction)).rejects.toMatchObject({
       code: 'permissionDenied',
     });
+    const identity = { callerId: 'external', libraryId, recipientId: 'recipient' };
+    let permitted = true;
+    let revokeAfterRead = false;
+    const externalCatalog = {
+      checkSelection: catalog.checkSelection.bind(catalog),
+      list: (input: Parameters<LiteratureCatalog['list']>[0]) => read.call('library.list', input),
+      get: async (input: { sourceId: string }) => {
+        try {
+          return await read.call('library.get', input);
+        } finally {
+          if (revokeAfterRead) permitted = false;
+        }
+      },
+    };
+    let currentCatalog = externalCatalog;
+    const external = externalLibraryQueries({
+      current: () => currentCatalog,
+      authorize: (scope) =>
+        permitted &&
+        scope.callerId === identity.callerId &&
+        scope.recipientId === identity.recipientId,
+    });
+    await expect(external.get(identity, { sourceId })).rejects.toMatchObject({
+      code: 'permissionDenied',
+    });
+    await admin.call('library.grant', { ...grants, send: true });
+    const page = await external.list(identity, { query: 'evidence', limit: 1 });
+    assert('value' in page);
+    expect(page.value.nextOffset).toBe(1);
+    const next = await external.list(identity, { query: 'evidence', limit: 1, offset: 1 });
+    assert('value' in next);
+    expect(
+      new Set([...page.value.items, ...next.value.items].map((item) => item.sourceId)),
+    ).toEqual(new Set([sourceId, relatedId]));
+    const detail = await external.get(identity, { sourceId: relatedId });
+    assert('value' in detail);
+    expect(detail.value).toEqual({
+      libraryId,
+      item: {
+        sourceId: relatedId,
+        title: 'Corrected evidence',
+        type: 'article-journal',
+        authors: [{ family: 'Doe', given: 'Ada' }],
+        year: 2024,
+      },
+    });
+    revokeAfterRead = true;
+    await expect(external.get(identity, { sourceId })).rejects.toMatchObject({
+      code: 'permissionDenied',
+    });
+    permitted = true;
+    await expect(external.get(identity, { sourceId: randomUUID() })).rejects.toMatchObject({
+      code: 'permissionDenied',
+    });
+    expect(detail.verify).toThrow(expect.objectContaining({ code: 'permissionDenied' }));
+    permitted = true;
+    currentCatalog = { ...externalCatalog };
+    expect(detail.verify).toThrow(expect.objectContaining({ code: 'instanceMismatch' }));
+    await admin.call('library.grant', grants);
     const file = join(root, 'evidence.html');
     const bytes = Buffer.from('<p>Evidence</p>'.repeat(20000));
     await writeFile(file, bytes);

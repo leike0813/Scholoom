@@ -66,7 +66,7 @@ export function libraryBasicHandlers(
     libraryAttachmentReadHandlers(catalog);
   return {
     'library.status': status,
-    'library.list': (input) => catalog.list(input),
+    'library.list': (input, context) => catalog.list(input, context.principal.kind === 'agent'),
     'library.get': ({ sourceId }) => catalog.get(sourceId),
     'library.batch': (input) => catalog.batch(input),
     'library.attachments': (input) => catalog.attachments(input),

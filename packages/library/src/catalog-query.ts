@@ -39,6 +39,14 @@ type Store = {
 export class CatalogQuery {
   constructor(private readonly store: Store) {}
   private deadline: number | undefined;
+  private withinBudget<T>(read: () => T): T {
+    this.deadline = performance.now() + 250;
+    try {
+      return read();
+    } finally {
+      this.deadline = undefined;
+    }
+  }
   checkBudget(): number {
     if (this.deadline !== undefined && performance.now() >= this.deadline)
       throw new OperationError('resourceLimit', '查询计算量超过本次预算，请缩小条件。');
@@ -158,7 +166,7 @@ export class CatalogQuery {
       .where(
         and(
           eq(tables.sources.active, true),
-          legacy ? undefined : sql`scholoom_search_check()`,
+          this.deadline === undefined ? undefined : sql`scholoom_search_check()`,
           quickPredicate,
           definition.where ? this.predicate(definition.where) : undefined,
           legacy?.collectionId
@@ -180,6 +188,7 @@ export class CatalogQuery {
     const sources: LibrarySource[] = [];
     let bytes = headerBytes;
     for (const row of rows.slice(0, limit)) {
+      this.checkBudget();
       const states = this.db
         .select({
           attachmentState: attachmentStateExpression(sql`${row.id}`),
@@ -209,13 +218,17 @@ export class CatalogQuery {
       ...(rows.length > sources.length ? { nextOffset: offset + sources.length } : {}),
     };
   }
-  list(input: LibraryInputs['library.list']): LibraryOutputs['library.list'] {
-    if (input.collectionId) readCollection(this.db, input.collectionId);
-    return this.page({ version: 1 }, input.offset ?? 0, input.limit ?? 25, input);
+  list(input: LibraryInputs['library.list'], bounded: boolean): LibraryOutputs['library.list'] {
+    const read = () => {
+      if (input.collectionId) readCollection(this.db, input.collectionId);
+      const result = this.page({ version: 1 }, input.offset ?? 0, input.limit ?? 25, input);
+      this.checkBudget();
+      return result;
+    };
+    return bounded ? this.withinBudget(read) : read();
   }
   search(input: LibrarySearchInputs['library.search']): LibrarySearchOutputs['library.search'] {
-    this.deadline = performance.now() + 250;
-    try {
+    return this.withinBudget(() => {
       this.store.access(input.libraryId);
       if (!validateLibrarySearch('library.search', 'params', input))
         throw new OperationError('invalidRequest', '查询参数无效。');
@@ -247,8 +260,6 @@ export class CatalogQuery {
       if (this.store.revision() !== revision)
         throw new OperationError('contentChanged', '查询期间库内容已变化。');
       return { ...result, libraryId: input.libraryId, libraryRevision: revision, scope: 'catalog' };
-    } finally {
-      this.deadline = undefined;
-    }
+    });
   }
 }

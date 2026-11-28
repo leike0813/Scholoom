@@ -603,6 +603,19 @@
       "consumes": []
     },
     {
+      "name": "library-mcp",
+      "package": "@scholoom/library-mcp",
+      "root": "packages/library-mcp",
+      "sourceRoot": "src",
+      "allows": ["@scholoom/library/node", "@scholoom/protocol/core", "@scholoom/protocol/library"],
+      "systemAdapters": [
+        { "path": "src/http.ts", "apis": ["http", "https", "net"] },
+        { "path": "src/index.ts", "apis": ["process"] }
+      ],
+      "provides": [],
+      "consumes": ["library.list", "library.get"]
+    },
+    {
       "name": "library-ui",
       "package": "@scholoom/library-ui",
       "root": "packages/library-ui",

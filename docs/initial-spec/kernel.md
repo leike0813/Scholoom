@@ -10,7 +10,7 @@
 
 跨模块 broker、内部通道、双向调用、版本与接口发现、操作等待策略沿[内部接口决议](../../.scratch/runtime-architecture/issues/06-internal-interfaces-and-ipc.md#answer)；以下共同领域及结果语义继续适用，具体声明和接线另以 OpenSpec 实施，不将初设视为已交付。
 
-对外 MCP 服务为已确认目标、尚未实施：stdio 与 Streamable HTTP（HTTP 默认回环，远程接入须明确配置 HTTPS）、默认关闭、按外部调用方逐方授权，含 Tasks 扩展并保留普通工具路径；范围沿[对外接口决议](../../.scratch/runtime-architecture/issues/07-external-interfaces-and-extensions.md#answer)，正式契约与接线由后续 OpenSpec 承接。
+只读书目查询已转入 `external-library-query` 契约，实际启用、传输和授权复核见[外部 MCP 书目查询](../development.md#外部-mcp-书目查询)。外部工作请求、Tasks 扩展和普通工具路径等后续交付，沿[对外接口决议](../../.scratch/runtime-architecture/issues/07-external-interfaces-and-extensions.md#answer)。
 
 ## Requirements
 

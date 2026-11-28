@@ -376,6 +376,18 @@ useStatusBarItem('reading', {
 
 基础摄取接受 CSL JSON。Scholoom 向同一提供者注入编辑器的格式转换端口及 Agent 批次授权核对，内核另行装配 `@scholoom/material-reading` 并保留工作台文件预览的独立生命周期。基础库依然维护同一库格式、迁移历史和全文索引一致性。未装配解析器时，显式 PDF／文档解析请求返回 `unavailable`。
 
+### 外部 MCP 书目查询
+
+`@scholoom/library-mcp` 是选装的 Node 包。基础库独立安装，适配只有在宿主调用 `startLibraryMcpStdio` 或 `startLibraryMcpHttp` 并传入 `enabled: true` 时才启动。独立宿主用 `externalLibraryQueries` 绑定同一库实例的 `checkSelection`、broker 的 `library.list`／`library.get` 及实时 `authorize`。产品的受信 Node 启动程序可从 `@scholoom/kernel/host` 调用 `serveKernel(profile, { libraryMcp })`，传入 `enabled: true`、`authorize(identity, operation)` 和 `start(queries, libraryId)`。`start` 将产品提供的窄查询端口交给选装适配，并返回其关闭句柄。内核关停时先失效外部授权并关闭适配，再释放领域服务。普通 CLI 和工作台启动路径没有启用配置。
+
+stdio 使用宿主为启动进程选定的 `callerId`、`libraryId` 与 `recipientId`，stdout 留给 MCP 帧。Streamable HTTP 默认监听 `127.0.0.1` 的动态端口，句柄的 `url` 指向 `/mcp`。每个请求由宿主的 `authenticate` 从 `Authorization: Bearer …` 取得绑定。远程模式显式提供 `https.hostname`、标准化的 `https.origin` 和 `https.tls` 的证书与密钥或 PFX。使用代理时，后端仍用受保护的 HTTPS 连接，代理保留配置中的目标 Host。HTTP 只接受配置的 Host，浏览器请求的 Origin 须等于服务 Origin 或宿主明确列入的 `allowedOrigins`。协议采用无会话的 POST JSON 响应。本次互操作验证使用 MCP SDK `1.32.2`，协商版本为 `2025-11-25`。
+
+`library_list` 接收可选 `query`（最多 200 个字符，匹配题名或 DOI）、`limit`（默认 25，最多 100）和 `offset`（默认 0），返回 `{ libraryId, items, nextOffset? }`。下一页用相同搜索词与返回的 `nextOffset`。分页读取当前库，期间有人工修改时可从首页重读。`library_get` 接收 `sourceId`，返回 `{ libraryId, item }`。每项包含 `sourceId`、`title`，以及已有且可解析的 `type`、`doi`、`authors`（`family`／`given` 或 `literal`）、`year`。MCP 同时提供 `structuredContent` 和文本 JSON。单结果的书目 JSON 上限为 128 KiB，入口请求上限为 16 KiB，超过 5 秒的查询结果不予交付。宿主以可信的 `agent` 主体绑定外部 broker 读操作，题录列表沿用 250ms 的 SQLite 协作计算预算。
+
+工具发现和调用都核对宿主为具体调用方、原库、操作和接收方提供的授权，以及库当前的 `read`／`send`。从宿主授权表撤销范围或停用 HTTP 凭据即生效。适配在写出前复核，库替换或授权变化时丢弃尚未发出的结果。工具错误以 `isError` 和 `structuredContent.code` 报告。`permissionDenied` 核对调用方与 `read`／`send`，`instanceMismatch` 核对原库身份，`notFound` 核对题录，`invalidRequest` 核对工具和参数，`resourceLimit` 可缩小页长，`unavailable` 核对宿主状态和查询等待。HTTP 401 核对凭据，403 核对 Host／Origin。用 JSON-RPC 请求 ID 关联客户端诊断，产品启动可查看 `starting-library-mcp` 和 `library-mcp-ready` 阶段。失败响应只携带固定诊断码或消息。
+
+候选打包用 `pnpm library-mcp:pack <空目录>`。仓外安装、双传输、HTTPS 和产品接线的复现见[文献 MCP 消费夹具](../tests/fixtures/standalone-library-mcp/README.md)。
+
 ### 独立 React 界面接入
 
 React 宿主可从 `@scholoom/library-ui` 导入 `LibraryView`，并加载 `@scholoom/library-ui/styles.css`。传入稳定且各窗口不同的 `instanceScope`，以及由宿主绑定到一座库的 `channel`。默认在同一挂载区域展示当前题录详情，实例支持浅色、深色或跟随系统。Scholoom 经同一入口使用自己的草稿存储和右栏投影。

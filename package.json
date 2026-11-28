@@ -11,7 +11,7 @@
   },
   "scripts": {
     "build": "pnpm -r build",
-    "build:shared": "pnpm --filter @scholoom/kernel... --filter @scholoom/agent-ui... --filter @scholoom/editor-ui... --filter @scholoom/library-ui... --filter @scholoom/workbench-shell... build",
+    "build:shared": "pnpm --filter @scholoom/kernel... --filter @scholoom/agent-ui... --filter @scholoom/editor-ui... --filter @scholoom/library-ui... --filter @scholoom/library-mcp... --filter @scholoom/workbench-shell... build",
     "typecheck": "pnpm build:shared && pnpm -r typecheck && tsc --noEmit -p tsconfig.tools.json && tsc --noEmit -p tests/fixtures/report-worker-dom/tsconfig.json && tsc --noEmit -p tests/fixtures/report-async-dom/tsconfig.json && tsc --noEmit -p tests/fixtures/report-dom/tsconfig.json && tsc --noEmit -p tests/fixtures/report-program/tsconfig.json",
     "lint": "biome check .",
     "check:architecture": "node scripts/check-architecture.ts",
@@ -28,6 +28,7 @@
     "dev:host": "pnpm setup:electron && pnpm --filter @scholoom/zotero-host dev",
     "kernel": "node apps/kernel/dist/cli.js",
     "library:pack": "node scripts/pack-library.mjs",
+    "library-mcp:pack": "node scripts/pack-library-mcp.mjs",
     "library-ui:pack": "node scripts/pack-library-ui.mjs",
     "harness:pack": "node scripts/pack-harness.mjs",
     "agent-ui:pack": "node scripts/pack-agent-ui.mjs",

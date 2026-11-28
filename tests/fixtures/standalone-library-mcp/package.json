@@ -1,0 +1,14 @@
+{
+  "name": "scholoom-standalone-library-mcp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.10.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "base": "node smoke.mjs --base",
+    "smoke": "node smoke.mjs"
+  }
+}

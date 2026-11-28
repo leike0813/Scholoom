@@ -66,6 +66,21 @@ type RuntimeMethod = Exclude<
   keyof BusinessInputs,
   FoundationMethod | keyof ResourceCreationInputs | keyof WorkbenchContextInputs
 >;
+
+export type LibraryMcpInstallation = {
+  enabled: true;
+  authorize: Parameters<ManualApplication['libraryExternalQueries']>[0];
+  start(
+    queries: ReturnType<ManualApplication['libraryExternalQueries']>,
+    libraryId: string,
+  ): Promise<
+    | {
+        close(): Promise<void>;
+      }
+    | undefined
+  >;
+};
+
 export class KernelApplication extends ManualApplication {
   readonly credentials: CredentialStore;
   readonly models: ModelAccess;
@@ -79,6 +94,9 @@ export class KernelApplication extends ManualApplication {
       ) => FileExecutionFacts | undefined | Promise<FileExecutionFacts | undefined>)
     | undefined;
   private readonly graphAdmissions = new WeakMap<AbortSignal, () => void>();
+  private readonly libraryMcpInstallation: LibraryMcpInstallation | undefined;
+  private libraryMcp: Awaited<ReturnType<LibraryMcpInstallation['start']>>;
+  private libraryMcpOpen = false;
   constructor(
     directory: string,
     options: {
@@ -97,6 +115,7 @@ export class KernelApplication extends ManualApplication {
       zoteroRuntime?: ZoteroRuntime;
       reportInstallation?: ReportViewInstallation;
       literaturePython?: string;
+      libraryMcp?: LibraryMcpInstallation;
     } = {},
   ) {
     super(
@@ -106,6 +125,7 @@ export class KernelApplication extends ManualApplication {
       options.zoteroRuntime,
       options.reportInstallation,
     );
+    this.libraryMcpInstallation = options.libraryMcp;
     this.originFacts = options.fileExecutionFacts;
     process.env.LANGSMITH_TRACING = 'false';
     process.env.LANGCHAIN_TRACING_V2 = 'false';
@@ -973,6 +993,22 @@ export class KernelApplication extends ManualApplication {
     report('initializing-research');
     for (const project of this.projects.all()) this.research.initialize(project.project.id);
     report('research-initialized');
+    const mcp = this.libraryMcpInstallation;
+    if (mcp?.enabled === true) {
+      report('starting-library-mcp');
+      this.libraryMcpOpen = true;
+      try {
+        this.libraryMcp = await mcp.start(
+          this.libraryExternalQueries((...scope) => this.libraryMcpOpen && mcp.authorize(...scope)),
+          this.library.status().id,
+        );
+        if (!this.libraryMcp) throw new OperationError('startupFailed', '文献 MCP 接入未启用。');
+      } catch (error) {
+        this.libraryMcpOpen = false;
+        throw error;
+      }
+      report('library-mcp-ready');
+    }
   }
   protected override async projectOpened(): Promise<void> {
     await super.projectOpened();
@@ -1106,8 +1142,13 @@ export class KernelApplication extends ManualApplication {
       this.harness.callSession('session.cancel', input),
   };
   override async close(): Promise<void> {
-    await this.harness.close();
-    this.research.close();
-    await super.close();
+    this.libraryMcpOpen = false;
+    try {
+      await this.libraryMcp?.close();
+    } finally {
+      await this.harness.close();
+      this.research.close();
+      await super.close();
+    }
   }
 }

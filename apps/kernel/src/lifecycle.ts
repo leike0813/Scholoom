@@ -336,20 +336,31 @@ export async function serveKernel(
       },
     });
     report('initializing-application');
-    await application.initialize(report);
-    report('application-ready');
-    const server = await startKernelServer(
-      status,
-      async () => {
+    const server = await (async () => {
+      try {
+        await application.initialize(report);
+        report('application-ready');
+        return await startKernelServer(
+          status,
+          async () => {
+            try {
+              await publishEndpoint(runtime, { ...endpoint, state: 'stopping' });
+            } finally {
+              await application.close();
+            }
+          },
+          application,
+          options.development,
+        );
+      } catch (error) {
         try {
-          await publishEndpoint(runtime, { ...endpoint, state: 'stopping' });
-        } finally {
           await application.close();
+        } catch (cleanupError) {
+          throw new AggregateError([error, cleanupError], '内核启动失败且收尾结果未确认。');
         }
-      },
-      application,
-      options.development,
-    );
+        throw error;
+      }
+    })();
     endpoint = { ...status, url: server.url, token: server.token };
     report('server-listening');
     try {

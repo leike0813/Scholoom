@@ -796,9 +796,9 @@ export class LiteratureCatalog {
       collectionIds: visibleCollectionIds(this.db, source.collectionIds),
     };
   }
-  list(input: LibraryInputs['library.list']): LibraryOutputs['library.list'] {
+  list(input: LibraryInputs['library.list'], bounded = false): LibraryOutputs['library.list'] {
     this.check('read');
-    return this.queries.list(input);
+    return this.queries.list(input, bounded);
   }
   search(input: LibrarySearchInputs['library.search']): LibrarySearchOutputs['library.search'] {
     return this.queries.search(input);
