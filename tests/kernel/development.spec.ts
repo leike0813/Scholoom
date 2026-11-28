@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
 import { kernelBootstrap } from '../../apps/desktop/kernel-bootstrap.js';
-import { pdfAssets } from '../../apps/desktop/pdf-assets.js';
 import { bootstrapKernel, createDevelopmentKernel } from '../../apps/kernel/dist/bootstrap.js';
 import { createKernelClient } from '../../packages/client/dist/index.js';
 import { isBootstrapResult, limits } from '../../packages/protocol/dist/index.js';
@@ -147,7 +146,7 @@ test('Vite internal restart transfers development ownership before closing the o
       configFile: false,
       root: fileURLToPath(new URL('../../apps/desktop/src/renderer', import.meta.url)),
       optimizeDeps: { noDiscovery: true, include: [] },
-      plugins: [kernelBootstrap(), pdfAssets()],
+      plugins: [kernelBootstrap()],
       server: { host: '127.0.0.1', port: 0 },
     });
     try {

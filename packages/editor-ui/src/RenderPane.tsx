@@ -1,4 +1,3 @@
-import type { KernelClient } from '@scholoom/client';
 import type {
   EditorOutputs,
   FileTransfer,
@@ -6,15 +5,15 @@ import type {
   RenderJob,
   ResourceDescriptor,
 } from '@scholoom/protocol';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useContextContribution } from '../context-contributions';
-import { HtmlRenderView, type PreparedHtml, prepareHtmlRender } from '../HtmlRenderView';
-import { PdfReader, type PreparedPdf, preparePdfResource, RenderedPdf } from '../PdfReader';
-import { createResourcePort, sameResourceRef } from '../resource-controller';
-import type { FileTarget } from '../session';
-import { Dialog } from '../shell/dialog';
-import { useFileWatch } from '../useFileWatch';
-import { outputBytes } from './render-output';
+import { sameResourceRef } from '@scholoom/protocol/resources';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Dialog } from './Dialog.js';
+import { useEditorActions } from './EditorActions.js';
+import { HtmlRenderView, type PreparedHtml, prepareHtmlRender } from './HtmlRenderView.js';
+import { type PreparedPdf, preparePdfResource, RenderedPdf } from './PdfViewport.js';
+import type { EditorClient, EditorFileTarget, EditorResourcePort } from './ports.js';
+import { outputBytes } from './render-output.js';
+import { useFileWatch } from './useFileWatch.js';
 
 const terminal = (job: RenderJob) => !['queued', 'running', 'cancelling'].includes(job.state);
 const stateLabels: Record<RenderJob['state'], string> = {
@@ -104,20 +103,34 @@ type PreparedOutput = {
   release(): void;
 };
 
+export type RenderPdf = (props: {
+  resource: ResourceDescriptor;
+  port: EditorResourcePort;
+  enabled: boolean;
+  prepared: PreparedPdf;
+  viewId?: string | undefined;
+  ariaLabel: string;
+  onUnavailable: () => void;
+}) => ReactNode;
+
 export function RenderPane({
   client,
+  port,
   target,
   savedContent,
   dirty,
   enabled,
   viewId,
+  renderPdf,
 }: {
-  client: KernelClient;
-  target: FileTarget;
+  client: EditorClient;
+  port: EditorResourcePort;
+  target: EditorFileTarget;
   savedContent: string;
   dirty: boolean;
   enabled: boolean;
   viewId?: string | undefined;
+  renderPdf?: RenderPdf | undefined;
 }) {
   const nativeTypst = /\.typ$/i.test(target.path);
   const latex = /\.tex$/i.test(target.path);
@@ -137,7 +150,6 @@ export function RenderPane({
   const [job, setJob] = useState<RenderJob>();
   const [tick, refresh] = useState(0);
   const [previewError, setPreviewError] = useState('');
-  const port = useMemo(() => createResourcePort(client), [client]);
   const [exporting, setExporting] = useState(false);
   const [exportFormat, setExportFormat] = useState<RenderFormat>(
     latex || nativeTypst ? 'pdf' : 'docx',
@@ -208,7 +220,7 @@ export function RenderPane({
     retryNeeded.current = true;
     setPreviewError('排版产物版本或权限已变化，请重新打开。');
   };
-  const context = useContextContribution();
+  const context = useEditorActions();
   const hasAnnotations = context.items.some(
     (item) =>
       item.ref.source === 'render' &&
@@ -273,7 +285,7 @@ export function RenderPane({
             const html = await prepareHtmlRender(client, resource, port, controller.signal);
             next = { scope: preparedScope, output, resource, html, release: html.release };
           } else if (resource.format === 'pdf') {
-            const pdf = await preparePdfResource(resource, port, controller.signal);
+            const pdf = await preparePdfResource(resource, port, controller.signal, !!renderPdf);
             next = { scope: preparedScope, output, resource, pdf, release: pdf.release };
           } else throw new Error('排版格式无法预览。');
         }
@@ -299,6 +311,7 @@ export function RenderPane({
     client,
     port,
     target.projectId,
+    renderPdf,
     latestOutput?.id,
     enabled,
     resourceAttempt,
@@ -835,15 +848,15 @@ export function RenderPane({
           onUnavailable={() => invalidate(visibleDisplay)}
         />
       ) : visibleDisplay?.pdf && visibleDisplay.resource ? (
-        <PdfReader
-          resource={visibleDisplay.resource}
-          port={port}
-          enabled={enabled}
-          prepared={visibleDisplay.pdf}
-          viewId={viewId}
-          ariaLabel="排版 PDF"
-          onUnavailable={() => invalidate(visibleDisplay)}
-        />
+        (renderPdf?.({
+          resource: visibleDisplay.resource,
+          port,
+          enabled,
+          prepared: visibleDisplay.pdf,
+          viewId,
+          ariaLabel: '排版 PDF',
+          onUnavailable: () => invalidate(visibleDisplay),
+        }) ?? (enabled ? <RenderedPdf url={visibleDisplay.pdf.url} /> : null))
       ) : visibleDisplay?.pdf && enabled ? (
         <>
           <p role="status">历史产物缺少附加依据，仅可预览或导出。</p>

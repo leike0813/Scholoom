@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test';
-import {
-  assetTarget,
-  linkTarget,
-} from '../../apps/desktop/src/renderer/src/workbench/markdown-paths.js';
+import { assetTarget, linkTarget } from '../../packages/editor-ui/src/markdown-paths.js';
 
 test('Markdown URI paths decode before project boundary checks and separate file fragments', () => {
   for (const href of [

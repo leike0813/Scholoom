@@ -1,4 +1,10 @@
 import {
+  type FileViewMode,
+  isMarkdownPath,
+  isTypstPath,
+  normalizeFileViewMode,
+} from '@scholoom/editor-ui/targets';
+import {
   type ResourceLocator,
   supportsManuscriptRendering,
   type TaskRef,
@@ -21,18 +27,13 @@ export type TabKind =
   | 'settings'
   | 'task'
   | 'programs';
-export type FileViewMode = 'source' | 'visual' | 'preview' | 'render' | 'split-render';
+export {
+  type FileViewMode,
+  isMarkdownPath,
+  isTypstPath,
+  normalizeFileViewMode,
+} from '@scholoom/editor-ui/targets';
 export type WorkbenchFileView = FileViewMode | 'split';
-
-export const isMarkdownPath = (path: string) => /\.(md|markdown|qmd)$/i.test(path);
-export const isTypstPath = (path: string) => /\.typ$/i.test(path);
-
-export function normalizeFileViewMode(path: string, mode: FileViewMode | undefined): FileViewMode {
-  const requested = mode ?? 'source';
-  if (isTypstPath(path) && (requested === 'visual' || requested === 'preview')) return 'source';
-  if (requested === 'visual' && !isMarkdownPath(path)) return 'source';
-  return requested;
-}
 export interface TabItem extends WorkbenchTab {
   kind: TabKind;
   resource?: ResourceTarget;

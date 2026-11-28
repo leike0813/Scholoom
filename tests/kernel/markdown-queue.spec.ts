@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 
 test('Markdown renders quoted diagrams, isolates invalid diagrams and waits for closing fences', async () => {
   const { renderMarkdown } = await import(
-    pathToFileURL(resolve('apps/desktop/src/renderer/src/workbench/markdown-render.ts')).href
+    pathToFileURL(resolve('packages/editor-ui/src/markdown-render.ts')).href
   );
   const { children } = await renderMarkdown(
     [
@@ -70,7 +70,7 @@ test('Markdown consumers share one worker, supersede old text and isolate termin
   const original = Reflect.get(globalThis, 'Worker');
   Reflect.set(globalThis, 'Worker', WorkerDouble);
   const { acquireMarkdownQueue } = await import(
-    pathToFileURL(resolve('apps/desktop/src/renderer/src/workbench/markdown-queue.ts')).href
+    pathToFileURL(resolve('packages/editor-ui/src/markdown-queue.ts')).href
   );
   const a = acquireMarkdownQueue();
   const b = acquireMarkdownQueue();

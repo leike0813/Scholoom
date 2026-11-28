@@ -2,6 +2,7 @@ import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { KernelWorkbench } from './workbench/kernel-session';
 import './styles.css';
+import '@scholoom/editor-ui/styles.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Application root is missing.');

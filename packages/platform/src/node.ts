@@ -15,6 +15,7 @@ export {
   type IsolationProgram,
   provisionSystemReportRoot,
 } from './isolated-reports.js';
+export { type CommandWorkspace, ManagedCommands } from './managed-commands.js';
 export { createModelBudget, ModelRequestAdmission } from './model-admission.js';
 export {
   atomicPrivateFile,

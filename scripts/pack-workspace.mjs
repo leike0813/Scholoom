@@ -12,14 +12,20 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const publishConfig = { registry: 'https://registry.npmjs.org/', access: 'public' };
 
-export function packWorkspaceCandidate({ usage, roots, sourceUrlVariable, versionSuffix = '' }) {
+export function packWorkspaceCandidate({
+  usage,
+  roots,
+  sourceUrlVariable,
+  versionSuffix = '',
+  builtPackages = [],
+}) {
   const [destination, ...extra] = process.argv.slice(2);
   assert(destination && extra.length === 0, usage);
   const output = resolve(destination);
@@ -78,6 +84,7 @@ export function packWorkspaceCandidate({ usage, roots, sourceUrlVariable, versio
       cpSync(join(packageSource, file), join(build, file), { recursive: true });
     }
     const platform = name === '@scholoom/platform';
+    const useBuilt = builtPackages.includes(name);
     if (platform) {
       for (const file of ['native', 'build-process-scope.mjs']) {
         cpSync(join(packageSource, file), join(build, file), { recursive: true });
@@ -94,7 +101,7 @@ export function packWorkspaceCandidate({ usage, roots, sourceUrlVariable, versio
       dependencyNames.add('@types/react');
       dependencyNames.add('@types/react-dom');
     }
-    for (const dependency of dependencyNames) {
+    for (const dependency of useBuilt ? [] : dependencyNames) {
       const linked = join(build, 'node_modules', dependency);
       mkdirSync(dirname(linked), { recursive: true });
       const packageDependency = join(packageSource, 'node_modules', dependency);
@@ -112,15 +119,23 @@ export function packWorkspaceCandidate({ usage, roots, sourceUrlVariable, versio
     const buildManifest = join(build, 'package.json');
     writeFileSync(buildManifest, JSON.stringify(manifest));
     const windows = process.platform === 'win32';
-    execFileSync(
-      windows ? (process.env.ComSpec ?? 'cmd.exe') : 'sh',
-      windows ? ['/d', '/s', '/c', manifest.scripts.build] : ['-c', manifest.scripts.build],
-      {
-        cwd: build,
-        env: { ...process.env, PATH: pathWithRootTools },
-        stdio: 'inherit',
-      },
-    );
+    if (useBuilt)
+      cpSync(join(packageSource, 'dist'), join(build, 'dist'), {
+        recursive: true,
+        filter: (path) =>
+          name !== '@scholoom/editor' ||
+          !/^(quarto|visual)\.(css|d\.ts|js)(\.map)?$/u.test(basename(path)),
+      });
+    else
+      execFileSync(
+        windows ? (process.env.ComSpec ?? 'cmd.exe') : 'sh',
+        windows ? ['/d', '/s', '/c', manifest.scripts.build] : ['-c', manifest.scripts.build],
+        {
+          cwd: build,
+          env: { ...process.env, PATH: pathWithRootTools },
+          stdio: 'inherit',
+        },
+      );
     cpSync(join(root, 'LICENSE'), join(build, 'LICENSE'));
     const { private: _private, devDependencies: _dev, scripts: _scripts, ...published } = manifest;
     const libc =
@@ -134,7 +149,9 @@ export function packWorkspaceCandidate({ usage, roots, sourceUrlVariable, versio
       JSON.stringify({
         ...published,
         engines,
-        ...(platform ? { os: [process.platform], cpu: [process.arch] } : {}),
+        ...(platform || name === '@scholoom/editor'
+          ? { os: [process.platform], cpu: [process.arch] }
+          : {}),
         ...(libc ? { libc: [libc] } : {}),
         publishConfig,
       }),
@@ -172,6 +189,41 @@ export function packWorkspaceCandidate({ usage, roots, sourceUrlVariable, versio
       for (const path of paths) {
         assert(files.has(`package/${path.slice(2)}`), `Missing ${name} export ${path}`);
       }
+    }
+    if (name === '@scholoom/editor') {
+      for (const path of [
+        'resources/md-writer.lua',
+        'resources/heading-ids.lua',
+        'resources/abbreviations',
+        'native/scholoom-typst',
+        'native/licenses/SOURCES.md',
+        'QUARTO-LICENSE',
+        'report-program.cjs',
+        'report-runtime/LICENSE',
+        'report-runtime/local.patch',
+        'third-party/ris-writer/README.md',
+        'ris-plugin/lib/index.js',
+      ])
+        assert(files.has(`package/dist/${path}`), `Missing editor asset ${path}`);
+      assert.match(
+        tar('-tvf', tarball, 'package/dist/native/scholoom-typst'),
+        /^-rwx/m,
+        'Typst compiler must be executable',
+      );
+    }
+    if (name === '@scholoom/editor-ui') {
+      for (const path of [
+        'pdf-assets/pdfium.wasm',
+        'pdf-assets/NotoSans-Regular.ttf',
+        'pdf-assets/LICENSE-PDFium.txt',
+        'pdf-assets/LICENSE-fonts-latin.txt',
+        'quarto.js',
+        'quarto.css',
+        'QUARTO-LICENSE',
+        'preview-jsx.js',
+        'preview-licenses/style-to-js/LICENSE',
+      ])
+        assert(files.has(`package/dist/${path}`), `Missing editor UI asset ${path}`);
     }
     if (name === '@scholoom/harness') {
       for (const path of [

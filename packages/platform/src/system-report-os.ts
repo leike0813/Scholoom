@@ -637,6 +637,25 @@ export function createSystemReportManagerHost(
         if (state.ActiveState === 'active') await command(['stop', names.slice]);
       }
       const originals = pending ?? (await cleanupObjects(input, slot, done as SystemReportParent));
+      if (originals.length === 0) {
+        const vacant = await Promise.all(
+          [names.slice, names.unit].map(async (name) =>
+            vacantSystemUnit(
+              systemUnitFields(await command(['show', name, `--property=${systemUnitProperties}`])),
+              name,
+              names.slice,
+            ),
+          ),
+        );
+        if (vacant.every(Boolean)) {
+          try {
+            await lstat(`/sys/fs/cgroup${names.cgroup}`);
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+            throw error;
+          }
+        }
+      }
       for (const original of originals) {
         const info = await lstat(original.path, { bigint: true });
         if (

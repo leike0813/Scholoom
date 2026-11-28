@@ -8,6 +8,11 @@ __pycache__/
 .pytest_cache/
 .langgraph_api/
 packages/editor/vendor/**/types/
+/packages/editor-ui/src/diagrams.ts
+/packages/editor-ui/src/report-dom.ts
+/packages/editor-ui/src/report-presentation.ts
+/packages/editor-ui/src/report-style-assets.ts
+/packages/editor-ui/src/report-styles.ts
 playwright-report/
 test-results/
 .env

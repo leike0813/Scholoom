@@ -1,6 +1,6 @@
-import type { KernelClient } from '@scholoom/client';
-import type { EditorContext, EditorFormat, EditorUI } from '@scholoom/editor/visual';
-import { assetTarget } from '../markdown-paths';
+import { assetTarget } from './markdown-paths.js';
+import type { EditorClient } from './ports.js';
+import type { EditorContext, EditorFormat, EditorUI } from './quarto.js';
 
 type XRefs = Awaited<ReturnType<EditorContext['server']['xref']['indexForFile']>>;
 
@@ -84,7 +84,7 @@ type ConvertInput = {
 };
 
 export function pandocHost(
-  client: KernelClient,
+  client: EditorClient,
   projectId: string,
   path: string,
   getContent: () => string,
@@ -124,7 +124,7 @@ const unavailable = async () => ({ status: 'nohost', data: null });
 
 /** Creates the non-network service endpoints expected by the upstream editor. */
 export function makeEditorContext(args: {
-  client: KernelClient;
+  client: EditorClient;
   projectId: string;
   path: string;
   format: EditorFormat;

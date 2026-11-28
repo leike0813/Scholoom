@@ -4,7 +4,7 @@
 
 `prepare.mjs --report`另行准备正式`scholoom-interactive-report@1`：复用editor的`build-reports.mjs`，冻结真实bootstrap、相同八文件Node闭包以及WorkerDOM／parser／CSS依赖的许可、来源manifest和patch。程序和策略登记由`layout.mjs`同一函数生成，离线review及实际安装使用同一值；产品不会采纳native或fixed-node-t1登记。
 
-通用P沿现有CPU20%、512MiB、32tasks与64KiB日志策略，PID1最长运行8小时；底层Node仍使用64MiB old-space。校准程序仍是20秒。安装后的有界验收只运行合成HTML，核classic、外部ESM相对导入、inline module及restore→state/select，在30秒观察期限内主动停止；每帧实际收到后发送consume，不先等待ready。只有持久停止确认及容量归零才写`bootstrap-passed.json`，不以长运行时限代替停止回执。该程序启动验收不含UI、真实来源授权、恶意脚本或完整I5。
+通用P沿现有CPU20%、512MiB、32tasks与64KiB日志策略，PID1最长运行8小时；底层Node仍使用64MiB old-space。校准程序仍是20秒。安装后的有界验收使用带显式 `libraryId` 来源声明的合成 HTML，核对当前清单、classic、外部ESM相对导入、inline module及restore→state/select，在30秒观察期限内主动停止；每帧实际收到后发送consume，不先等待ready。只有持久停止确认及容量归零才写`bootstrap-passed.json`，不以长运行时限代替停止回执。该程序启动验收不含UI、真实来源授权、恶意脚本或完整I5。
 
 普通账户先运行：
 
@@ -18,7 +18,7 @@ node --experimental-test-module-mocks --test tests/fixtures/report-system-servic
 
 `check.mjs`分别准备native、固定Node和通用report三包，核对实际bootstrap／许可字节及固定登记。离线包不自动部署；通用包须在固定Node/data校准结果核对后独立安装，后续将原受保护`installed.json`写入隔离配置的`reports.installationFile`，才由正常boot接入产品。
 
-`unit-check`直接消费生产动态单元生成器，经真实systemd解析普通路径及含空格、冒号、百分号、引号和反斜线的路径。OpenFile解析失败会被忽略且verify仍返回0，因此同时检查对应单元的解析诊断。`os-check`替换UID观察、文件和命令边界，保留真实OS适配器、采证请求及同源校验，覆盖完整start描述不能直接传给capture的回归；它不授予root权限，也不构成真实系统采证证据。
+`unit-check`直接消费生产动态单元生成器，经真实systemd解析普通路径及含空格、冒号、百分号、引号和反斜线的路径。OpenFile解析失败会被忽略且verify仍返回0，因此同时检查对应单元的解析诊断。`os-check`替换UID观察、文件和命令边界，运行生产适配器的采证投影和停止后清理，覆盖已结清、中断清理及无法核对归属的分支。
 
 `prepare.mjs` 也可单独运行，最后一行是具体 `bundle.json`。同包 `review.json` 列固定安装路径和四份模板示意；实际 C UID／GID 由独立新账户分配。`node <包>/install.mjs <包>/bundle.json` 默认仅核批准文件并列计划。
 

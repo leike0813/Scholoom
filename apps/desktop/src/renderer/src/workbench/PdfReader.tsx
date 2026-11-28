@@ -1,4 +1,3 @@
-import assets from 'virtual:scholoom-pdf-assets';
 import { PdfAnnotationSubtype, restoreRect, rotateRect, transformSize } from '@embedpdf/models';
 import {
   type AnnotationPlugin,
@@ -11,17 +10,20 @@ import {
   type SelectionPlugin,
   ZoomMode,
 } from '@embedpdf/react-pdf-viewer';
+import {
+  pdfAssets as assets,
+  pdfColors as colors,
+  type EditorResourcePort,
+  type PreparedPdf,
+  preparePdfResource,
+} from '@scholoom/editor-ui/pdf';
 import { type ContextItem, isContextItems, type ReadingRecord } from '@scholoom/protocol';
 import type { ResourceDescriptor } from '@scholoom/protocol/resources';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArtifactAnnotation } from './ArtifactAnnotation';
 import { useContextContribution } from './context-contributions';
 import { prepareReadingRecord, ReadingRecordsPanel } from './ReadingRecordsPanel';
-import {
-  type ReadingRecordAdapter,
-  sameResourceRef,
-  type WorkbenchResourcePort,
-} from './resource-controller';
+import { type ReadingRecordAdapter, sameResourceRef } from './resource-controller';
 
 const messageOf = (reason: unknown) =>
   reason instanceof Error ? reason.message : 'PDF读取未完成。';
@@ -30,34 +32,8 @@ type Selection = {
   quote: string;
   rects: { x: number; y: number; width: number; height: number }[];
 };
-const colors = {
-  background: {
-    app: 'var(--surface)',
-    surface: 'var(--bg)',
-    surfaceAlt: 'var(--surface)',
-    elevated: 'var(--elevated)',
-    input: 'var(--bg)',
-  },
-  foreground: {
-    primary: 'var(--text-primary)',
-    secondary: 'var(--text-secondary)',
-    muted: 'var(--text-tertiary)',
-  },
-  border: { default: 'var(--border)', subtle: 'var(--border)', strong: 'var(--border-strong)' },
-  accent: {
-    primary: 'var(--accent)',
-    primaryHover: 'var(--accent)',
-    primaryActive: 'var(--accent)',
-    primaryLight: 'var(--surface-active)',
-  },
-  interactive: {
-    hover: 'var(--surface-hover)',
-    active: 'var(--surface-active)',
-    selected: 'var(--surface-active)',
-    focus: 'var(--accent)',
-    focusRing: 'var(--accent)',
-  },
-};
+
+export { type PreparedPdf, preparePdfResource };
 
 function PdfViewport({
   config,
@@ -67,12 +43,13 @@ function PdfViewport({
   onReady: (registry: PluginRegistry) => () => void;
 }) {
   const release = useRef<(() => void) | undefined>(undefined);
-  useEffect(() => {
-    return () => {
+  useEffect(
+    () => () => {
       release.current?.();
       release.current = undefined;
-    };
-  }, []);
+    },
+    [],
+  );
   return (
     <PDFViewer
       config={config}
@@ -81,97 +58,6 @@ function PdfViewport({
       }}
     />
   );
-}
-
-export function RenderedPdf({ url }: { url: string }) {
-  const config = useMemo<PDFViewerConfig>(
-    () => ({
-      src: url,
-      wasmUrl: new URL(assets.wasmUrl, window.location.href).href,
-      fontFallback: {
-        defaultFont: new URL(assets.fontFallback.defaultFont, window.location.href).href,
-        fonts: Object.fromEntries(
-          Object.entries(assets.fontFallback.fonts).map(([charset, value]) => [
-            charset,
-            new URL(value, window.location.href).href,
-          ]),
-        ),
-      },
-      fonts: { ui: null, signature: null },
-      stamp: { libraries: [], manifests: [], defaultLibrary: false },
-      theme: { preference: 'system', light: colors, dark: colors },
-      annotations: { autoCommit: false, locked: { type: LockModeType.All } },
-      form: { withForms: false },
-      render: { withForms: false },
-      disabledCategories: [
-        'annotation',
-        'redaction',
-        'stamp',
-        'signature',
-        'form',
-        'document-open',
-        'print',
-        'export',
-      ],
-    }),
-    [url],
-  );
-  return (
-    <section className="pdf-viewer" aria-label="排版 PDF">
-      <PDFViewer config={config} />
-    </section>
-  );
-}
-
-export type PreparedPdf = { url: string; release(): void };
-export async function preparePdfResource(
-  resource: ResourceDescriptor,
-  port: WorkbenchResourcePort,
-  signal: AbortSignal,
-): Promise<PreparedPdf> {
-  await port.document(resource, 'pdfInfo', {});
-  const parts: BlobPart[] = [];
-  let offset = 0;
-  for (;;) {
-    signal.throwIfAborted();
-    const result = await port.read({
-      ref: resource.ref,
-      basis: resource.basis,
-      encoding: 'base64',
-      offset,
-      limit: 262144,
-    });
-    signal.throwIfAborted();
-    if (
-      !sameResourceRef(result.ref, resource.ref) ||
-      result.unit !== 'byte' ||
-      result.offset !== offset ||
-      result.basis !== resource.basis
-    )
-      throw new Error('材料依据或读取位置已变化。');
-    const bytes = Uint8Array.from(atob(result.data), (char) => char.charCodeAt(0));
-    if (result.size > 134217728 || offset + bytes.length > result.size)
-      throw new Error('PDF超过128MiB读取上限。');
-    parts.push(bytes);
-    if (result.nextOffset === undefined) {
-      if (offset + bytes.length !== result.size) throw new Error('PDF读取不完整。');
-      break;
-    }
-    if (!bytes.length || result.nextOffset !== offset + bytes.length)
-      throw new Error('材料读取位置未推进。');
-    offset = result.nextOffset;
-  }
-  const fresh = await port.describe(resource.ref);
-  signal.throwIfAborted();
-  if (
-    !sameResourceRef(fresh.ref, resource.ref) ||
-    fresh.basis !== resource.basis ||
-    !fresh.capabilities.read
-  )
-    throw new Error('材料版本或权限已变化。');
-
-  const url = URL.createObjectURL(new Blob(parts, { type: 'application/pdf' }));
-  return { url, release: () => URL.revokeObjectURL(url) };
 }
 
 export function PdfReader({
@@ -185,7 +71,7 @@ export function PdfReader({
   ariaLabel,
 }: {
   resource: ResourceDescriptor;
-  port: WorkbenchResourcePort;
+  port: EditorResourcePort;
   records?: ReadingRecordAdapter | undefined;
   enabled: boolean;
   /** Borrowed from the render pane; its owner releases the object URL. */

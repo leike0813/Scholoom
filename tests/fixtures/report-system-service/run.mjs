@@ -57,12 +57,23 @@ const report =
       basis: 'synthetic-v1',
       mediaType: 'text/javascript',
     })),
-    sources: [],
+    sources: [
+      {
+        ref: {
+          source: 'library',
+          libraryId: 'synthetic-library',
+          attachmentId: 'synthetic-attachment',
+          materialVersionId: 'synthetic-material-version',
+        },
+        basis: 'synthetic-v1',
+      },
+    ],
     objects: [
       {
         objectId: 'known-object',
         name: 'Synthetic object',
         semantics: 'Mechanical bootstrap fixture',
+        sourceIndexes: [0],
       },
     ],
   }) +

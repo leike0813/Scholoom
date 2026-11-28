@@ -14,7 +14,7 @@ import {
   type StatusBarHandle,
   type StatusBarItem,
   type StatusBarService,
-} from './statusbar.js';
+} from './status-bar-service.js';
 
 const StatusBarContext = createContext<StatusBarService | null>(null);
 

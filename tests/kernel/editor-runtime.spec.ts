@@ -587,6 +587,18 @@ test('capability probe waits for every command and retains unknown ownership', a
         context,
       ),
     ).rejects.toMatchObject({ code: 'outcomeUnknown' });
+    await runtime.close();
+    const reopened = setup.reopen();
+    const owners = new Set<string>();
+    try {
+      await reopened.recoverCommandOwners((id) => owners.add(id));
+      expect(owners.size).toBe(2);
+      expect(owners.has(JSON.parse(await readFile(join(directory, 'owner.json'), 'utf8')).id)).toBe(
+        true,
+      );
+    } finally {
+      await reopened.close();
+    }
   } finally {
     proceed.release();
     await runtime.close();

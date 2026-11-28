@@ -1,17 +1,16 @@
-import { accessSync, constants, readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { Broker, type Handlers } from '@scholoom/broker';
 import {
-  decodeRisWriterResult,
-  EditorRuntime,
+  assembleEditor,
+  type EditorRuntime,
+  editorHandlers,
   type ReportResourcePorts,
   ReportResources,
   ResourceAccess,
   reportHeaderStart,
-  risWriterEntry,
-  typstCompilerEntry,
+  runEditorRisWriter,
 } from '@scholoom/editor/node';
 import {
   LiteratureCatalog,
@@ -19,7 +18,7 @@ import {
   libraryGrantHandlers,
 } from '@scholoom/library/node';
 import { MaterialReading } from '@scholoom/material-reading';
-import { failure, fileFingerprint, ManagedNode, ProcessAdmission } from '@scholoom/platform/node';
+import { failure, ManagedNode, ProcessAdmission } from '@scholoom/platform/node';
 import { ProgramEnvironments, ProgramRecords, ProgramRuns } from '@scholoom/programs/node';
 import {
   DirectoryBrowser,
@@ -218,6 +217,7 @@ export class ManualApplication {
   readonly workbenchContexts = new WorkbenchContextStore();
   readonly resources: ResourceAccess;
   readonly editor: EditorRuntime;
+  private readonly editorCommands: ReturnType<typeof assembleEditor>['commandWorkspace'];
   readonly programs: ProgramRuns;
   readonly programEnvironments: ProgramEnvironments;
   private readonly commandRunner: ManagedCommands;
@@ -278,19 +278,9 @@ export class ManualApplication {
     this.projects = new Projects(directory, initializeProjectContainer, (id) =>
       this.projectReplacing(id),
     );
-    this.editor = new EditorRuntime(join(directory, 'editor'), (context, signal) => {
+    const editor = assembleEditor(join(directory, 'editor'), (context, signal) => {
       const port = this.modulePort({ ...context, ...(signal ? { signal } : {}) }, 'editor');
       return {
-        requireRenderAvailable: (engine) => {
-          ManagedNode.requireAvailable();
-          if (engine === 'typst') {
-            try {
-              accessSync(typstCompilerEntry, constants.X_OK);
-            } catch {
-              throw new OperationError('unavailable', '受管 Typst 编译器未安装或无法执行。');
-            }
-          }
-        },
         check: async (projectId, access) => {
           await port.call('project.check', { projectId, access });
         },
@@ -310,6 +300,8 @@ export class ManualApplication {
         importFinish: (input) => port.call('files.importFinish', input),
       };
     });
+    this.editor = editor.runtime;
+    this.editorCommands = editor.commandWorkspace;
     const commands = new ManagedCommands(
       this.processes,
       (workspaceId) => this.commandWorkspace(workspaceId),
@@ -336,21 +328,8 @@ export class ManualApplication {
     );
     this.registerProjectHandlers('command-platform', {
       'platform.command': (input, context) => commands.execute(input, context),
-      'platform.editorRisWriter': async (input, context) => {
-        if (Buffer.byteLength(input.json) > 262144)
-          throw new OperationError('tooLarge', 'RIS 输入超过256KiB。');
-        const result = await commands.execute(
-          {
-            workspaceId: input.workspaceId,
-            executableId: 'ris-writer',
-            args: [],
-            input: input.json,
-            timeoutMs: 30000,
-          },
-          context,
-        );
-        return decodeRisWriterResult(result);
-      },
+      'platform.editorRisWriter': (input, context) =>
+        runEditorRisWriter(input, (request) => commands.execute(request, context)),
       'platform.programStart': (input, context) => {
         let seq = 0;
         return commands.start(
@@ -604,7 +583,10 @@ export class ManualApplication {
       },
       new MaterialReading(undefined, this.processes),
     );
-    this.registerProjectHandlers('manual', this.foundationHandlers);
+    this.registerProjectHandlers('manual', {
+      ...this.foundationHandlers,
+      ...editorHandlers(this.editor),
+    });
     this.registerProjectHandlers(
       'library-basic',
       libraryBasicHandlers(this.library, {
@@ -857,6 +839,7 @@ export class ManualApplication {
     });
   }
   async initialize(report: (phase: string) => void = () => {}): Promise<void> {
+    await this.editor.recoverCommandOwners((id) => this.processes.retainUnknown(id));
     report('recovering-report-executions');
     await this.reportViews.initialize();
     report('checking-zotero-supervision');
@@ -1012,7 +995,6 @@ export class ManualApplication {
       this.library.check('send');
     };
   }
-  private readonly risWriterBasis = new WeakMap<object, string[]>();
   private libraryFormatPort(context: CallContext) {
     const port = this.modulePort(context, 'library');
     return {
@@ -1039,75 +1021,7 @@ export class ManualApplication {
     if (zotero) return zotero;
     const program = this.programWorkspaces.get(workspaceId);
     if (program) return program;
-    const workspace = this.editor.commandWorkspace(workspaceId);
-    const executables = new Map<
-      string,
-      string | { executable: string; fixedArgs: readonly string[] }
-    >([
-      ['quarto', 'quarto'],
-      ['latexmk', 'latexmk'],
-      ['typst', { executable: fileURLToPath(typstCompilerEntry), fixedArgs: [] }],
-      [
-        'typst-version',
-        { executable: fileURLToPath(typstCompilerEntry), fixedArgs: ['--version'] },
-      ],
-      ['rsvg-convert', { executable: 'rsvg-convert', fixedArgs: ['--version'] }],
-    ]);
-    let beforeLaunch: (() => Promise<void>) | undefined;
-    if (workspace.ris) {
-      const entry = fileURLToPath(risWriterEntry);
-      executables.set('ris-writer', { executable: process.execPath, fixedArgs: [entry] });
-      const paths = [process.execPath, entry, workspace.directory];
-      const read = () => {
-        try {
-          return paths.map((path, index) => {
-            const stat = statSync(path, { bigint: true });
-            if (index === 2 ? !stat.isDirectory() : !stat.isFile())
-              throw new Error('not a fixed resource');
-            return fileFingerprint(stat);
-          });
-        } catch {
-          throw new OperationError('unavailable', 'RIS writer 固定程序或资源不可用。');
-        }
-      };
-      const initial = this.risWriterBasis.get(workspace) ?? read();
-      this.risWriterBasis.set(workspace, initial);
-      beforeLaunch = async () => {
-        if (!isDeepStrictEqual(read(), initial))
-          throw new OperationError('contentChanged', 'RIS writer 固定资源已变化。');
-      };
-    }
-    const authorizationContext = workspace.authorizationContext;
-    return {
-      ...workspace,
-      ownerModuleId: 'editor',
-      executables,
-      ...(beforeLaunch ? { beforeLaunch } : {}),
-      ...(authorizationContext
-        ? {
-            authorizationContext: (caller: CallContext) => {
-              const original = authorizationContext();
-              if (
-                caller.targetRead ||
-                [
-                  'role',
-                  'projectId',
-                  'sessionId',
-                  'runId',
-                  'instanceId',
-                  'principal',
-                  'workDomain',
-                ].some(
-                  (field) =>
-                    !isDeepStrictEqual(Reflect.get(caller, field), Reflect.get(original, field)),
-                )
-              )
-                throw new OperationError('permissionDenied', '书目命令不属于原执行。');
-              return original;
-            },
-          }
-        : {}),
-    };
+    return this.editorCommands(workspaceId);
   }
   protected checkInstructionContext(_context: CallContext): void {
     throw new OperationError('unavailable', '当前组合没有指令接收者提供者。');
@@ -2174,6 +2088,7 @@ export class ManualApplication {
     Exclude<
       FoundationMethod,
       | keyof ProgramsInputs
+      | keyof EditorInputs
       | keyof ReturnType<typeof libraryBasicHandlers>
       | keyof ReturnType<typeof libraryGrantHandlers>
     >
@@ -2326,18 +2241,6 @@ export class ManualApplication {
         ? read()
         : this.withReport({ source: 'project', projectId, fileId }, context, read);
     },
-    'editor.tools': (_input, context) => this.editor.tools(context),
-    'editor.acquireTypstPackage': (input, context) =>
-      this.editor.acquireTypstPackage(input, context),
-    'editor.convert': (input, context) => this.editor.convert(input, context),
-    'editor.bibliographyConvert': (input, context) =>
-      this.editor.bibliographyConvert(input, context),
-    'editor.references': (input, context) => this.editor.references(input, context),
-    'editor.render': (input, context) => this.editor.render(input, context),
-    'editor.job': (input, context) => this.editor.job(input, context),
-    'editor.cancel': (input, context) => this.editor.cancel(input, context),
-    'editor.output': (input, context) => this.editor.output(input, context),
-    'editor.export': (input, context) => this.editor.export(input, context),
     'files.transfer': (input) => this.transfers.start(input),
     'files.transferStatus': (input) =>
       this.transfers.status(input.projectId, input.operationId, input.offset, input.limit),

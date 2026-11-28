@@ -214,9 +214,13 @@ HTML排版与历史产物共用HtmlRenderView，复用renderedHtml的静态清�
 
 ## 科研写作与排版
 
-写作能力由 `packages/editor` 提供，人工工作台经 `ManualApplication` 和共同 broker 调用；该组合不装配 harness、会话或模型。当前机器核对到 Quarto 1.9.37、配套 Pandoc 3.8.3、latexmk 4.87 和 MiKTeX；这些版本不代表其他机器或分发包已具备相同工具，产品可用性通过 `editor.tools` 查询。
+写作服务由 `@scholoom/editor/node` 提供，人工工作台经 `ManualApplication` 使用共同 broker 和同一服务装配。独立可信 Node 宿主通过 `createEditorService` 绑定私有数据目录、调用主体、文档授权、材料读取和条件导出。宿主管理文件及其版本，服务管理作业与产物。宿主按数据目录独占装配，等待关闭后即可从同一目录重开，查询持久作业并读取原产物。未确认停止的旧工作空间在准入前恢复占用。Quarto、配套 Pandoc、LaTeX 及可选的 rsvg-convert 由宿主提供。Typst 及其许可证随目标平台的候选交付，能力通过 `editor.tools` 查询。
 
-`apps/kernel/src/commands.ts` 的 `ManagedCommands` 统一解析宿主私有工作空间和程序登记，管理进程准入、排队后再次授权及实际停止。editor 实际消费内部 `platform.command`，`platform.editorCommand` 保留为同一实现的薄适配；programs 经内部 `platform.programStart/programCancel` 使用同一执行核心。editor 工作空间登记 Quarto、latexmk 和可选的固定 rsvg-convert 版本探测，programs 仅使用宿主登记的环境及项目路径，不开放客户端任意指定本机目录或程序。全局工作域及目标只读范围不获命令权限；Agent 必须具有相符 principal／session／项目工作域，宿主在排队前后核对 harness 当前运行实例和项目授权。人工排版可独立于 harness。命令失败和停止未知继续由 editor 保留原工作空间、诊断及最后成功预览。
+浏览器和 Electron renderer 可用 `@scholoom/editor-ui` 的 `FileEditor`、`createEditorDocuments` 和 `styles.css`。同一文档的视图传入同一个文档对象，宿主在离开前等待 `document.flush()`。宿主提供存储键、读写和文件观察，独立主题容器使用 `scholoom-editor-ui` 和 `data-theme`。产品在入口适配中接回文献、选区与共同输入。报告视图经 `@scholoom/editor-ui/reports` 装配，需要可信端的 `createEditorReportService` 或产品原连接。客户端状态提供与视图 `directory` 一致的配置身份 `dataDirectory`，并用 `instanceId` 区分连接实例。每个独立报告服务绑定一个项目，历史版本由宿主文档权威按原依据提供，受保护安装由可信宿主核对。
+
+本地候选入口为 `pnpm editor:pack <空目录>`，使用已构建的服务和界面产物。仓外安装、运行与证据入口见[独立编辑器夹具](../tests/fixtures/standalone-editor-consumption/README.md)。
+
+`packages/platform/src/managed-commands.ts` 的 `ManagedCommands` 统一解析宿主私有工作空间和程序登记，管理进程准入、排队后再次授权及实际停止。产品 editor 消费内部 `platform.command`，独立服务复用相同的编辑工作空间和命令执行。programs 经内部 `platform.programStart/programCancel` 使用同一执行核心。editor 工作空间登记 Quarto、latexmk、Typst 和可选的固定 rsvg-convert 版本探测。全局工作域及目标只读范围不获命令权限；Agent 必须具有相符 principal／session／项目工作域，宿主在排队前后核对 harness 当前运行实例和项目授权。命令失败和停止未知继续由 editor 保留原工作空间、诊断及最后成功预览。
 
 `tests/kernel/managed-commands.spec.ts` 的机制用例使用固定工作空间及授权替身；broker 用例在隔离真实 KernelApplication／活动执行中使用宿主源码登记的固定 Node 程序，核对排队撤权、取消、失效实例及全局范围拒绝。进程树、输出边界和控制丢失沿原真实进程用例，`process-admission.spec.ts` 另核对未确认停止保留占用。实际结果见[领域交接交付](../openspec/changes/archive/2026-10-24-establish-domain-execution-handoffs/delivery.md)。
 
@@ -661,11 +665,11 @@ editor的`createReportDOM`接收同源有限帧，`createReportPresentation`在�
 
 通用报告支持有界HTML／JS，不承诺完整Web平台兼容；依赖跨进程同步取消原生默认输入的脚本明确`unavailable`，保留已确认成果与未提交草稿。当前活动报告交付范围为Linux双宿主；macOS受管执行明确不可用，Windows后置。
 
-报告start受理不代表数据通道已running；可信runtime沿原视图查询确认后才交换数据。提供者恢复时，未确认停止对象沿原屏障处理，已持久停止对象的OS后清理在有界串行队列推进，关闭仍等待清理完成后释放记录与写锁。内核冷启动的业务／执行及broker校验沿原schema按需编译并复用Ajv缓存，每次调用仍核参数和结果。
+报告start受理不代表数据通道已running；可信runtime沿原视图查询确认后才交换数据。提供者恢复时，未确认停止对象沿原屏障处理，已持久停止对象的OS后清理在有界串行队列推进。原凭据、系统单元和cgroup均核实已结清时，清理只读取状态。关闭仍等待队列完成后释放记录与写锁。内核冷启动的业务／执行及broker校验沿原schema按需编译并复用Ajv缓存，每次调用仍核参数和结果。
 
 ReportView无页面草稿换版时只将当前有界browse交新版作为恢复候选，准确新版自身状态优先；连续换版不要求页面回发state。旧批注draft和共同显式项继续属于原版本，撤权或关闭清空本视图候选。真实系统IME及Orca／AT-SPI至production presentation的Linux双宿主限定验证见报告delivery；读屏采用原生HTML对照及真实语音模块，null音频、辅助功能开启方式和原轮失败分别记录。帧／ACK替身不算完整P或产品验收。
 
-`node tests/fixtures/report-system-service/prepare.mjs --report`准备独立通用报告包，复用正式editor bootstrap与相同Node闭包，随包保留许可／来源；同包`install.mjs <bundle.json>`默认输出准确登记和系统动作计划，管理员追加`--apply`才安装并执行一次有界bootstrap验收。通用P最长8小时，固定校准仍20秒；安装验收30秒内主动停止并核持久回执和容量，成功写`bootstrap-passed.json`。具体策略、离线检查及边界见[安装夹具](../tests/fixtures/report-system-service/README.md)；启动验收不代替正式ReportView与完整I5。
+`node tests/fixtures/report-system-service/prepare.mjs --report`准备独立通用报告包，复用正式editor bootstrap与相同Node闭包，随包保留许可／来源；同包`install.mjs <bundle.json>`默认输出准确登记和系统动作计划，管理员追加`--apply`才安装并执行一次有界bootstrap验收。通用P最长8小时，固定校准仍20秒。安装验收用带显式`libraryId`来源的合成报告核对清单兼容性，30秒内主动停止并核持久回执和容量，成功写`bootstrap-passed.json`。具体策略、离线检查及边界见[安装夹具](../tests/fixtures/report-system-service/README.md)；启动验收不代替正式ReportView与完整I5。
 
 正式产品验收入口为`node tests/fixtures/report-product/run.mjs <受保护通用安装的installed.json>`；使用正常boot、真实静态产品及C/M/P，两个宿主串行，模型仅在回环HTTP提供受控响应。文献对比、共同composer→普通worker保存、更新保护、准确原版重开及新会话接续沿同一用例；配置和输出均在独立cache，安装资格失败不回退到无隔离源程序。双宿主主路径及选择／容量组已实际通过，关窗接续等分组结果沿报告交付记录，入口见[夹具说明](../tests/fixtures/report-product/README.md)。产品机械链路、系统隔离、DOM／IME／读屏模块及目录包证据分别记录，受控模型不证明科研质量。
 

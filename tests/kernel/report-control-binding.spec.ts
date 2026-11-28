@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test';
 import { ReportControlClient } from '../../apps/kernel/dist/report-control.js';
 import { RpcPeer } from '../../packages/broker/dist/rpc.js';
 import { ProcessAdmission } from '../../packages/platform/dist/admission.js';
+import { OperationError } from '../../packages/protocol/dist/core.js';
 import type { IsolationStatus } from '../../packages/protocol/dist/platform-isolation.js';
 
 test('superseded service authentication cannot replace a newer or explicitly disconnected binding', async () => {
@@ -206,6 +207,49 @@ test('a complete C close still waits for an in-flight K loader before completing
   } finally {
     loading.resolve();
     await closing;
+    connection.binding.disconnect();
+    connection.server.close();
+  }
+});
+
+test('an unconfirmed C close disconnects the channel and retains the original lease', async () => {
+  const admission = new ProcessAdmission(1);
+  const client = new ReportControlClient({
+    configId: 'config',
+    admission,
+    authorize: async () => {},
+  });
+  const connection = connect(client, async (method, params) => {
+    if (method === 'reportControl.open') return { ...params, total: 0 };
+    if (method === 'reportControl.prepare') {
+      await connection.server.request(
+        'reportHost.reserve',
+        { instanceId: 'instance' },
+        { waitMs: 5000 },
+      );
+      return {
+        instanceId: 'instance',
+        phase: 'preparing',
+        gateReleased: false,
+        stopConfirmed: false,
+      };
+    }
+    if (method === 'reportControl.close')
+      throw new OperationError('outcomeUnknown', 'Stop unconfirmed.');
+    return { available: true };
+  });
+  try {
+    await client.initialize();
+    await client.prepare({ instanceId: 'instance', programId: 'p', policyId: 'p' }, async () => ({
+      entryPath: 'index.html',
+      files: [],
+    }));
+    await expect(client.close()).rejects.toMatchObject({ code: 'outcomeUnknown' });
+    expect(admission.status.active).toBe(1);
+    await expect(
+      client.port()['platform.reportIsolation.check']({ programId: 'p', policyId: 'p' }),
+    ).rejects.toMatchObject({ code: 'unavailable' });
+  } finally {
     connection.binding.disconnect();
     connection.server.close();
   }

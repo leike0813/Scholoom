@@ -24,6 +24,10 @@ type UiFixtures = {
 };
 const desktops = new WeakMap<Page, ElectronApplication>();
 
+export function bindDesktop(page: Page, application: ElectronApplication): void {
+  desktops.set(page, application);
+}
+
 const desktopPath = fileURLToPath(new URL('../../apps/desktop', import.meta.url));
 
 export const test = base.extend<UiFixtures>({
@@ -77,7 +81,7 @@ export const test = base.extend<UiFixtures>({
           path: profileRecord,
           contentType: 'application/json',
         });
-        desktops.set(window, app);
+        bindDesktop(window, app);
         await window.waitForLoadState('domcontentloaded');
         await expect(window.getByRole('status', { name: '连接状态' })).toContainText('已连接');
         await expect(

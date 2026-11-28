@@ -14,9 +14,9 @@ test.beforeAll(async () => {
     stdin: {
       contents: `import React from 'react';
         import {createRoot} from 'react-dom/client';
-        import {MarkdownPreview} from './src/renderer/src/workbench/MarkdownPreview';
-        import {VisualEditor} from './src/renderer/src/workbench/editor/VisualEditor';
-        import {renderMarkdown} from './src/renderer/src/workbench/markdown-render';
+        import {MarkdownPreview} from '../../packages/editor-ui/src/MarkdownPreview';
+        import {VisualEditor} from '../../packages/editor-ui/src/VisualEditor';
+        import {renderMarkdown} from '../../packages/editor-ui/src/markdown-render';
         // Only the Worker transport and visual converter/UI shell are substitutes.
         // Markdown parsing, HAST rendering and ProseMirror transactions are real.
         window.Worker=class {

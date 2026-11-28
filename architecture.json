@@ -88,14 +88,20 @@
       "root": "packages/editor",
       "sourceRoot": "src",
       "allows": [
+        "@scholoom/broker",
+        "@scholoom/broker/rpc",
         "@scholoom/platform/node",
         "@scholoom/protocol/core",
         "@scholoom/protocol/editor",
+        "@scholoom/protocol/isolation",
+        "@scholoom/protocol/platform",
         "@scholoom/protocol/projects",
         "@scholoom/protocol/resources",
         "@scholoom/protocol/reports"
       ],
       "systemAdapters": [
+        { "path": "src/editor-service.ts", "apis": ["fs"] },
+        { "path": "src/report-installation.ts", "apis": ["fs", "fs/promises"] },
         { "path": "src/resources.ts", "apis": ["fs", "fs/promises"] },
         { "path": "src/diagram-raster.ts", "apis": ["fs/promises"] },
         { "path": "src/typst-render.ts", "apis": ["fs/promises"] },
@@ -579,6 +585,16 @@
       "consumes": []
     },
     {
+      "name": "editor-ui",
+      "package": "@scholoom/editor-ui",
+      "root": "packages/editor-ui",
+      "sourceRoot": "src",
+      "allows": ["@scholoom/protocol"],
+      "systemAdapters": [],
+      "provides": [],
+      "consumes": []
+    },
+    {
       "name": "desktop",
       "package": "@scholoom/desktop",
       "root": "apps/desktop",
@@ -587,7 +603,7 @@
         "@scholoom/agent-ui",
         "@scholoom/agent-ui/styles.css",
         "@scholoom/client",
-        "@scholoom/editor",
+        "@scholoom/editor-ui",
         "@scholoom/kernel",
         "@scholoom/protocol",
         "@scholoom/workbench-shell",

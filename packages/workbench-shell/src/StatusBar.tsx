@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, useSyncExternalStore } from 'react';
 import { useStatusBar } from './StatusBarContext.js';
-import type { StatusBarEntry, StatusBarIcon } from './statusbar.js';
+import type { StatusBarEntry, StatusBarIcon } from './status-bar-service.js';
 
 const paths: Record<StatusBarIcon, string> = {
   info: 'M8 7v5M8 4.5v.5M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0',

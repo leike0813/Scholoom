@@ -3,16 +3,33 @@ import { json } from '@codemirror/lang-json';
 import { markdown } from '@codemirror/lang-markdown';
 import { python } from '@codemirror/lang-python';
 import { yaml } from '@codemirror/lang-yaml';
-import { StreamLanguage } from '@codemirror/language';
+import { StreamLanguage, type StreamParser } from '@codemirror/language';
 import { r } from '@codemirror/legacy-modes/mode/r';
 import { stex } from '@codemirror/legacy-modes/mode/stex';
 import type { Extension } from '@codemirror/state';
+
+const typst: StreamParser<null> = {
+  startState: () => null,
+  token(stream) {
+    if (stream.match('//')) {
+      stream.skipToEnd();
+      return 'comment';
+    }
+    if (stream.match(/"(?:[^"\\]|\\.)*"?/u)) return 'string';
+    if (stream.match(/#(?:let|set|show|if|else|for|while|import|include|return|context)\b/u))
+      return 'keyword';
+    if (stream.match(/#[\p{L}_][\p{L}\p{N}_-]*/u)) return 'variableName';
+    if (stream.match(/\b\d+(?:\.\d+)?(?:pt|cm|mm|in|em|fr|deg|rad|%)?/u)) return 'number';
+    stream.next();
+    return null;
+  },
+};
 
 export function languageForPath(path: string): { label: string; extension?: Extension } {
   const extension = path.split('.').pop()?.toLowerCase() ?? '';
   if (extension === 'md' || extension === 'markdown' || extension === 'qmd')
     return { label: 'Markdown', extension: markdown() };
-  if (extension === 'typ') return { label: 'Typst' };
+  if (extension === 'typ') return { label: 'Typst', extension: StreamLanguage.define(typst) };
   if (extension === 'tex' || extension === 'bib' || extension === 'stex')
     return {
       label: extension === 'bib' ? 'BibTeX' : 'LaTeX',

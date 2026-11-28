@@ -3,20 +3,23 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { type ElectronApplication, _electron as electron } from '@playwright/test';
 import { createKernelClient } from '../../../packages/client/dist/index.js';
 import { businessSchemas } from '../../../packages/protocol/dist/business.js';
 import type { ResourceDescriptor } from '../../../packages/protocol/dist/resources.js';
+import { closeDesktop } from '../../desktop-fixture.js';
 import { runningKernel } from '../../kernel-fixture.js';
 import { startModelKernel } from '../../model-kernel.js';
 import { createModelServer } from '../../model-server.js';
-import { addProject, createSession, expect, test } from '../../ui/fixture.js';
+import { addProject, bindDesktop, createSession, expect, test } from '../../ui/fixture.js';
 import { rendererUrl } from '../../ui/renderer-url.js';
+import { observeUiRpc } from '../../ui/ui-rpc-observer.js';
 import { reportCSS, reportPage, reportScript } from './sample.js';
 
 test('installed report carries actual selections through the composer, worker publication and exact original reopen', async ({
-  uiPage: ui,
+  page,
   uiHost,
-  uiRpc,
 }, info) => {
   const directory = process.env.SCHOOLOOM_UI_DATA_DIR;
   assert(directory && process.env.SCHOOLOOM_REPORT_PRODUCT_RUN);
@@ -52,7 +55,10 @@ test('installed report carries actual selections through the composer, worker pu
     },
   });
   let stop: (() => Promise<void>) | undefined;
+  let desktop: ElectronApplication | undefined;
+  let ui = page;
   let client: ReturnType<typeof createKernelClient> | undefined;
+  const failures: unknown[] = [];
   const evidence: Record<string, unknown> = {
     host: uiHost,
     model: 'controlled loopback responses only',
@@ -61,12 +67,35 @@ test('installed report carries actual selections through the composer, worker pu
   };
   try {
     stop = await startModelKernel(directory, model.url);
+    if (uiHost === 'electron') {
+      desktop = await electron.launch({
+        args: [
+          `--user-data-dir=${info.outputPath('electron-profile')}`,
+          fileURLToPath(new URL('../../../apps/desktop', import.meta.url)),
+        ],
+        env: {
+          ...process.env,
+          ELECTRON_RENDERER_URL: rendererUrl,
+          SCHOOLOOM_DATA_DIR: directory,
+          SCHOOLOOM_NODE_EXECUTABLE: process.execPath,
+        },
+      });
+      ui = await desktop.firstWindow();
+      bindDesktop(ui, desktop);
+      await ui.waitForLoadState('domcontentloaded');
+    }
+    const uiRpc = observeUiRpc(ui);
     client = createKernelClient(await runningKernel(directory));
     await client.connect();
     const kernel = client;
     await kernel.call('provider.configure', { apiKey: 'synthetic-report-product-key' });
     const project = await kernel.call('project.create', { path: root, trust: 'trusted' });
-    await kernel.call('library.grant', { read: true, write: true, send: true, autoBackup: false });
+    const { id: libraryId } = await kernel.call('library.grant', {
+      read: true,
+      write: true,
+      send: true,
+      autoBackup: false,
+    });
     const paper = info.outputPath('source.md');
     await writeFile(
       paper,
@@ -91,6 +120,7 @@ test('installed report carries actual selections through the composer, worker pu
     source = await kernel.call('resources.describe', {
       locator: {
         source: 'library',
+        libraryId,
         attachmentId: attachment.id,
         materialVersionId: attachment.materialVersionId,
       },
@@ -361,14 +391,24 @@ test('installed report carries actual selections through the composer, worker pu
     await ui.getByRole('button', { name: '关闭 clean-report.html', exact: true }).click();
     const observerError = await uiRpc.save(info);
     if (observerError) throw observerError;
+  } catch (error) {
+    failures.push(error);
   } finally {
     model.release();
     client?.dispose();
     try {
-      await stop?.();
+      try {
+        if (desktop) await closeDesktop(desktop);
+      } finally {
+        await stop?.();
+      }
+    } catch (error) {
+      evidence.cleanupError = String(error);
+      failures.push(error);
     } finally {
       await model.close();
       await writeFile(info.outputPath('report-product.json'), JSON.stringify(evidence, null, 2));
     }
   }
+  if (failures.length) throw failures[0];
 });

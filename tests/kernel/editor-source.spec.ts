@@ -2,6 +2,31 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { build } from '../../packages/editor/node_modules/esbuild/lib/main.js';
+import { createEditorDocuments } from '../../packages/editor-ui/dist/file-document.js';
+
+test('old draft remains readable if its stable storage key cannot be written', () => {
+  const entries = new Map([['legacy', JSON.stringify({ content: 'Old draft' })]]);
+  let available = false;
+  const storage = {
+    read: (key: string) => entries.get(key) ?? '',
+    write(key: string, text: string) {
+      if (key === 'stable' && !available) return false;
+      if (text) entries.set(key, text);
+      else entries.delete(key);
+      return true;
+    },
+  };
+  const documents = createEditorDocuments(storage);
+  const document = documents('stable', 'legacy');
+  expect(document.get().content).toBe('Old draft');
+  expect(entries.has('legacy')).toBe(true);
+  document.update({ content: 'New draft' }, true);
+  expect(createEditorDocuments(storage)('stable', 'legacy').get().content).toBe('New draft');
+  available = true;
+  document.moveTo('stable');
+  expect(entries.has('legacy')).toBe(false);
+  expect(createEditorDocuments(storage)('stable').get().content).toBe('New draft');
+});
 
 test('source views share history and retain their own mapped cursor after reopening', async ({
   page,

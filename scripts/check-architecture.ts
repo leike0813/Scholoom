@@ -76,6 +76,7 @@ type PackageJson = {
   exports?: Record<string, unknown>;
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
 };
 
 type ModuleRecord = {
@@ -157,6 +158,7 @@ function buildModules(root: string, policy: Policy): ModuleRecord[] {
     const dependencies = new Set<string>([
       ...Object.keys(packageJson.dependencies ?? {}),
       ...Object.keys(packageJson.devDependencies ?? {}),
+      ...Object.keys(packageJson.peerDependencies ?? {}),
     ]);
     modules.push({
       name: entry.name,

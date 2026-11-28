@@ -92,7 +92,7 @@ export async function writeRis(
   let Cite: typeof import('@citation-js/core').Cite;
   try {
     ({ Cite } = await import('@citation-js/core'));
-    await import('@citation-js/plugin-ris');
+    await import(new URL('./ris-plugin/lib/index.js', import.meta.url).href);
   } catch {
     return fail('unavailable', 'dependencyUnavailable');
   }

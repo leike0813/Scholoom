@@ -1,3 +1,10 @@
+import { contextLimits } from '@scholoom/protocol';
+import katex from 'katex';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { boundedSelection, type ContentSelection, selectionText } from './content-selection.js';
+import { Dialog } from './Dialog.js';
+import { useEditorActions } from './EditorActions.js';
+import type { EditorClient } from './ports.js';
 import {
   DispatchEvent,
   defaultEditorUIImages,
@@ -6,25 +13,17 @@ import {
   EditorCommands,
   type EditorContext,
   type EditorUI,
-} from '@scholoom/editor/visual';
-import '@scholoom/editor/visual.css';
-import type { KernelClient } from '@scholoom/client';
-import { contextLimits } from '@scholoom/protocol';
-import katex from 'katex';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import 'katex/dist/katex.min.css';
-import { boundedSelection, type ContentSelection, selectionText } from '../content-selection';
-import { Dialog } from '../shell/dialog';
+} from './quarto.js';
 import {
   createDialogAdapter,
   currentDocumentXrefs,
   editorFormat,
   makeEditorContext,
   resolveImagePath,
-} from './visual-host';
+} from './visual-host.js';
 
 export interface VisualEditorProps {
-  client: KernelClient;
+  client: EditorClient;
   projectId: string;
   path: string;
   content: string;
@@ -147,20 +146,21 @@ function makeUi(
   documentPath: () => string,
   flush: () => Promise<void>,
   darkMode: () => boolean,
+  openExternal: (url: string) => void,
+  isWindowsDesktop: () => boolean,
 ): EditorUI {
   return {
     dialogs,
     display: {
       openURL: (url: string) => {
         if (!/^(https:\/\/|mailto:)/i.test(url)) return;
-        if (window.scholoomDesktop) void window.scholoomDesktop.openExternal(url);
-        else window.open(url, '_blank', 'noopener,noreferrer');
+        openExternal(url);
       },
       navigateToXRef: () => {},
       navigateToFile: () => {},
     },
     context: {
-      isWindowsDesktop: () => window.scholoomDesktop?.platform === 'win32',
+      isWindowsDesktop,
       isActiveTab: () => true,
       getDocumentPath: documentPath,
       withSavedDocument: async () => {
@@ -288,7 +288,10 @@ function semanticTheme(root: Element) {
   };
 }
 
-export function VisualEditor(props: VisualEditorProps) {
+export function VisualEditor(props: VisualEditorProps): React.JSX.Element {
+  const actions = useEditorActions();
+  const hostActions = useRef(actions);
+  hostActions.current = actions;
   const mount = useRef<HTMLDivElement>(null);
   const editorRef = useRef<Editor | null>(null);
   const contentRef = useRef(props.content);
@@ -630,7 +633,8 @@ export function VisualEditor(props: VisualEditorProps) {
       focus: () => void,
       validate: () => string | null,
     ) => showDialog(title, create, focus, validate);
-    const themeRoot = host.closest('[data-workbench-shell]') ?? document.documentElement;
+    const themeRoot =
+      host.closest('[data-workbench-shell], .scholoom-editor-ui') ?? document.documentElement;
     const ui = makeUi(
       dialogs,
       (source) => {
@@ -662,6 +666,14 @@ export function VisualEditor(props: VisualEditorProps) {
       () => callbacks.current.path,
       flush,
       () => semanticTheme(themeRoot).darkMode,
+      (url) => {
+        if (hostActions.current.openExternal)
+          void Promise.resolve(hostActions.current.openExternal(url)).catch(() =>
+            callbacks.current.onError('外部链接无法打开。'),
+          );
+        else window.open(url, '_blank', 'noopener,noreferrer');
+      },
+      () => hostActions.current.isWindowsDesktop === true,
     );
     const xrefs = async () => {
       const content = await getDraft();

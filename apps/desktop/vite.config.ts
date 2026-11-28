@@ -2,7 +2,6 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defaultClientConditions, defineConfig } from 'vite';
 import { kernelBootstrap } from './kernel-bootstrap';
-import { pdfAssets } from './pdf-assets';
 
 export default defineConfig({
   worker: { format: 'es' },
@@ -10,7 +9,7 @@ export default defineConfig({
   resolve: { conditions: ['worker', ...defaultClientConditions] },
   optimizeDeps: {
     include: [
-      '@scholoom/editor/visual',
+      '@scholoom/editor-ui/visual',
       'unified',
       'remark-parse',
       'remark-gfm',
@@ -21,6 +20,6 @@ export default defineConfig({
     ],
   },
   root: fileURLToPath(new URL('./src/renderer', import.meta.url)),
-  plugins: [react(), kernelBootstrap(), pdfAssets()],
+  plugins: [react(), kernelBootstrap()],
   server: { host: '127.0.0.1', cors: false },
 });

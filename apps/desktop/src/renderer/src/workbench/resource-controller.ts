@@ -45,30 +45,8 @@ export const resourceSourceLabels: Record<ResourceRef['source'], string> = {
   render: '排版产物',
 };
 
+export { projectTarget, resourceKey } from '@scholoom/editor-ui/targets';
 export { sameResourceRef } from '@scholoom/protocol/resources';
-
-export function resourceKey(target: ResourceTarget): string {
-  const ref = target.locator;
-  if (ref.source === 'analysis')
-    return `analysis:${ref.libraryId}:${ref.analysisId}:${ref.revision}:${ref.role}`;
-  if (ref.source === 'note') return `note:${ref.libraryId}:${ref.noteId}`;
-  return ref.source === 'project'
-    ? `${ref.projectId}:${ref.fileId ?? ref.path}`
-    : ref.source === 'render'
-      ? `render:${ref.projectId}:${ref.outputId}`
-      : `reader:${ref.libraryId ?? 'unresolved'}:${ref.attachmentId}:${ref.materialVersionId}`;
-}
-export function projectTarget(target: ResourceTarget): FileTarget | undefined {
-  const ref = target.locator;
-  if (ref.source !== 'project') return undefined;
-  return {
-    projectId: ref.projectId,
-    path: ref.path ?? target.name,
-    ...(ref.fileId ? { fileId: ref.fileId } : {}),
-    ...(target.create ? { create: true } : {}),
-    ...(target.openMode ? { openMode: target.openMode } : {}),
-  };
-}
 export function fileResource(target: FileTarget): ResourceTarget {
   const { projectId, fileId, path, create, openMode } = target;
   return {

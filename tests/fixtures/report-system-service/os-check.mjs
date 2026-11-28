@@ -9,7 +9,7 @@ import {
   systemReportUnitTexts,
 } from '../../../packages/platform/dist/system-report-unit.js';
 
-test('OS verification projects a full start descriptor into the real capture contract', async () => {
+test('report OS adapter verifies the original range and settles stopped units', async (t) => {
   // Only OS effects and UID observations are substitutes; no real root operation is performed.
   const input = {
     configId: '11111111-2222-4333-8444-555555555555',
@@ -82,6 +82,10 @@ test('OS verification projects a full start descriptor into the real capture con
     ['/proc/sys/kernel/random/boot_id', input.inputs.bootId],
   ]);
   const native = [];
+  const changes = [];
+  const unitStates = new Map();
+  let cgroup;
+  const missing = () => Object.assign(new Error('Missing fixture object'), { code: 'ENOENT' });
   const execFile = () => {
     throw new Error('Unexpected callback-style OS operation');
   };
@@ -91,9 +95,31 @@ test('OS verification projects a full start descriptor into the real capture con
       return { stdout: JSON.stringify(expected) };
     }
     assert.equal(file, '/usr/bin/systemctl');
-    assert.equal(args[1], 'show');
+    if (args[1] !== 'show') {
+      changes.push(args[1]);
+      return { stdout: '' };
+    }
+    const name = args[2];
+    const fragment = `/run/systemd/system/${name}`;
+    const fields = {
+      Id: name,
+      LoadState: files.has(fragment) || name === names.slice ? 'loaded' : 'not-found',
+      ActiveState: 'inactive',
+      SubState: 'dead',
+      FragmentPath: files.has(fragment) ? fragment : '',
+      SourcePath: '',
+      DropInPaths: '',
+      Transient: 'no',
+      ControlGroup: '',
+      InvocationID: '',
+      Job: '',
+      NeedDaemonReload: 'no',
+      ...unitStates.get(name),
+    };
     return {
-      stdout: `Id=${args[2]}\nLoadState=loaded\nFragmentPath=/run/systemd/system/${args[2]}\nDropInPaths=\n`,
+      stdout: Object.entries(fields)
+        .map(([key, value]) => `${key}=${value}\n`)
+        .join(''),
     };
   };
   const { default: _fsDefault, ...fsExports } = filesystem;
@@ -115,8 +141,12 @@ test('OS verification projects a full start descriptor into the real capture con
         return files.get(path);
       },
       async lstat(path, options) {
+        if (path === `/sys/fs/cgroup${names.cgroup}`) {
+          if (!cgroup) throw missing();
+          return cgroup;
+        }
         if (options?.bigint) {
-          assert(files.has(path));
+          if (!files.has(path)) throw missing();
           return { isFile: () => true, uid: 0n, nlink: 1n, mode: 0o600n, dev: 31n, ino: 7n };
         }
         return {
@@ -127,7 +157,15 @@ test('OS verification projects a full start descriptor into the real capture con
         };
       },
       async open(path) {
-        assert.equal(path, `${launch}.parent`);
+        if (path === '/run/systemd/system')
+          return {
+            async sync() {
+              changes.push('sync');
+            },
+            async close() {},
+          };
+        assert([`${launch}.parent`, `${launch}.retired`].includes(path));
+        if (!files.has(path)) throw missing();
         return {
           async stat() {
             return { isFile: () => true, uid: 0, nlink: 1, mode: 0o600, size: 100 };
@@ -138,6 +176,10 @@ test('OS verification projects a full start descriptor into the real capture con
           async close() {},
         };
       },
+      async unlink(path) {
+        assert(files.delete(path));
+        changes.push('unlink');
+      },
     },
   });
   const uid = process.getuid;
@@ -147,8 +189,55 @@ test('OS verification projects a full start descriptor into the real capture con
     const { createSystemReportManagerHost } = await import(
       '../../../packages/platform/dist/system-report-os.js'
     );
-    await createSystemReportManagerHost(config).verify(input, expected);
-    assert.deepEqual(native, [['--capture', input.configId, input.storageId]]);
+    const host = createSystemReportManagerHost(config);
+    await t.test(
+      'verification projects the full start descriptor into the capture contract',
+      async () => {
+        await host.verify(input, expected);
+        assert.deepEqual(native, [['--capture', input.configId, input.storageId]]);
+      },
+    );
+
+    files.set(`${launch}.retired`, JSON.stringify({ launch: files.get(launch), parent }));
+    for (const path of [
+      launch,
+      `${launch}.parent`,
+      ...[names.slice, names.unit].map((name) => `/run/systemd/system/${name}`),
+    ])
+      files.delete(path);
+    const stopped = { ...input, scope: expected.scope };
+
+    await t.test('already-clean stopped units require only observation', async () => {
+      await host.release(stopped);
+      assert.deepEqual(changes, []);
+      assert(files.has(`${launch}.retired`));
+    });
+    await t.test(
+      'interrupted cleanup still reloads the original system configuration',
+      async () => {
+        changes.length = 0;
+        unitStates.set(names.unit, {
+          LoadState: 'loaded',
+          FragmentPath: `/run/systemd/system/${names.unit}`,
+        });
+        await host.release(stopped);
+        assert(changes.includes('daemon-reload'));
+      },
+    );
+    await t.test('a pending slice job prevents cleanup', async () => {
+      changes.length = 0;
+      unitStates.clear();
+      unitStates.set(names.slice, { Job: '123' });
+      await assert.rejects(host.release(stopped), { code: 'outcomeUnknown' });
+      assert.deepEqual(changes, []);
+    });
+    await t.test('a cgroup with different identity prevents cleanup', async () => {
+      unitStates.clear();
+      cgroup = { dev: BigInt(parent.dev), ino: BigInt(parent.ino) + 1n };
+      await assert.rejects(host.release(stopped), { code: 'outcomeUnknown' });
+      assert.deepEqual(changes, []);
+      assert(files.has(`${launch}.retired`));
+    });
   } finally {
     process.getuid = uid;
     process.geteuid = euid;

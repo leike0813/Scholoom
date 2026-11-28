@@ -62,7 +62,7 @@ const configureBootstrap = () =>
     },
   });
 if (
-  ['search-synthesis', 'review-response-planning'].includes(
+  ['product', 'search-synthesis', 'review-response-planning'].includes(
     process.env.SCHOOLOOM_REPORT_PRODUCT_SCENARIO,
   )
 ) {

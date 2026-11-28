@@ -120,10 +120,31 @@ export class EditorRuntime {
   private readonly publishing = new Map<string, Promise<void>>();
   private readonly leases = new Map<string, { readers: number; until: number }>();
   private readonly evicting = new Set<string>();
+  private commandRecovery?: Promise<void>;
   constructor(
     private readonly directory: string,
     private readonly ports: (context: CallContext, signal?: AbortSignal) => EditorPorts,
   ) {}
+
+  recoverCommandOwners(retain: (id: string) => void): Promise<void> {
+    this.commandRecovery ??= this.restoreWorkspaces(retain);
+    return this.commandRecovery;
+  }
+
+  private async restoreWorkspaces(retain: (id: string) => void) {
+    const work = join(this.directory, 'work');
+    await this.records.prepare(work);
+    for (const entry of await readdir(work, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const owner = await this.records.read<{ id: string; state: string }>(
+        join(work, entry.name, 'owner.json'),
+      );
+      if (!owner) continue;
+      if (owner.id !== entry.name || !['allocated', 'running', 'unknown'].includes(owner.state))
+        throw new OperationError('unavailable', '编译工作空间归属记录无法核对。');
+      retain(owner.id);
+    }
+  }
   private packages(projectId: string) {
     return new TypstPackages(join(this.root(projectId), 'typst-packages'));
   }
@@ -253,6 +274,8 @@ export class EditorRuntime {
     context?: CallContext,
     ris = false,
   ) {
+    await this.commandRecovery;
+    context?.signal?.throwIfAborted();
     const id = randomUUID();
     const directory = join(this.directory, 'work', id);
     await this.records.prepare(directory);
@@ -965,6 +988,19 @@ export class EditorRuntime {
     }
   }
   async export(
+    input: EditorInputs['editor.export'],
+    context: CallContext,
+  ): Promise<EditorOutputs['editor.export']> {
+    if (this.closing) throw new OperationError('shuttingDown', '编辑器正在关闭。');
+    const pending = this.exportOutput(input, context);
+    this.transients.add(pending);
+    try {
+      return await pending;
+    } finally {
+      this.transients.delete(pending);
+    }
+  }
+  private async exportOutput(
     input: EditorInputs['editor.export'],
     context: CallContext,
   ): Promise<EditorOutputs['editor.export']> {

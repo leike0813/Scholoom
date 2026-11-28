@@ -8,7 +8,10 @@ import {
   type ReportControlClient,
   ReportControlHost,
 } from '../../apps/kernel/dist/report-control.js';
+import { ReportViews } from '../../packages/editor/dist/node.js';
 import type { IsolationReceipt } from '../../packages/platform/dist/isolated-report-records.js';
+import { ProcessAdmission } from '../../packages/platform/dist/node.js';
+import type { CallContext } from '../../packages/protocol/dist/core.js';
 import type { ResourceEvidence } from '../../packages/protocol/dist/resources.js';
 import { barrier, preparationFixture } from '../fixtures/isolated-report-preparation.js';
 import { reportFixture } from '../fixtures/report.js';
@@ -109,6 +112,50 @@ function openInput(entry: ResourceEvidence) {
     entry: { ref: entry.ref, basis: entry.basis },
   };
 }
+
+test('closing while report authorization is pending prevents submission', async () => {
+  const authorization = barrier();
+  const context: CallContext = {
+    role: 'product',
+    moduleId: 'product',
+    principal: { kind: 'human', id: 'reader' },
+    workbenchSource: { connectionId: 'window' },
+  };
+  const views = new ReportViews({
+    admission: new ProcessAdmission(),
+    installation: {
+      configId: randomUUID(),
+      policyId: 'policy',
+      programId: 'report',
+      connect: async () => {},
+    },
+    freeze: async () => {
+      throw new Error('A closed report cannot load materials.');
+    },
+    authorization: () => authorization.wait,
+  });
+  await views.initialize();
+  views.connect('window');
+  const request = openInput({
+    ref: { source: 'project', projectId: 'project', fileId: 'file' },
+    basis: 'basis',
+  });
+  try {
+    const opened = views.open(request, context);
+    const refused = expect(opened).rejects.toMatchObject({ code: 'unavailable' });
+    await authorization.started;
+    const binding = { viewId: request.viewId, generation: request.generation };
+    expect(await views.stopView(binding, context)).toMatchObject({
+      phase: 'stopped',
+      stopConfirmed: true,
+    });
+    authorization.release();
+    await refused;
+  } finally {
+    authorization.release();
+    await views.close().catch(() => {});
+  }
+});
 
 test.describe('product report views through real K/C control', () => {
   test.skip(
