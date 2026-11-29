@@ -12,6 +12,7 @@
       "!**/out",
       "!**/release",
       "!packages/editor/vendor",
+      "!packages/editor/third-party/ris-writer/citation-js",
       "!packages/research/workflows/literature-analysis-graph/source"
     ]
   },

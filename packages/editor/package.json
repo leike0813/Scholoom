@@ -28,9 +28,6 @@
     "@embedpdf/fonts-latin": "1.0.0",
     "@embedpdf/fonts-sc": "1.0.0",
     "@resvg/resvg-wasm": "2.6.2",
-    "@citation-js/core": "0.9.0",
-    "@citation-js/date": "0.5.1",
-    "@citation-js/name": "0.4.2",
     "@scholoom/broker": "workspace:*",
     "@scholoom/platform": "workspace:*",
     "@scholoom/protocol": "workspace:*",
@@ -44,7 +41,6 @@
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@citation-js/plugin-ris": "0.9.0",
     "@types/css-tree": "3.2.0",
     "esbuild": "0.28.2"
   },

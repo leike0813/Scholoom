@@ -89,24 +89,16 @@ export async function writeRis(
   input: unknown,
 ): Promise<EditorOutputs['editor.bibliographyConvert']> {
   const source = records(input);
-  let Cite: typeof import('@citation-js/core').Cite;
+  let codec: { write(records: RecordData[]): string; readback(text: string): object[] };
   try {
-    ({ Cite } = await import('@citation-js/core'));
-    await import(new URL('./ris-plugin/lib/index.js', import.meta.url).href);
+    codec = await import(
+      new URL('./third-party/ris-writer/citation-js/codec.js', import.meta.url).href
+    );
   } catch {
     return fail('unavailable', 'dependencyUnavailable');
   }
   try {
-    const options = {
-      maxChainLength: 10,
-      generateGraph: false,
-      strict: true,
-      target: '@csl/list+object',
-    };
-    const text = new Cite(source, { ...options, forceType: '@csl/list+object' }).format('ris', {
-      spec: 'mixed',
-      format: 'text',
-    }) as string;
+    const text = codec.write(source);
     if (typeof text !== 'string') fail('unavailable', 'invalidWriterResult');
     if (Buffer.byteLength(text) > OUTPUT_LIMIT) fail('tooLarge', 'outputLimit');
     // Validated values contain no line breaks; inspect identity lines without a lossy reader.
@@ -120,9 +112,9 @@ export async function writeRis(
     )
       fail('unavailable', 'writerIdentityMismatch');
     const warnings = ['RIS 候选读回诊断不表示无损；独立读取器的日期与空白归一须分别核对。'];
-    let reread: InstanceType<typeof Cite>['data'] = [];
+    let reread: object[] = [];
     try {
-      reread = new Cite(text, { ...options, forceType: '@ris/file' }).data;
+      reread = codec.readback(text);
     } catch {
       warnings.push('candidateRoundTrip: readerUnavailable.');
     }

@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
-const publishConfig = { registry: 'https://registry.npmjs.org/', access: 'public' };
+const npmRegistry = 'https://registry.npmjs.org/';
 
 export function packWorkspaceCandidate({
   usage,
@@ -25,19 +25,19 @@ export function packWorkspaceCandidate({
   sourceUrlVariable,
   versionSuffix = '',
   builtPackages = [],
+  release,
+  args = process.argv.slice(2),
 }) {
-  const [destination, ...extra] = process.argv.slice(2);
+  const [destination, ...extra] = args;
   assert(destination && extra.length === 0, usage);
   const output = resolve(destination);
   mkdirSync(output, { recursive: true });
   assert(readdirSync(output).length === 0, 'The candidate output directory must be empty.');
 
   const { version: workspaceVersion, engines } = readJson(join(root, 'package.json'));
-  const version = workspaceVersion + versionSuffix;
-  const source =
-    sourceUrlVariable && process.env[sourceUrlVariable]
-      ? new URL(process.env[sourceUrlVariable])
-      : undefined;
+  const version = release?.version ?? workspaceVersion + versionSuffix;
+  const sourceInput = release?.sourceUrl ?? (sourceUrlVariable && process.env[sourceUrlVariable]);
+  const source = sourceInput ? new URL(sourceInput) : undefined;
   assert(
     !source ||
       (source.protocol === 'https:' &&
@@ -45,9 +45,16 @@ export function packWorkspaceCandidate({
         !source.password &&
         !source.search &&
         !source.hash),
-    'Use a public HTTPS URL for the corresponding source, without credentials.',
+    'Use an HTTPS URL for the corresponding source, without credentials.',
   );
   const sourceUrl = source?.href;
+  const registry = release?.registry ?? npmRegistry;
+  if (release) {
+    execFileSync('pnpm', [...roots.flatMap((name) => ['--filter', `${name}...`]), 'build'], {
+      cwd: root,
+      stdio: 'inherit',
+    });
+  }
   const stage = mkdtempSync(join(tmpdir(), 'scholoom-workspace-build-'));
   cpSync(join(root, 'tsconfig.base.json'), join(stage, 'tsconfig.base.json'));
   const candidate = {};
@@ -66,6 +73,10 @@ export function packWorkspaceCandidate({
     const packageSource = join(root, relative);
     const build = join(stage, relative);
     const manifest = readJson(join(packageSource, 'package.json'));
+    const publishConfig = {
+      registry,
+      access: release && !release.publicPackages.includes(name) ? 'restricted' : 'public',
+    };
     manifest.dependencies ??= {};
     assert.equal(manifest.name, name);
     assert.equal(manifest.version, workspaceVersion);
@@ -84,7 +95,7 @@ export function packWorkspaceCandidate({
       cpSync(join(packageSource, file), join(build, file), { recursive: true });
     }
     const platform = name === '@scholoom/platform';
-    const useBuilt = builtPackages.includes(name);
+    const useBuilt = release || builtPackages.includes(name);
     if (platform) {
       for (const file of ['native', 'build-process-scope.mjs']) {
         cpSync(join(packageSource, file), join(build, file), { recursive: true });
@@ -140,8 +151,9 @@ export function packWorkspaceCandidate({
       );
     cpSync(join(root, 'LICENSE'), join(build, 'LICENSE'));
     const { private: _private, devDependencies: _dev, scripts: _scripts, ...published } = manifest;
+    const nativePackage = platform || name === '@scholoom/editor';
     const libc =
-      platform && versionSuffix && process.platform === 'linux'
+      process.platform === 'linux' && ((release && nativePackage) || (platform && versionSuffix))
         ? process.report.getReport().header.glibcVersionRuntime
           ? 'glibc'
           : 'musl'
@@ -151,9 +163,7 @@ export function packWorkspaceCandidate({
       JSON.stringify({
         ...published,
         engines,
-        ...(platform || name === '@scholoom/editor'
-          ? { os: [process.platform], cpu: [process.arch] }
-          : {}),
+        ...(nativePackage ? { os: [process.platform], cpu: [process.arch] } : {}),
         ...(libc ? { libc: [libc] } : {}),
         publishConfig,
       }),
@@ -169,11 +179,9 @@ export function packWorkspaceCandidate({
     // npm preserves executable modes on platform helpers inside the tarball.
     const npm = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
     const packArgs = ['pack', '--ignore-scripts', '--pack-destination', output, '--json'];
-    if (windows) {
-      execFileSync(process.execPath, [npm, ...packArgs], { cwd: build });
-    } else {
-      execFileSync('npm', packArgs, { cwd: build });
-    }
+    const npmPack = windows
+      ? execFileSync(process.execPath, [npm, ...packArgs], { cwd: build })
+      : execFileSync('npm', packArgs, { cwd: build });
     const tar = (...args) => execFileSync('tar', args, { encoding: 'utf8' });
     const files = new Set(tar('-tf', tarball).trim().split('\n'));
     const packed = JSON.parse(tar('-xOf', tarball, 'package/package.json'));
@@ -204,7 +212,8 @@ export function packWorkspaceCandidate({
         'report-runtime/LICENSE',
         'report-runtime/local.patch',
         'third-party/ris-writer/README.md',
-        'ris-plugin/lib/index.js',
+        'third-party/ris-writer/citation-js.LICENSE',
+        'third-party/ris-writer/citation-js/codec.js',
       ])
         assert(files.has(`package/dist/${path}`), `Missing editor asset ${path}`);
       assert.match(
@@ -224,6 +233,9 @@ export function packWorkspaceCandidate({
         'QUARTO-LICENSE',
         'preview-jsx.js',
         'preview-licenses/style-to-js/LICENSE',
+        'third-party/markdown-preview/micromark.LICENSE',
+        'third-party/markdown-preview/remark-math.LICENSE',
+        'third-party/markdown-preview/SOURCES.md',
       ])
         assert(files.has(`package/dist/${path}`), `Missing editor UI asset ${path}`);
     }
@@ -273,16 +285,31 @@ export function packWorkspaceCandidate({
       }
     }
     console.log(`${name}@${version}: ${tarball}`);
-    candidate[name] = { filename, dependencies: packed.dependencies };
+    const integrity = release ? JSON.parse(npmPack)[0].integrity : undefined;
+    if (release) assert(integrity?.startsWith('sha512-'));
+    candidate[name] = {
+      filename,
+      dependencies: packed.dependencies,
+      ...(release && {
+        ...publishConfig,
+        integrity,
+        ...(packed.os && { os: packed.os, cpu: packed.cpu }),
+        ...(packed.libc && { libc: packed.libc }),
+      }),
+    };
   };
 
   for (const name of roots) pack(name);
+  for (const name of release?.publicPackages ?? []) {
+    assert(candidate[name], `Public package is outside the release batch: ${name}`);
+  }
   writeFileSync(
     join(output, 'candidate.json'),
     `${JSON.stringify(
       {
         version,
-        ...publishConfig,
+        registry,
+        ...(release ? { roots } : { access: 'public' }),
         ...(sourceUrl ? { sourceUrl } : {}),
         platform: process.platform,
         arch: process.arch,

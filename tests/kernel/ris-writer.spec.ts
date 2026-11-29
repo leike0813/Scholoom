@@ -91,6 +91,17 @@ test('a formal key containing a value delimiter survives even when the candidate
   ).toBe(true);
 });
 
+test('an unstructured author name survives without an honorific vocabulary', async () => {
+  const author = 'Dr. Ada Lovelace';
+  const result = await writeRis([{ ...record, author: [author] }]);
+  expect(result.text).toContain(`AU  - ${author}\n`);
+  expect(
+    result.warnings.some(
+      (value) => value.includes('candidateRoundTrip') && value.includes('author'),
+    ),
+  ).toBe(true);
+});
+
 for (const [name, changes, field] of [
   [
     'range',
@@ -231,10 +242,14 @@ test('ordinary Node exports expose the fixed entry URL without loading candidate
       '--input-type=module',
       '-e',
       `
-    import { createRequire } from 'node:module';
-    const require = createRequire(import.meta.url);
+    import { registerHooks } from 'node:module';
+    let loaded = false;
+    registerHooks({ resolve(specifier, context, nextResolve) {
+      if (specifier.endsWith('/citation-js/codec.js')) loaded = true;
+      return nextResolve(specifier, context);
+    } });
     const { risWriterEntry } = await import(${JSON.stringify(node)});
-    console.log(JSON.stringify({ entry: risWriterEntry.href, loaded: Object.keys(require.cache).some(path => path.includes('@citation-js')) }));
+    console.log(JSON.stringify({ entry: risWriterEntry.href, loaded }));
   `,
     ],
     { encoding: 'utf8', timeout: 15000, maxBuffer: 1048576 },

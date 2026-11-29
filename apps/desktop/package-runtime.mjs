@@ -18,6 +18,8 @@ export default async function preserveRuntime({ appOutDir, packager }) {
     'app.asar.unpacked/node_modules/@scholoom/editor',
   );
   await access(join(editor, 'dist/ris-writer-entry.js'));
+  await access(join(editor, 'dist/third-party/ris-writer/citation-js/codec.js'));
+  await access(join(editor, 'dist/third-party/ris-writer/citation-js.LICENSE'));
   await assertAbsent(join(editor, 'native/typst/target'));
   if (packager.platform.nodeName !== 'darwin') {
     const name = packager.platform.nodeName === 'win32' ? 'scholoom-typst.exe' : 'scholoom-typst';
@@ -37,11 +39,6 @@ export default async function preserveRuntime({ appOutDir, packager }) {
   await cp(
     new URL('../../packages/editor/third-party/diagrams/', import.meta.url),
     join(editor, 'third-party/diagrams'),
-    { recursive: true },
-  );
-  await cp(
-    new URL('../../packages/editor/third-party/ris-writer/', import.meta.url),
-    join(editor, 'third-party/ris-writer'),
     { recursive: true },
   );
   await access(

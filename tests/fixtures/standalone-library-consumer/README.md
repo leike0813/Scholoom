@@ -31,3 +31,7 @@ env -u NODE_PATH node smoke.mjs "$consumer_dir/evidence"
 ```
 
 用 `dependency-tree.json` 和锁文件核对实际依赖及来源。脚本检查公开入口、原生绑定和安装树的解析路径，并在新建的证据目录写入 JSON 及隔离库样本。
+
+## 从实际发布版本升级
+
+在按精确版本安装 `0.1.0` 的仓外消费者运行 `node smoke.mjs <旧版证据目录>`。在另一个已安装候选或正式新版的仓外消费者运行 `node smoke.mjs <空的新版证据目录路径> <旧版证据目录>/smoke-evidence.json`。夹具将旧版写出的 profile 复制到新目录，在副本上按原身份读回题录和托管附件，逐片核对输入字节和读取范围，并检查旧的写入撤权仍生效。复制导致的文件状态提示随 `upgrade-evidence.json` 保存。

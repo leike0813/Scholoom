@@ -199,9 +199,9 @@ export function createEditorService(options: {
   };
   const editor = assembleEditor(
     options.directory,
-    (_context, signal) => {
+    (caller, signal) => {
       const execute = (input: PlatformCommandInput) =>
-        commands.execute(input, { ...context, ...(signal ? { signal } : {}) });
+        commands.execute(input, { ...caller, ...(signal ? { signal } : {}) });
       return {
         check: documents.check.bind(documents),
         read: documents.read.bind(documents),

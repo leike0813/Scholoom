@@ -21,6 +21,11 @@ await cp(new URL('UPSTREAM.md', shared), new URL('UPSTREAM.md', dist));
 await cp(new URL('third-party/diagrams/', shared), new URL('third-party/diagrams/', dist), {
   recursive: true,
 });
+await cp(
+  new URL('./third-party/markdown-preview/', import.meta.url),
+  new URL('third-party/markdown-preview/', dist),
+  { recursive: true },
+);
 const theme = await readFile(
   new URL('../../apps/desktop/src/renderer/src/styles.css', import.meta.url),
   'utf8',

@@ -12,7 +12,7 @@ node tests/fixtures/standalone-editor-consumption/prepare.mjs <候选目录> <�
 SCHOOLOOM_EDITOR_FULL=1 node <仓外服务目录>/service.mjs <隔离项目目录>
 ```
 
-服务验证使用尚不存在的隔离项目目录，运行真实转换、排版、显式导出、重开及撤权。带 `SCHOOLOOM_EDITOR_FULL=1` 时核对全部格式及两种 QMD PDF 引擎，逐份独立读取产物。准备脚本记录实际锁文件和生产依赖树。服务候选携带原固定 RIS writer 和来源说明，外部分发条件沿来源说明核对。
+服务验证使用尚不存在的隔离项目目录，运行真实转换、排版、显式导出、重开及撤权。带 `SCHOOLOOM_EDITOR_FULL=1` 时核对全部格式及两种 QMD PDF 引擎，逐份独立读取产物。准备脚本记录实际锁文件和生产依赖树。服务候选携带固定 RIS writer 源码及 MIT 许可，见 [RIS writer 来源](../../../packages/editor/third-party/ris-writer/README.md)。
 
 组合宿主使用 `node <仓外组合目录>/server.mjs <隔离运行目录> <端口> [已验证安装的 installed.json]` 提供冻结前端。系统报告端点只从已验证的安装记录加载。缺少安装时可验证不可用路径和普通 HTML 静态阅读。浏览器及 Electron 共用 renderer，Electron 启动入口为 `electron <仓外组合目录>/electron.cjs http://127.0.0.1:<端口> <独立 Electron profile>`。
 

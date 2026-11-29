@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
   copyFile,
+  cp,
   lstat,
   mkdir,
   mkdtemp,
@@ -187,6 +188,7 @@ async function checkInstallation() {
   return {
     fixtureRoot,
     resolved,
+    libraryVersion: libraryManifest.version,
     installedPackageCount: installed.length,
   };
 }
@@ -595,9 +597,66 @@ async function checkCurrentPackage() {
       'notFound',
       'revoked ingest created a batch',
     );
-    return { profile, sourceId, attachmentId, read, revision: revoked.revision };
+    return {
+      profile,
+      sourceId,
+      attachmentId,
+      materialVersionId: page.attachments[0].materialVersionId,
+      source: beforeClose.source,
+      status: revoked,
+      read,
+      revision: revoked.revision,
+    };
   } finally {
     await catalog?.close();
+  }
+}
+
+async function checkPublishedUpgrade(oldEvidence) {
+  const previous = JSON.parse(await readFile(oldEvidence, 'utf8'));
+  assert.equal(previous.installation.libraryVersion, '0.1.0');
+  const expected = previous.currentPackage;
+  const oldRoot = dirname(resolve(oldEvidence));
+  const profile = join(evidenceRoot, 'profile');
+  const bytes = fixtureBytes(700_000, 29);
+  assert.deepEqual(await readFile(join(oldRoot, 'input', 'current-import.bin')), bytes);
+  await cp(join(oldRoot, 'profiles', 'current-package'), profile, { recursive: true });
+
+  const catalog = new LiteratureCatalog(profile, () => {});
+  try {
+    await catalog.initialize();
+    const { reader, writer } = makePorts(catalog);
+    assert.deepEqual(await reader.call('library.status', {}), expected.status);
+    assert.deepEqual(
+      await reader.call('library.get', { sourceId: expected.sourceId }),
+      expected.source,
+    );
+    const { attachments } = await reader.call('library.attachments', {
+      sourceId: expected.sourceId,
+    });
+    assert.equal(attachments.length, 1);
+    const [attachment] = attachments;
+    assert.equal(attachment.id, expected.attachmentId);
+    assert.equal(attachment.libraryId, expected.status.id);
+    assert.equal(attachment.materialVersionId, expected.materialVersionId);
+    const read = await readAllBytes(reader, attachment.id, bytes);
+    assert.deepEqual(read, expected.read);
+    const batchId = 'fixture-upgrade-denied-write';
+    await expectCode(
+      writer.call('library.ingest', {
+        batchId,
+        format: 'csljson',
+        json: JSON.stringify(expected.source.metadata),
+        version: 'fixture-upgrade-v1',
+        origin: 'standalone-consumer',
+      }),
+      'permissionDenied',
+      'ingest after upgrade with the original grant',
+    );
+    await expectCode(reader.call('library.batch', { batchId }), 'notFound', 'denied upgrade write');
+    return { profile, status: expected.status, sourceId: expected.sourceId, attachment, read };
+  } finally {
+    await catalog.close();
   }
 }
 
@@ -611,6 +670,13 @@ async function main() {
     evidenceRoot = await mkdtemp(join(tmpdir(), 'scholoom-library-consumer-'));
   }
   const installation = await checkInstallation();
+  if (process.argv[3]) {
+    const upgrade = await checkPublishedUpgrade(process.argv[3]);
+    const path = join(evidenceRoot, 'upgrade-evidence.json');
+    await writeFile(path, `${JSON.stringify({ installation, upgrade }, null, 2)}\n`);
+    console.log(JSON.stringify({ status: 'passed', evidence: path }));
+    return;
+  }
   const legacyUpgrade = await checkV12Upgrade();
   const failedMigration = await checkFailedMigration();
   const newerSchema = await checkNewerSchema();

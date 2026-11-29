@@ -9,9 +9,6 @@ overrides:
   '@codemirror/state': 6.7.6
   app-builder-lib@26.15.3>@electron/get: ^3.1.0
 
-patchedDependencies:
-  '@citation-js/plugin-ris@0.9.0': 57356cd0e84fa3f2423e07c4bac32820a2d85a792c89c9d365135dba84908f17
-
 importers:
 
   .:
@@ -264,15 +261,6 @@ importers:
 
   packages/editor:
     dependencies:
-      '@citation-js/core':
-        specifier: 0.9.0
-        version: 0.9.0
-      '@citation-js/date':
-        specifier: 0.5.1
-        version: 0.5.1
-      '@citation-js/name':
-        specifier: 0.4.2
-        version: 0.4.2
       '@embedpdf/fonts-latin':
         specifier: 1.0.0
         version: 1.0.0
@@ -316,9 +304,6 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
     devDependencies:
-      '@citation-js/plugin-ris':
-        specifier: 0.9.0
-        version: 0.9.0(patch_hash=57356cd0e84fa3f2423e07c4bac32820a2d85a792c89c9d365135dba84908f17)(@citation-js/core@0.9.0)
       '@types/css-tree':
         specifier: 3.2.0
         version: 3.2.0
@@ -1036,24 +1021,6 @@ packages:
 
   '@cfworker/json-schema@4.1.1':
     resolution: {integrity: sha512-gAmrUZSGtKc3AiBL71iNWxDsyUC5uMaKKGdvzYsBoTW/xi42JQHl7eKV2OYzCUqvc+D2RCcf7EXY2iCyFIk6og==}
-
-  '@citation-js/core@0.9.0':
-    resolution: {integrity: sha512-IIIfDFirx8B7eYiYIg412If3WVJAefJUS7IsAnkW3YSuThHK4fW9Ibog6wCqmT6pfXW1VM9wfGPFvO2J5k859A==}
-    engines: {node: '>=22.12.0'}
-
-  '@citation-js/date@0.5.1':
-    resolution: {integrity: sha512-1iDKAZ4ie48PVhovsOXQ+C6o55dWJloXqtznnnKy6CltJBQLIuLLuUqa8zlIvma0ZigjVjgDUhnVaNU1MErtZw==}
-    engines: {node: '>=10.0.0'}
-
-  '@citation-js/name@0.4.2':
-    resolution: {integrity: sha512-brSPsjs2fOVzSnARLKu0qncn6suWjHVQtrqSUrnqyaRH95r/Ad4wPF5EsoWr+Dx8HzkCGb/ogmoAzfCsqlTwTQ==}
-    engines: {node: '>=6'}
-
-  '@citation-js/plugin-ris@0.9.0':
-    resolution: {integrity: sha512-cqnZtV5C260xFYnwzu5fnrH/RDOUPuCLH9JOtkIgwUZvGtSbsBJ3sDrBtSXoH1h3/r2Aa1lCiWanVqv6jDRegQ==}
-    engines: {node: '>=22.12.0'}
-    peerDependencies:
-      '@citation-js/core': ^0.9.0
 
   '@codemirror/autocomplete@6.20.3':
     resolution: {integrity: sha512-tlosUqb+3BbxCxZdu4tKeRghPFC+QM7q4X5YhKV2eCmPG+1r2F3f4AaSz5sCrFqUtX4Jh20VFTKecl16MgiV9g==}
@@ -5326,10 +5293,6 @@ packages:
     resolution: {integrity: sha512-oRSIpR8pxT1Wr2FquTNnGet79b3BWljqOuoW/h4oBhxJ/HUbX5nX6JSruTkvXDCFMwDPvsaTTbvMLKZWSy0R5g==}
     engines: {node: '>=8'}
 
-  sync-fetch-undici@0.7.1:
-    resolution: {integrity: sha512-t/rJBTRr3/WCs/04MnLStgGGFac1Ge6WDugNxO+KoMqtfmWENMPJbtAmGqIWnwsXi+B7Uh0P0ea2QRkKIZTIPg==}
-    engines: {node: '>=22.12.0'}
-
   tailwind-merge@3.7.0:
     resolution: {integrity: sha512-XPPUyAc+cvspz3lHTcR/QgPfW2A0lv/xQNIjX3HGhLR+Nq2lHaLq5MtTesHn8GUr3W3DguT2KT5x3NVgRtYwmA==}
 
@@ -5613,10 +5576,6 @@ packages:
 
   webcrypto-core@1.9.2:
     resolution: {integrity: sha512-gsXecm82UQNlTBURJGuqOWy1Ww08S3kZUcr3aOJS02Pk0xLtkfeUAVC0u0xhgdonFme80edSJUIJyuvL/7250Q==}
-
-  whatwg-mimetype@5.0.0:
-    resolution: {integrity: sha512-sXcNcHOC51uPGF0P/D4NVtrkjSU2fNsm9iog4ZvZJsL3rjoDAzXZhkm2MWt1y+PUdggKAYVoMAIYcs78wJ51Cw==}
-    engines: {node: '>=20'}
 
   which@2.0.1:
     resolution: {integrity: sha512-N7GBZOTswtB9lkQBZA4+zAXrjEIWAUOB93AvzUiudRzRxhUdLURQ7D/gAIMY1gatT/LTbmbcv8SiYazy3eYB7w==}
@@ -5951,22 +5910,6 @@ snapshots:
     optional: true
 
   '@cfworker/json-schema@4.1.1': {}
-
-  '@citation-js/core@0.9.0':
-    dependencies:
-      '@citation-js/date': 0.5.1
-      '@citation-js/name': 0.4.2
-      sync-fetch-undici: 0.7.1
-
-  '@citation-js/date@0.5.1': {}
-
-  '@citation-js/name@0.4.2': {}
-
-  '@citation-js/plugin-ris@0.9.0(patch_hash=57356cd0e84fa3f2423e07c4bac32820a2d85a792c89c9d365135dba84908f17)(@citation-js/core@0.9.0)':
-    dependencies:
-      '@citation-js/core': 0.9.0
-      '@citation-js/date': 0.5.1
-      '@citation-js/name': 0.4.2
 
   '@codemirror/autocomplete@6.20.3':
     dependencies:
@@ -10563,10 +10506,6 @@ snapshots:
     dependencies:
       has-flag: 4.0.0
 
-  sync-fetch-undici@0.7.1:
-    dependencies:
-      whatwg-mimetype: 5.0.0
-
   tailwind-merge@3.7.0: {}
 
   tar-fs@2.1.5:
@@ -10850,8 +10789,6 @@ snapshots:
       '@peculiar/utils': 2.0.3
       asn1js: 3.0.10
       tslib: 2.9.1
-
-  whatwg-mimetype@5.0.0: {}
 
   which@2.0.1:
     dependencies:

@@ -402,11 +402,21 @@ React 宿主可从 `@scholoom/library-ui` 导入 `LibraryView`，并加载 `@sch
 
 使用[外部消费夹具](../tests/fixtures/standalone-library-consumer/)在仓外安装候选并验证。消费环境需按包管理器规则允许 `better-sqlite3` 的安装脚本。没有与 Node ABI、系统和架构匹配的预构建时，需准备 Node 头文件、Python 和本机 C/C++ 工具链。
 
-正式发布使用对 `@scholoom` 有发布权限且已启用 2FA 的 npm 账号。以 `SCHOOLOOM_LIBRARY_SOURCE_URL` 指定与该版本匹配且可匿名下载的源码快照，重新运行 `pnpm library:pack <空输出目录>`。四个 tarball 的 README 会附上地址。核对 `candidate.json` 中的版本、`sourceUrl`、registry 和 `public`，审批后按 protocol、platform、broker、library 的顺序向 `https://registry.npmjs.org/` 执行 `npm publish <tarball> --access public --registry=https://registry.npmjs.org/`。
+基础库的 `protocol`、`platform`、`broker` 和 `library` 已在 `https://registry.npmjs.org/` 公开发布 `0.1.1`。四包的 `preview` 指向 `0.1.1`，`latest` 指向 `0.1.0`。在仓外可用 `pnpm add --save-exact @scholoom/library@0.1.1 @scholoom/broker@0.1.1` 安装配套闭包。发行验证覆盖 Linux x64、glibc 2.43 和 Node 24，公开源码附件含四包的构建入口及锁文件。 [0.1.1 对应源码](https://github.com/leike0813/Scholoom/releases/tag/reusable-packages-0.1.1)
 
-需要在 npm 网页统一确认时，可使用 npm CLI 11.15.0 或更高版本，对同一组 tarball 执行 `npm stage publish <tarball> --access public --registry=https://registry.npmjs.org/`。等待 npm 完成检查，再由维护者在 Staged Packages 审批。首次暂存会公开 `0.0.0-stage` 占位版本。 [npm 暂存发布](https://docs.npmjs.com/staged-publishing/)
+公开发行沿同批候选入口构建，四个 tarball 的 README 随附可匿名下载的对应源码地址。用拥有 `@scholoom` 发布权限且已启用 2FA 的账号核对 `candidate.json` 中的精确版本、registry、`public` 和归档完整性，再按依赖顺序上传。
+
+需要在 npm 网页统一确认时，可使用 npm CLI 11.15.0 或更高版本，对同一组 tarball 执行 `npm stage publish <tarball> --access public --tag <发行标签> --registry=https://registry.npmjs.org/`。下载并核对暂存归档，等待 npm 完成检查，再由维护者在 Staged Packages 审批。 [npm 暂存发布](https://docs.npmjs.com/staged-publishing/)
 
 发布后在仓外空目录按精确版本匿名安装 `@scholoom/library` 和 `@scholoom/broker`，运行消费夹具。记录实际包来源、依赖树、平台和升级结果。
+
+### 可复用包同批候选
+
+从同一源码提交准备干净的构建目录，按工作区锁文件安装构建依赖。在目标环境运行 `node scripts/pack-release.mjs <发行配置.json> <空输出目录>`。配置的 `roots` 列出消费方直接安装的 `@scholoom/*` 包，`version` 指定全批精确版本，`registry` 指定 HTTPS 渠道，`sourceUrl` 指向接收方可取得的对应源码快照。`publicPackages` 列出经确认公开的包，其余候选写入 `restricted`。脚本按依赖顺序构建所选闭包，生成逐包标明可见性、内部依赖、完整性和原生平台约束的 `candidate.json`。
+
+核对清单和源码访问后提交维护者审批。按清单顺序查 registry 的精确版本和下载内容。一致的归档可沿用，确认缺失的包方可上传，内容冲突时暂停该批。受限包需核实渠道提供的权限和套餐，并在仓外仅给指定 registry 配置读取凭据。若同一 scope 跨渠道，先验证干净配置能解析完整闭包。
+
+用隔离缓存按精确版本安装各消费组合，保存锁文件、生产依赖树和实际下载来源。升级验证用旧版写入隔离资料，保存原库后让新版在副本上读回题录、附件原字节和授权，再从另一仓库按原锁文件复验旧版。环境、版本和验证证据随各批交付记录保存。
 
 ### 文献库功能
 
@@ -458,7 +468,7 @@ React 宿主可从 `@scholoom/library-ui` 导入 `LibraryView`，并加载 `@sch
 
 Agent摄取和显式接续在每项写入前复查原执行、原项目信任及库读取／外发权；失效保留已完成条目并中断剩余项。全局会话可在库授权内使用书目导入和引用输出，临时转换workspace绑定原application会话，经固定受管Pandoc执行；无绑定的通用命令及目标只读调用仍被拒绝。
 
-`library.format` 按实际库和 `selection[{sourceId,revision}]` 输出已保存 CSL 表达，经 broker 使用 editor 的 `bibliographyConvert`／`references`。前后核对修订，正式键覆盖题录扩展 `id` 的输出表达；BibTeX 无正式键或键不能安全表达时拒绝，不自动改名。引用与书目明确提供本机 CSL 文本及 `language`，返回纯文本和损失诊断，不联网取样式。样式经 XML 结构与字符校验，拒绝依赖型父样式、文档类型／实体和无效根；非 CDATA／注释中的字面 `]]>` 需转义（含属性值）。RIS 导出经固定Node／entry和空argv的受管writer执行，必须有共同权威的正式键；不套BibTeX字符限制，不借sourceId补位。完整text／warnings有界，候选reader与独立Pandoc读回差异分开报告，缺包、授权失效及未知停止均不发布成功文本。六包固定版本及唯一补丁的来源、许可与发布限制见`packages/editor/third-party/ris-writer/README.md`。工作台入口为“引用与导出”，独立于采用 Zotero 原值的原包导出。
+`library.format` 按实际库和 `selection[{sourceId,revision}]` 输出已保存 CSL 表达，经 broker 使用 editor 的 `bibliographyConvert`／`references`。前后核对修订，正式键覆盖题录扩展 `id` 的输出表达；BibTeX 无正式键或键不能安全表达时拒绝，不自动改名。引用与书目明确提供本机 CSL 文本及 `language`，返回纯文本和损失诊断，不联网取样式。样式经 XML 结构与字符校验，拒绝依赖型父样式、文档类型／实体和无效根；非 CDATA／注释中的字面 `]]>` 需转义（含属性值）。RIS 导出经固定Node／entry和空argv的受管writer执行，必须有共同权威的正式键；不套BibTeX字符限制，不借sourceId补位。完整text／warnings有界，候选reader与独立Pandoc读回差异分开报告，缺包、授权失效及未知停止均不发布成功文本。随包的 Citation.js 转换源码与 MIT 许可见 [RIS writer 来源](../packages/editor/third-party/ris-writer/README.md)。工作台入口为“引用与导出”，独立于采用 Zotero 原值的原包导出。
 
 规范化 DOI 与明确版本标签同时相同才自动复用条目，`unspecified` 和无 DOI 条目不自动合并。填补空字段时保留已有冲突及候选，预印本与正式版分别保存并可显式关联。题录更正核对修订号；集合支持父级与多重归属，标签和版本关系均沿同一接口保存。库查找、集合、历史及批次分页默认25、最多100条，题录列表还受512KiB响应预算约束；库变化只使相关投影重读。
 
@@ -663,7 +673,7 @@ Agent 使用 Orca browser skill，先列出当前项目的标签，核对 URL �
 
 已有依赖及生产产物齐备时，目录包可直接运行本地`electron-builder/out/cli/cli.js --dir --linux --publish never`，配置沿`apps/desktop/electron-builder.yml`，使用本机`electronDist`、`npmRebuild=false`和新的隔离输出；不能以`pnpm exec`触发隐式恢复依赖。缺项先核精确版本及既有授权，不以旧工作树dist或有偏差的安装树充当当前依据。`afterPack`负责固定RIS entry、原生监督、第三方说明及SDK嵌套资源。实际可执行文件名以生成目录为准。
 
-`SCHOOLOOM_PACKAGED_DESKTOP=<实际包内可执行文件>`可让`tests/smoke/entrypoints.spec.ts`使用目录包检查真实Electron启动、preload及关窗／重连；测试工具及生命周期查询仍来自测试源码，此项不等同完整包内业务验收。独立Node24、Quarto/Pandoc和科研Python环境是包外前置，Python沿隔离配置`literature-runtime.json`指定。本机目录包补验的范围、初次路径错误及RIS许可未决事项见[书目交付](../openspec/changes/archive/2026-11-05-add-library-citation-and-formats/delivery.md#主线目录包补验与来源说明修正2026-11-05)，通过内部验证不代表可公开分发。
+`SCHOOLOOM_PACKAGED_DESKTOP=<实际包内可执行文件>`可让`tests/smoke/entrypoints.spec.ts`使用目录包检查真实Electron启动、preload及关窗／重连；测试工具及生命周期查询仍来自测试源码，此项不等同完整包内业务验收。独立Node24、Quarto/Pandoc和科研Python环境是包外前置，Python沿隔离配置`literature-runtime.json`指定。本机目录包补验的范围见[书目交付](../openspec/changes/archive/2026-11-05-add-library-citation-and-formats/delivery.md#主线目录包补验与来源说明修正2026-11-05)。固定 RIS writer 的随包源码与许可见[来源说明](../packages/editor/third-party/ris-writer/README.md)。
 
 固定Linux包的一条完整full分析／入库／跨项目重开／RIS下载／内核重启读回路径已有独立审查后的[包内证据](../openspec/changes/archive/2026-11-05-add-library-citation-and-formats/delivery.md#包内完整产品路径及随包材料接收2026-11-06)，仅外部模型HTTP受控。后续补验已覆盖普通桌面入口两轮完整冷启动读回、合成v7→v8升级和备份独立恢复，命令及原始facts见[主工作区收尾](../openspec/changes/archive/2026-11-05-persist-library-analysis-results/delivery.md#主工作区收尾升级恢复与桌面冷启动2026-11-06)。冷启动复现应从stopped的新隔离profile经包内可执行文件自动引导内核，不先启动测试辅助内核；只停止本轮绑定的原实例。完整冷安装、其余角色UI、跨平台与许可充分性仍需各自验证。
 
