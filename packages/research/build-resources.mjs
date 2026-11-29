@@ -11,3 +11,4 @@ for (const directory of ['source', 'skill_graph'])
       filter: (path) => !path.split('/').some((part) => part === '__pycache__' || part === '.git'),
     },
   );
+cpSync('workflows/literature-analysis-graph/SOURCES.md', 'dist/literature-analysis/SOURCES.md');

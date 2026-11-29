@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test as base, expect } from '@playwright/test';
-import { initializeProjectContainer } from '../../apps/kernel/dist/storage/project-container.js';
+import { initializeProjectContainer } from '../../packages/projects/dist/project-container.js';
 import { type ProjectStore, Projects } from '../../packages/projects/dist/node.js';
 
 const test = base.extend<{ project: { store: ProjectStore; projects: Projects } }>({

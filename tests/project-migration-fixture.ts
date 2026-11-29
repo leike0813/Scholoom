@@ -54,7 +54,7 @@ export async function fixture(version: 4 | 5) {
   for (const name of ['0000_lyrical_network.sql', '0001_project_files.sql'])
     db.exec(
       await readFile(
-        new URL(`../apps/kernel/src/storage/migrations/${name}`, import.meta.url),
+        new URL(`../packages/projects/src/migrations/${name}`, import.meta.url),
         'utf8',
       ),
     );

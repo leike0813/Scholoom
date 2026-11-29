@@ -599,6 +599,8 @@ pnpm kernel cancel --project PROJECT_ID --session SESSION_ID
 
 `scholoom.literature-analysis@1` 是单篇文献分析生产图，由宿主与 worker 同源注册。Agent 根据自然对话取得唯一原文 Evidence，配置已有项目成果目录 `outputDirectory`、`language`（默认 `zh-CN`）、`scoreOnly`（默认 false）及可选 `identifier`；目录需由已有文件操作创建。首批接受文本或PDF，不接受任务输入快照。完整模式生成 Digest、评分、参考文献、引文JSON／Markdown、匹配元数据及过程文件；仅评分模式只保存评分及过程。产物保存在项目，未替代库级分析记录。
 
+独立宿主可选装 `@scholoom/research-workflows`。宿主向 `ResearchRuntime` 登记导出的 `literatureAnalysis`，并在宿主和实际 worker 两端将同一包版本的 `literatureAnalysisFactory` 交给 `ExecutionGraphs`。宿主经 broker 绑定可信人工入口、原库与项目、受管进程、模型发送授权及领域端口。图、原调用和评分角色沿同一契约，显式保存经 `research.acceptAnalysis` 查原库回执和项目采用。需要共用项目容器的宿主从 `@scholoom/projects/container` 取 `initializeProjectContainer`。单独管理文献或使用通用 harness 时可省去工作流包。[仓外宿主夹具和打包步骤](../tests/fixtures/standalone-research-workflow/README.md)
+
 业务步骤由 TypeScript LangGraph 承载，语义节点复用共同模型配置、根预算及指令消费。确定性 Python 桥只调用固定源 runtime，不取得模型凭据；进程纳入共享准入、取消及停止确认。宿主配置目录的 `literature-runtime.json` 使用 `{ "python": "/absolute/path/to/prepared/python" }`，解释器需预先准备源运行依赖（Jinja2、jsonschema，PDF另需解析器）；未配置时明确不可用，不自动安装依赖。完整 Python 转换图及 CLI 另需应用 `pyproject.toml` 声明的 LangGraph 等依赖。
 
 单篇原文快照最多8MiB、PDF最多100页；准备上下文及单次原生JSON输出最多1MiB，含原文双份视图，超过时明确停止，不能由原文件大小推断一定可分析。公开文件每项最多256KiB。过程目录及原操作回执留在项目私有目录；效果未知时只核查原身份，不自动重放。来源版本变化、删除或源校验失败保留现场，明确核查后用“继续核查：具体处理说明”接续。所有已返回成果角色都参与保存／关联／可读性检查。

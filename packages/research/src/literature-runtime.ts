@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -149,6 +149,15 @@ export class LiteratureRuntime {
       const result = this.result(saved.result);
       await authorize(source);
       return result;
+    }
+    try {
+      await Promise.all([
+        access(join(bundle, 'skill_graph', 'product_runtime.py')),
+        access(join(bundle, 'source/literature-analysis/scripts/analysis_runtime/runtime.py')),
+      ]);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      throw new OperationError('unavailable', '文献分析 Python 桥或源运行资源缺失，请检查安装。');
     }
     let sourcePath: string | undefined;
     if (input.command === 'initialize') {

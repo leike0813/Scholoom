@@ -18,7 +18,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node --input-type=module -e \"import {cpSync} from 'node:fs'; cpSync('src/storage/migrations', 'dist/storage/migrations', {recursive:true}); cpSync('../../architecture.json','dist/architecture.json');\"",
+    "build": "tsc -p tsconfig.json && node --input-type=module -e \"import {cpSync} from 'node:fs'; cpSync('../../architecture.json','dist/architecture.json');\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "start": "node dist/cli.js"
   },
@@ -27,6 +27,7 @@
     "@scholoom/editor": "workspace:*",
     "@scholoom/harness": "workspace:*",
     "@scholoom/research": "workspace:*",
+    "@scholoom/research-workflows": "workspace:*",
     "@langchain/anthropic": "1.5.12",
     "@langchain/core": "1.2.17",
     "@langchain/langgraph": "1.5.0",

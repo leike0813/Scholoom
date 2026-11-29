@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { ManualApplication } from '../../apps/kernel/dist/manual.js';
-import { initializeProjectContainer } from '../../apps/kernel/dist/storage/project-container.js';
+import { initializeProjectContainer } from '../../packages/projects/dist/project-container.js';
 import { Projects, ProjectTasks } from '../../packages/projects/dist/node.js';
 import type { TaskMetadata, TaskRef } from '../../packages/protocol/dist/projects.js';
 

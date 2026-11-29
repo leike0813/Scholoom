@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { initializeProjectContainer } from '../../apps/kernel/dist/storage/project-container.js';
+import { initializeProjectContainer } from '../../packages/projects/dist/project-container.js';
 
 const Database = createRequire(new URL('../../apps/kernel/package.json', import.meta.url))(
   'better-sqlite3',

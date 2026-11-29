@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { initializeProjectContainer } from '../../apps/kernel/dist/storage/project-container.js';
+import { initializeProjectContainer } from '../../packages/projects/dist/project-container.js';
 import { HarnessRecords } from '../../packages/harness/dist/records.js';
 import { ProgramRecords } from '../../packages/programs/dist/node.js';
 import { Database, delegation, evidence, fixture, grants } from '../project-migration-fixture.js';

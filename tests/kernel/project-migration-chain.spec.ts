@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { initializeProjectContainer } from '../../apps/kernel/dist/storage/project-container.js';
+import { initializeProjectContainer } from '../../packages/projects/dist/project-container.js';
 import { Database, delegation, fixture, grants } from '../project-migration-fixture.js';
 
 for (const target of [5, 6] as const) {

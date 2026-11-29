@@ -181,6 +181,9 @@ importers:
       '@scholoom/research':
         specifier: workspace:*
         version: link:../../packages/research
+      '@scholoom/research-workflows':
+        specifier: workspace:*
+        version: link:../../packages/research-workflows
       better-sqlite3:
         specifier: 12.11.1
         version: 12.11.1
@@ -777,6 +780,30 @@ importers:
       '@types/better-sqlite3':
         specifier: 7.6.13
         version: 7.6.13
+
+  packages/research-workflows:
+    dependencies:
+      '@langchain/core':
+        specifier: 1.2.17
+        version: 1.2.17(ws@8.22.0)
+      '@langchain/langgraph':
+        specifier: 1.5.0
+        version: 1.5.0(@langchain/core@1.2.17(ws@8.22.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(zod@4.3.6)
+      '@scholoom/harness':
+        specifier: workspace:*
+        version: link:../harness
+      '@scholoom/platform':
+        specifier: workspace:*
+        version: link:../platform
+      '@scholoom/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@scholoom/research':
+        specifier: workspace:*
+        version: link:../research
+      zod:
+        specifier: 4.3.6
+        version: 4.3.6
 
   packages/workbench-shell:
     devDependencies:

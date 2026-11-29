@@ -14,7 +14,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
-import { initializeProjectContainer } from '../../apps/kernel/dist/storage/project-container.js';
+import { initializeProjectContainer } from '../../packages/projects/dist/project-container.js';
 import { CredentialStore } from '../../packages/models/dist/node.js';
 import { DirectoryBrowser, Projects as ProjectModule } from '../../packages/projects/dist/node.js';
 

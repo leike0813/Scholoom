@@ -27,6 +27,7 @@ import {
 import { MaterialReading } from '@scholoom/material-reading';
 import { failure, ManagedNode, ProcessAdmission } from '@scholoom/platform/node';
 import { ProgramEnvironments, ProgramRecords, ProgramRuns } from '@scholoom/programs/node';
+import { initializeProjectContainer } from '@scholoom/projects/container';
 import {
   DirectoryBrowser,
   FileTransfers,
@@ -133,7 +134,6 @@ import type { ZoteroInputs, ZoteroPort } from '@scholoom/protocol/zotero';
 import { type CommandWorkspace, ManagedCommands } from './commands.js';
 import { executionResources } from './execution-resources.js';
 import { type ReportViewInstallation, ReportViews } from './report-views.js';
-import { initializeProjectContainer } from './storage/project-container.js';
 import { WorkbenchContextStore } from './workbench-context.js';
 import { type IsolatedZotero, ZoteroOperations, type ZoteroRuntime } from './zotero.js';
 

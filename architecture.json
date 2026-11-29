@@ -236,6 +236,7 @@
         { "path": "src/store.ts", "apis": ["async_hooks", "fs", "fs/promises"] },
         { "path": "src/files.ts", "apis": ["fs", "fs/promises"] },
         { "path": "src/creations.ts", "apis": ["fs", "fs/promises"] },
+        { "path": "src/project-container.ts", "apis": ["fs/promises"] },
         { "path": "src/readonly-access.ts", "apis": ["fs", "fs/promises"] },
         { "path": "src/transfers.ts", "apis": ["fs", "fs/promises", "stream/promises"] },
         { "path": "src/file-watch.ts", "apis": ["fs", "fs/promises"] },
@@ -480,6 +481,25 @@
       ]
     },
     {
+      "name": "research-workflows",
+      "package": "@scholoom/research-workflows",
+      "root": "packages/research-workflows",
+      "sourceRoot": "src",
+      "allows": [
+        "@scholoom/harness/node",
+        "@scholoom/harness/worker",
+        "@scholoom/platform/node",
+        "@scholoom/protocol/core",
+        "@scholoom/protocol/execution",
+        "@scholoom/protocol/research",
+        "@scholoom/protocol/resources",
+        "@scholoom/research/node"
+      ],
+      "systemAdapters": [],
+      "provides": [],
+      "consumes": []
+    },
+    {
       "name": "kernel",
       "package": "@scholoom/kernel",
       "root": "apps/kernel",
@@ -490,6 +510,7 @@
         "@scholoom/programs/node",
         "@scholoom/editor/node",
         "@scholoom/research/node",
+        "@scholoom/research-workflows",
         "@scholoom/broker",
         "@scholoom/client",
         "@scholoom/library/node",
@@ -497,6 +518,7 @@
         "@scholoom/models",
         "@scholoom/platform",
         "@scholoom/projects/node",
+        "@scholoom/projects/container",
         "@scholoom/protocol"
       ],
       "systemAdapters": [
@@ -540,10 +562,6 @@
         {
           "path": "src/zotero-resources.ts",
           "apis": ["fs", "fs/promises", "process.env"]
-        },
-        {
-          "path": "src/storage/project-container.ts",
-          "apis": ["fs", "fs/promises"]
         }
       ],
       "provides": [

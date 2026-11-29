@@ -238,11 +238,20 @@ export function packWorkspaceCandidate({
         assert(files.has(path), `Missing ${name} runtime resource ${path}`);
       }
     }
-    if (name === '@scholoom/library') {
+    if (name === '@scholoom/library' || name === '@scholoom/projects') {
       const migrations = 'package/dist/migrations/';
       const journal = JSON.parse(tar('-xOf', tarball, `${migrations}meta/_journal.json`));
       const expected = journal.entries.map(({ tag }) => `${migrations}${tag}.sql`).sort();
       assert.deepEqual([...files].filter((file) => file.endsWith('.sql')).sort(), expected);
+    }
+    if (name === '@scholoom/research') {
+      for (const path of [
+        'package/dist/literature-analysis/skill_graph/product_runtime.py',
+        'package/dist/literature-analysis/source/literature-analysis/scripts/analysis_runtime/runtime.py',
+        'package/dist/literature-analysis/source/literature-analysis/references/paper_scoring.md',
+        'package/dist/literature-analysis/SOURCES.md',
+      ])
+        assert(files.has(path), `Missing ${name} runtime resource ${path}`);
     }
     if (platform) {
       const native = windows

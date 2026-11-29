@@ -1,4 +1,4 @@
-import { literatureAnalysis, literatureAnalysisFactory } from './literature-analysis.js';
+import { literatureAnalysis, literatureAnalysisFactory } from '@scholoom/research-workflows';
 import {
   createSynthesisFactory,
   projectLiteratureSynthesis,

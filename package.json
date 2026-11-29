@@ -31,6 +31,7 @@
     "library-mcp:pack": "node scripts/pack-library-mcp.mjs",
     "library-ui:pack": "node scripts/pack-library-ui.mjs",
     "harness:pack": "node scripts/pack-harness.mjs",
+    "research-workflows:pack": "node scripts/pack-research-workflows.mjs",
     "agent-ui:pack": "node scripts/pack-agent-ui.mjs",
     "workbench-shell:pack": "node scripts/pack-workbench-shell.mjs",
     "editor:pack": "node scripts/pack-editor.mjs",

@@ -45,11 +45,11 @@ import type {
 } from '@scholoom/protocol/research';
 import {
   graphArtifactOperation,
-  LiteratureRuntime,
   ResearchRecords,
   ResearchRuntime,
   researchDelegationRoles,
 } from '@scholoom/research/node';
+import { LiteratureRuntime, literatureAnalysis } from '@scholoom/research-workflows';
 import { executionGraphs } from './execution-graphs.js';
 import { researchSessionTools, researchSystemPrompt } from './harness-tools.js';
 import { type FileExecutionFacts, type FoundationMethod, ManualApplication } from './manual.js';
@@ -505,7 +505,8 @@ export class KernelApplication extends ManualApplication {
         ).runs[0];
         const graph = current?.graph;
         if (
-          graph?.graphId !== 'scholoom.literature-analysis' ||
+          graph?.graphId !== literatureAnalysis.definition.graphId ||
+          graph.version !== literatureAnalysis.definition.version ||
           graph.originInstructionId !== input.originInstructionId
         )
           throw new OperationError('permissionDenied', '文献runtime不属于当前源码图。');

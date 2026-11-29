@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { initializeProjectContainer } from '../../apps/kernel/dist/storage/project-container.js';
+import { initializeProjectContainer } from '../../packages/projects/dist/project-container.js';
 
 const Database = createRequire(new URL('../../apps/kernel/package.json', import.meta.url))(
   'better-sqlite3',
@@ -17,7 +17,7 @@ async function legacy() {
   for (const name of ['0000_lyrical_network.sql', '0001_project_files.sql'])
     db.exec(
       await readFile(
-        new URL(`../../apps/kernel/src/storage/migrations/${name}`, import.meta.url),
+        new URL(`../../packages/projects/src/migrations/${name}`, import.meta.url),
         'utf8',
       ),
     );

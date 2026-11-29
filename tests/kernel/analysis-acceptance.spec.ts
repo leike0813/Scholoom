@@ -83,9 +83,11 @@ async function setup(full: boolean) {
   });
   const session = await app.call('session.create', { projectId: project.id });
   const scope = { projectId: project.id, sessionId: session.id };
+  const libraryId = (await app.call('library.status', {})).id;
   const source = await app.call('resources.describe', {
     locator: {
       source: 'library',
+      libraryId,
       attachmentId: attachment.id,
       materialVersionId: attachment.materialVersionId,
     },
@@ -112,7 +114,6 @@ async function setup(full: boolean) {
       { timeout: 90000 },
     )
     .toBe('completed');
-  const libraryId = (await app.call('library.status', {})).id;
   const selection: Selection = {
     ...scope,
     originSessionId: session.id,
