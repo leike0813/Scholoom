@@ -404,7 +404,7 @@ export async function ensureKernel(
       state: 'unknown',
       error: { code: 'startupFailed', message: 'Missing data directory.' },
     };
-  const deadline = Date.now() + limits.lifecycleMs;
+  const deadline = Date.now() + limits.kernelStartupMs;
   while (Date.now() < deadline) {
     if (result.state === 'stopped') {
       const preparationStarted = Date.now();

@@ -121,7 +121,7 @@ export const executionGraphOperations = {
       ],
     },
     result: ok,
-    semantics: { effect: 'write', returns: 'result', waitMs: 10000 },
+    semantics: { effect: 'write', returns: 'result', waitMs: 60000 },
   },
   'execution.next': {
     params: object({}, []),

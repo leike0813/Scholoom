@@ -38,7 +38,7 @@ export function bootstrapKernel(
       options.nodeExecutable ?? process.env.SCHOOLOOM_NODE_EXECUTABLE ?? 'node',
       args,
       {
-        timeout: limits.lifecycleMs + limits.requestMs + 2_000,
+        timeout: (mode === 'ensure' ? limits.kernelStartupMs : limits.lifecycleMs) + limits.requestMs + 2_000,
         maxBuffer: 128 * 1024,
         windowsHide: true,
       },

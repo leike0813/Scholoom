@@ -198,6 +198,7 @@ export const limits = {
   authenticationMs: 3_000,
   requestMs: 5_000,
   lifecycleMs: 10_000,
+  kernelStartupMs: 60_000,
   frameBytes: rpcFrameBytes,
   processActive: 4,
   processWaiting: 8,
