@@ -6,7 +6,7 @@ import { instructionDraft } from './drafts';
 import { GraphRunContent, MessageContent, MessageFacts, MessageFiles } from './MessageContent';
 import type { WorkbenchSession } from './session';
 import { ExecutionContext, InstructionContextItems } from './shell/InstructionComposer';
-import { IconChevronDown } from './shell/icons';
+import { IconCollapse, IconExternalLink } from './shell/icons';
 import { ToolCall, toolActionLabel } from './shell/ToolCall';
 import '@scholoom/agent-ui/styles.css';
 
@@ -25,12 +25,13 @@ function ArtifactCard({ result, open }: AgentResultCardProps) {
       </div>
       <button
         type="button"
-        className="btn"
+        className="icon-btn icon-btn--sm icon-btn--bordered"
+        title="打开成果"
         aria-label={`打开成果 ${artifact.path}`}
         disabled={!open}
         onClick={open}
       >
-        打开成果
+        <IconExternalLink />
       </button>
       {artifact.location?.state === 'trashed' ? (
         <span className="artifact-card__note">已回收，可在回收站恢复</span>
@@ -101,17 +102,27 @@ export function WorkbenchAgentPanel({
         components={components}
         header={
           <header className="overlay-header">
+            <span className="dot dot--ok" aria-hidden="true" />
             <span className="overlay-header__title">{title}</span>
-            {context ? <span className="overlay-header__meta">{context.model}</span> : null}
+            {context ? (
+              <span className="badge badge--accent overlay-header__meta">
+                {context.supportsEffort !== false && context.effort
+                  ? `${context.model} · ${context.effort}`
+                  : context.model}
+              </span>
+            ) : null}
             <span className="spacer" />
+            <span className="kbd" aria-hidden="true">
+              Esc
+            </span>
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn icon-btn--sm"
               onClick={() => setExpanded(false)}
               title="收起 (Esc)"
               aria-label="收起会话"
             >
-              <IconChevronDown />
+              <IconCollapse />
             </button>
           </header>
         }

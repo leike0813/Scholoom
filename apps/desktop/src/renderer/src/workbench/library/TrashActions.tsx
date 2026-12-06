@@ -8,6 +8,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { draftKey, readDraft, writeDraft } from '../drafts';
 import { Dialog } from '../shell/dialog';
+import { IconRestore, IconTrash } from '../shell/icons';
 import { ConfirmAction } from '../shell/menu';
 
 type TrashChange = TrashInputs['library.changeTrash'];
@@ -445,7 +446,8 @@ function TrashAction({
           <div className="ui-actions">
             <button
               type="button"
-              className="btn"
+              className={`icon-btn icon-btn--sm ${action === 'purge' ? 'icon-btn--danger' : 'icon-btn--bordered'}`}
+              title={notice?.restart ? '重新开始' : triggerLabel(action)}
               aria-label={`${notice?.restart ? '重新开始' : triggerLabel(action)} ${subject}`}
               ref={trigger}
               disabled={
@@ -456,7 +458,7 @@ function TrashAction({
               }
               onClick={start}
             >
-              {notice?.restart ? '重新开始' : triggerLabel(action)}
+              {action === 'restore' ? <IconRestore /> : <IconTrash />}
             </button>
             {!writable ? <span className="empty-hint">需先授权库写入。</span> : null}
             {target.kind === 'collection' && revision === undefined ? (

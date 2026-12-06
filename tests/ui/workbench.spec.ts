@@ -351,6 +351,7 @@ test('collapsed dock previews the latest sample exchange', async ({ uiPage }) =>
   await instruction.fill('第二轮');
   await uiPage.getByRole('button', { name: '发送指令' }).click();
   await expect(dock).toContainText('未附加材料');
+  await expect(dock).not.toContainText('研究计划.md');
 });
 
 test('left pane resizes by dragging and resets on double click', async ({ uiPage }) => {
@@ -359,7 +360,7 @@ test('left pane resizes by dragging and resets on double click', async ({ uiPage
   const pane = uiPage.getByRole('complementary', { name: '会话与导航' });
   await expect(pane).toBeVisible();
   const width = async () => (await pane.boundingBox())?.width ?? 0;
-  expect(await width()).toBe(260);
+  expect(await width()).toBe(216);
 
   const handle = uiPage.getByRole('separator', { name: '调整左区宽度' });
   const box = await handle.boundingBox();
@@ -370,12 +371,12 @@ test('left pane resizes by dragging and resets on double click', async ({ uiPage
   await uiPage.mouse.up();
 
   const dragged = await width();
-  expect(dragged).toBeGreaterThan(220);
-  expect(dragged).toBeLessThan(360);
-  expect(dragged).not.toBe(260);
+  expect(dragged).toBeGreaterThan(180);
+  expect(dragged).toBeLessThan(320);
+  expect(dragged).not.toBe(216);
 
   await handle.dblclick();
-  expect(await width()).toBe(260);
+  expect(await width()).toBe(216);
 });
 
 test('agent dock resizes by dragging and resets on double click', async ({ uiPage }) => {
@@ -384,7 +385,7 @@ test('agent dock resizes by dragging and resets on double click', async ({ uiPag
   const dock = uiPage.locator('.agent-dock');
   await expect(dock).toBeVisible();
   const height = async () => (await dock.boundingBox())?.height ?? 0;
-  expect(await height()).toBe(180);
+  expect(await height()).toBe(144);
 
   const handle = uiPage.getByRole('separator', { name: '调整 Agent 面板高度' });
   const box = await handle.boundingBox();
@@ -396,11 +397,30 @@ test('agent dock resizes by dragging and resets on double click', async ({ uiPag
 
   const dragged = await height();
   expect(dragged).toBeGreaterThan(120);
-  expect(dragged).toBeLessThan(320);
-  expect(dragged).not.toBe(180);
+  expect(dragged).toBeLessThan(300);
+  expect(dragged).not.toBe(144);
 
   await handle.dblclick();
-  expect(await height()).toBe(180);
+  expect(await height()).toBe(144);
+});
+
+test('narrow center stacks collapsed dock without squeezing transcript or composer', async ({
+  uiPage,
+}) => {
+  await uiPage.setViewportSize({ width: 960, height: 680 });
+  await uiPage.goto(sampleUrl);
+
+  const transcript = uiPage.getByRole('button', { name: '展开 Agent 会话' });
+  const composer = uiPage.locator('.dock-composer');
+  await expect(transcript).toBeVisible();
+  await expect(composer).toBeVisible();
+
+  const transcriptBox = await transcript.boundingBox();
+  const composerBox = await composer.boundingBox();
+  if (!transcriptBox || !composerBox) throw new Error('dock 子区域不可见');
+  expect(transcriptBox.width).toBeGreaterThan(360);
+  expect(composerBox.width).toBeGreaterThan(360);
+  expect(composerBox.y).toBeGreaterThanOrEqual(transcriptBox.y + transcriptBox.height - 2);
 });
 
 test('ctrl+backslash splits the active tab group only when possible', async ({ uiPage }) => {

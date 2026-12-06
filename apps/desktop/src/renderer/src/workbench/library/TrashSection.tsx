@@ -2,6 +2,7 @@ import type { KernelClient } from '@scholoom/client';
 import { useLibraryRead } from '@scholoom/library-ui/workbench';
 import type { TrashRecord, TrashTarget } from '@scholoom/protocol';
 import { useState } from 'react';
+import { IconChevronLeft, IconChevronRight } from '../shell/icons';
 import { PurgePendingAction, TrashRecordAction } from './TrashActions';
 
 const PAGE = 25;
@@ -61,9 +62,13 @@ export function TrashSection({
   const changed = () => setRefreshed((value) => value + 1);
 
   return (
-    <div className="catalog-section library-management">
-      <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-        <summary>回收站</summary>
+    <details
+      className="library-utility-drawer"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>回收站</summary>
+      <div className="library-drawer-panel">
         {!readable ? (
           <p className="empty-hint">需先授权库读取。</p>
         ) : read.error ? (
@@ -76,16 +81,20 @@ export function TrashSection({
           <p className="empty-hint">回收站里没有内容。</p>
         ) : open ? (
           <>
-            <ul>
+            <ul className="library-trash-list">
               {records.map((record) => (
                 <li key={`${record.target.kind}:${record.target.id}`}>
                   <div className="catalog-section-header">
                     <span>{record.title}</span>
-                    {record.target.kind === 'analysis' ? <span>分析成果</span> : null}
-                    {record.target.kind === 'collection' ? <span>集合</span> : null}
-                    <span>{stateLabel[record.state]}</span>
+                    {record.target.kind === 'analysis' ? (
+                      <span className="badge">分析成果</span>
+                    ) : null}
+                    {record.target.kind === 'collection' ? (
+                      <span className="badge">集合</span>
+                    ) : null}
+                    <span className="badge">{stateLabel[record.state]}</span>
                   </div>
-                  <p>{shownTime(record.occurredAt)}</p>
+                  <p className="settings-card__meta">{shownTime(record.occurredAt)}</p>
                   {record.state === 'trashed' ? (
                     <div className="ui-actions">
                       <TrashRecordAction
@@ -136,28 +145,32 @@ export function TrashSection({
             <div className="file-view-controls">
               <button
                 type="button"
-                className="btn"
+                className="icon-btn icon-btn--sm icon-btn--bordered"
+                title="上一页回收站"
+                aria-label="上一页回收站"
                 disabled={offsets.length < 2}
                 onClick={() => setOffsets((current) => current.slice(0, -1))}
               >
-                上一页回收站
+                <IconChevronLeft />
               </button>
               <button
                 type="button"
-                className="btn"
+                className="icon-btn icon-btn--sm icon-btn--bordered"
+                title="下一页回收站"
+                aria-label="下一页回收站"
                 disabled={page?.nextOffset === undefined}
                 onClick={() => {
                   const next = page?.nextOffset;
                   if (next !== undefined) setOffsets((current) => [...current, next]);
                 }}
               >
-                下一页回收站
+                <IconChevronRight />
               </button>
             </div>
           </>
         ) : null}
-      </details>
-    </div>
+      </div>
+    </details>
   );
 }
 
@@ -244,22 +257,26 @@ function TrashHistoryList({
       <div className="file-view-controls">
         <button
           type="button"
-          className="btn"
+          className="icon-btn icon-btn--sm icon-btn--bordered"
+          title="上一页历史"
+          aria-label="上一页历史"
           disabled={offsets.length < 2}
           onClick={() => setOffsets((current) => current.slice(0, -1))}
         >
-          上一页历史
+          <IconChevronLeft />
         </button>
         <button
           type="button"
-          className="btn"
+          className="icon-btn icon-btn--sm icon-btn--bordered"
+          title="下一页历史"
+          aria-label="下一页历史"
           disabled={read.value.nextOffset === undefined}
           onClick={() => {
             const next = read.value?.nextOffset;
             if (next !== undefined) setOffsets((current) => [...current, next]);
           }}
         >
-          下一页历史
+          <IconChevronRight />
         </button>
       </div>
     </>

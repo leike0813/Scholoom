@@ -18,6 +18,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useContextContribution } from '../context-contributions';
 import { draftKey, readDraft, writeDraft } from '../drafts';
 import { sameResourceRef } from '../resource-controller';
+import { IconChevronLeft, IconChevronRight, IconExternalLink, IconPaperclip } from '../shell/icons';
 import './fulltext-search.css';
 
 const PAGE = 25;
@@ -750,21 +751,23 @@ function FulltextSearchSession({
                     <div className="ui-actions">
                       <button
                         type="button"
-                        className="btn btn-sm"
+                        className="icon-btn icon-btn--sm icon-btn--bordered"
+                        title="覆盖上一页"
                         aria-label="覆盖上一页"
                         disabled={statusOffset === 0}
                         onClick={() => setStatusOffset((value) => Math.max(0, value - PAGE))}
                       >
-                        上一页
+                        <IconChevronLeft />
                       </button>
                       <button
                         type="button"
-                        className="btn btn-sm"
+                        className="icon-btn icon-btn--sm icon-btn--bordered"
+                        title="覆盖下一页"
                         aria-label="覆盖下一页"
                         disabled={status.nextOffset === undefined}
                         onClick={() => setStatusOffset(status.nextOffset ?? 0)}
                       >
-                        下一页
+                        <IconChevronRight />
                       </button>
                     </div>
                   </>
@@ -909,23 +912,30 @@ function FulltextSearchSession({
                               <div className="fulltext-search__hit-actions">
                                 <button
                                   type="button"
-                                  className="btn btn-sm"
+                                  className="icon-btn icon-btn--sm icon-btn--bordered"
+                                  title="打开当前来源"
                                   aria-label={`打开${KIND[hit.kind]} ${hit.title}`}
                                   aria-busy={opening === hit.key || undefined}
                                   disabled={!canOpen(hit) || !!opening}
                                   onClick={() => void openHit(hit)}
                                 >
-                                  打开当前来源
+                                  <IconExternalLink />
                                 </button>
                                 <button
                                   type="button"
-                                  className={`btn btn-sm${already ? ' fulltext-search__attached' : ''}`}
+                                  className={`icon-btn icon-btn--sm icon-btn--bordered${already ? ' fulltext-search__attached' : ''}`}
                                   aria-label={`${already ? '已附加' : '附加'}${KIND[hit.kind]} ${hit.title}`}
-                                  title={context.available ? undefined : '共同指令当前不可用'}
+                                  title={
+                                    already
+                                      ? '已附加'
+                                      : context.available
+                                        ? '附加到指令'
+                                        : '共同指令当前不可用'
+                                  }
                                   disabled={already || !context.available}
                                   onClick={() => attach(hit)}
                                 >
-                                  {already ? '已附加' : '附加到指令'}
+                                  <IconPaperclip />
                                 </button>
                               </div>
                               {attachError?.key === hit.key ? (
@@ -955,7 +965,8 @@ function FulltextSearchSession({
               <div className="ui-actions">
                 <button
                   type="button"
-                  className="btn btn-sm"
+                  className="icon-btn icon-btn--sm icon-btn--bordered"
+                  title="正文结果上一页"
                   aria-label="正文结果上一页"
                   disabled={busy === 'search' || pageIndex === 0}
                   onClick={() => {
@@ -965,11 +976,12 @@ function FulltextSearchSession({
                     void runSearch(definition, cursors[target], { cursors, index: target });
                   }}
                 >
-                  上一页
+                  <IconChevronLeft />
                 </button>
                 <button
                   type="button"
-                  className="btn btn-sm"
+                  className="icon-btn icon-btn--sm icon-btn--bordered"
+                  title="正文结果下一页"
                   aria-label="正文结果下一页"
                   disabled={busy === 'search' || !page.nextCursor}
                   onClick={() => {
@@ -981,7 +993,7 @@ function FulltextSearchSession({
                     });
                   }}
                 >
-                  下一页
+                  <IconChevronRight />
                 </button>
               </div>
             </section>

@@ -11,7 +11,15 @@ import {
   type TabKind,
   type WorkbenchFileView,
 } from '../tab-state';
-import { IconEdit, IconLibrary, IconPreview, IconReader, IconSettings } from './icons';
+import {
+  IconCode,
+  IconEdit,
+  IconLibrary,
+  IconPreview,
+  IconReader,
+  IconSettings,
+  IconSplit,
+} from './icons';
 
 const kindLabels: Record<TabKind, { title: string; description: string }> = {
   programs: { title: '项目程序运行', description: '' },
@@ -59,7 +67,7 @@ export function workbenchTabViews({
   onOpenSettings?: (() => void) | undefined;
 }): TabViews<TabItem> {
   const programs = onOpenPrograms ? (
-    <button type="button" className="btn" onClick={onOpenPrograms}>
+    <button type="button" className="btn btn-sm" onClick={onOpenPrograms}>
       项目程序运行
     </button>
   ) : null;
@@ -127,44 +135,84 @@ export function workbenchTabViews({
         /\.(md|markdown|qmd|tex|typ|txt|rst|csv|json|ya?ml|toml|bib)$/i.test(projectPath);
       const markdown = isMarkdownPath(projectPath);
       if (!isLibraryText && !isProjectText) return null;
+      const currentMode = active.editorMode ?? (active.kind === 'preview' ? 'preview' : 'source');
       return (
         <div className="file-view-controls">
-          <button type="button" className="btn" onClick={() => onView(groupId, 'source')}>
-            源码
-          </button>
-          {!isTypstPath(filePath) ? (
-            <button type="button" className="btn" onClick={() => onView(groupId, 'preview')}>
-              预览
+          <div className="segmented">
+            <button
+              type="button"
+              className="icon-btn icon-btn--sm"
+              title="源码"
+              aria-label="源码"
+              aria-pressed={currentMode === 'source'}
+              onClick={() => onView(groupId, 'source')}
+            >
+              <IconCode />
             </button>
-          ) : null}
-          {isProjectText ? (
-            <>
-              {markdown ? (
-                <>
-                  <button type="button" className="btn" onClick={() => onView(groupId, 'visual')}>
-                    可视编辑
-                  </button>
-                  <button type="button" className="btn" onClick={() => onView(groupId, 'split')}>
-                    并排预览
-                  </button>
-                </>
-              ) : null}
-              {supportsManuscriptRendering(projectPath) ? (
-                <>
-                  <button type="button" className="btn" onClick={() => onView(groupId, 'render')}>
-                    完整排版
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => onView(groupId, 'split-render')}
-                  >
-                    并排排版
-                  </button>
-                </>
-              ) : null}
-            </>
-          ) : null}
+            {!isTypstPath(filePath) ? (
+              <button
+                type="button"
+                className="icon-btn icon-btn--sm"
+                title="预览"
+                aria-label="预览"
+                aria-pressed={currentMode === 'preview'}
+                onClick={() => onView(groupId, 'preview')}
+              >
+                <IconPreview />
+              </button>
+            ) : null}
+            {isProjectText ? (
+              <>
+                {markdown ? (
+                  <>
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--sm"
+                      title="可视编辑"
+                      aria-label="可视编辑"
+                      aria-pressed={currentMode === 'visual'}
+                      onClick={() => onView(groupId, 'visual')}
+                    >
+                      <IconEdit />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--sm"
+                      title="并排预览"
+                      aria-label="并排预览"
+                      onClick={() => onView(groupId, 'split')}
+                    >
+                      <IconSplit />
+                    </button>
+                  </>
+                ) : null}
+                {supportsManuscriptRendering(projectPath) ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      title="完整排版"
+                      aria-pressed={currentMode === 'render'}
+                      onClick={() => onView(groupId, 'render')}
+                    >
+                      <IconReader />
+                      <span>完整排版</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      title="并排排版"
+                      aria-pressed={currentMode === 'split-render'}
+                      onClick={() => onView(groupId, 'split-render')}
+                    >
+                      <IconSplit />
+                      <span>并排排版</span>
+                    </button>
+                  </>
+                ) : null}
+              </>
+            ) : null}
+          </div>
         </div>
       );
     },

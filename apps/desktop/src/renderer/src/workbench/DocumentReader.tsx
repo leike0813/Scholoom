@@ -24,6 +24,15 @@ import { ArtifactAnnotation } from './ArtifactAnnotation';
 import { useContextContribution } from './context-contributions';
 import { prepareReadingRecord, ReadingRecordsPanel } from './ReadingRecordsPanel';
 import type { ReadingRecordAdapter, WorkbenchResourcePort } from './resource-controller';
+import {
+  IconBookmark,
+  IconChevronLeft,
+  IconChevronRight,
+  IconHighlight,
+  IconPaperclip,
+  IconRefresh,
+  IconSearch,
+} from './shell/icons';
 
 type Section = ResourceDocumentOutputs['readDocumentSection'];
 type Info = ResourceDocumentOutputs['documentInfo'];
@@ -617,7 +626,7 @@ export function DocumentReader({
   };
   return (
     <section className="document-reader" aria-label={`文档阅读 ${resource.name}`}>
-      <div className="document-reader-toolbar project-controls">
+      <div className="document-reader-toolbar">
         <label>
           文档章节
           <select
@@ -641,65 +650,77 @@ export function DocumentReader({
         </label>
         <button
           type="button"
-          className="btn"
+          className="icon-btn icon-btn--sm icon-btn--bordered"
+          title="上一页章节"
+          aria-label="上一页章节"
           disabled={!active || infoOffset === 0}
           onClick={() => setInfoOffset(Math.max(0, infoOffset - 25))}
         >
-          上一页章节
+          <IconChevronLeft />
         </button>
         <button
           type="button"
-          className="btn"
+          className="icon-btn icon-btn--sm icon-btn--bordered"
+          title="下一页章节"
+          aria-label="下一页章节"
           disabled={!active || info?.nextOffset === undefined}
           onClick={() => setInfoOffset(info?.nextOffset ?? 0)}
         >
-          下一页章节
+          <IconChevronRight />
         </button>
         <button
           type="button"
-          className="btn"
+          className="icon-btn icon-btn--sm icon-btn--bordered"
+          title="上一段"
+          aria-label="上一段"
           disabled={!active || !section || section.offset === 0 || loading}
           onClick={() => {
             if (section)
               setTarget(trail.current.pop() ?? { sectionId: section.sectionId, offset: 0 });
           }}
         >
-          上一段
+          <IconChevronLeft />
         </button>
         <button
           type="button"
-          className="btn"
+          className="icon-btn icon-btn--sm icon-btn--bordered"
+          title="下一段"
+          aria-label="下一段"
           disabled={!active || section?.nextOffset === undefined || loading}
           onClick={() => {
             if (section?.nextOffset !== undefined)
               go({ sectionId: section.sectionId, offset: section.nextOffset }, true);
           }}
         >
-          下一段
+          <IconChevronRight />
         </button>
         <button
           type="button"
-          className="btn"
+          className="icon-btn icon-btn--sm icon-btn--bordered"
+          title="重新读取文档"
+          aria-label="重新读取文档"
           disabled={!enabled || !grants.read}
           onClick={() => {
             setTick((value) => value + 1);
             if (target) setTarget({ ...target });
           }}
         >
-          重新读取文档
+          <IconRefresh />
         </button>
         {context.available ? (
           <>
             <button
               type="button"
-              className="btn"
+              className="icon-btn icon-btn--sm icon-btn--bordered"
+              title="附加选区"
+              aria-label="附加选区"
               disabled={!contextItem || !selectionValid}
               onClick={() => {
                 if (contextItem && selectionValid)
                   context.appendContextItem({ ...contextItem, itemId: crypto.randomUUID() });
               }}
             >
-              附加选区
+              <IconPaperclip />
             </button>
             <ArtifactAnnotation item={contextItem} disabled={!selectionValid} />
           </>
@@ -708,19 +729,23 @@ export function DocumentReader({
           <>
             <button
               type="button"
-              className="btn"
+              className="icon-btn icon-btn--sm icon-btn--bordered"
+              title="保留选区"
+              aria-label="保留选区"
               disabled={!active || !recordWrite || !selection}
               onClick={() => prepare('highlight')}
             >
-              保留选区
+              <IconHighlight />
             </button>
             <button
               type="button"
-              className="btn"
+              className="icon-btn icon-btn--sm icon-btn--bordered"
+              title="添加书签"
+              aria-label="添加书签"
               disabled={!active || !recordWrite || !section || loading}
               onClick={() => prepare('bookmark')}
             >
-              添加书签
+              <IconBookmark />
             </button>
           </>
         ) : null}
@@ -740,8 +765,14 @@ export function DocumentReader({
               setSearch(undefined);
             }}
           />
-          <button type="submit" className="btn" disabled={!active || !query.trim() || searching}>
-            搜索文档
+          <button
+            type="submit"
+            className="icon-btn icon-btn--sm icon-btn--bordered"
+            title="搜索文档"
+            aria-label="搜索文档"
+            disabled={!active || !query.trim() || searching}
+          >
+            <IconSearch />
           </button>
         </form>
       </div>
@@ -787,29 +818,37 @@ export function DocumentReader({
           ) : null}
         </section>
       ) : null}
-      {active && section ? (
-        <article
-          aria-label="文档正文"
-          className="document-prose"
-          ref={article}
-          onPointerUp={capture}
-          onKeyUp={capture}
-        >
-          {children.get(-1)?.map(renderNode)}
-        </article>
-      ) : null}
-      {recordAdapter && resource.capabilities.readingRecords ? (
-        <details open={recordsOpen} onToggle={(event) => setRecordsOpen(event.currentTarget.open)}>
-          <summary>共同阅读记录</summary>
-          <ReadingRecordsPanel
-            adapter={recordAdapter}
-            enabled={enabled}
-            materialAvailable={active}
-            onRecords={setRecords}
-            onLocate={locate}
-          />
-        </details>
-      ) : null}
+      <div className="reader-body">
+        <div className="document-canvas">
+          {active && section ? (
+            <article
+              aria-label="文档正文"
+              className="document-prose"
+              ref={article}
+              onPointerUp={capture}
+              onKeyUp={capture}
+            >
+              {children.get(-1)?.map(renderNode)}
+            </article>
+          ) : null}
+        </div>
+        {recordAdapter && resource.capabilities.readingRecords ? (
+          <details
+            className="pdf-records"
+            open={recordsOpen}
+            onToggle={(event) => setRecordsOpen(event.currentTarget.open)}
+          >
+            <summary>共同阅读记录</summary>
+            <ReadingRecordsPanel
+              adapter={recordAdapter}
+              enabled={enabled}
+              materialAvailable={active}
+              onRecords={setRecords}
+              onLocate={locate}
+            />
+          </details>
+        ) : null}
+      </div>
     </section>
   );
 }

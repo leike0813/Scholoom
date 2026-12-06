@@ -3,6 +3,7 @@ import { useLibraryRead } from '@scholoom/library-ui/workbench';
 import type { LibraryCollection } from '@scholoom/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { draftKey, readDraft, writeDraft } from '../drafts';
+import { IconEdit } from '../shell/icons';
 import { CollectionDetailsEditor } from './CollectionDetailsEditor';
 
 interface NavigationProps {
@@ -54,7 +55,7 @@ function CollectionBranch({ collection, ...props }: TreeProps & { collection: Li
       <div className="collection-navigation-row">
         <button
           type="button"
-          className="btn btn-sm"
+          className="collection-nav-toggle"
           aria-expanded={expanded}
           aria-label={`${expanded ? '收起' : '展开'}集合 ${collection.name}`}
           onClick={() => {
@@ -66,7 +67,7 @@ function CollectionBranch({ collection, ...props }: TreeProps & { collection: Li
         </button>
         <button
           type="button"
-          className="btn btn-sm"
+          className="collection-nav-item"
           aria-current={
             props.currentView === 'collection' && props.selectedId === collection.id
               ? 'page'
@@ -74,17 +75,17 @@ function CollectionBranch({ collection, ...props }: TreeProps & { collection: Li
           }
           onClick={() => props.onSelect(collection.id)}
         >
-          {collection.name}
+          <span className="collection-nav-item__label">{collection.name}</span>
         </button>
         <button
           type="button"
-          className="btn btn-sm"
+          className="icon-btn icon-btn--sm collection-nav-edit"
           aria-label={`编辑集合 ${collection.name}`}
           disabled={!props.enabled || !props.readable || !props.writable || !props.libraryId}
-          title={!props.writable ? '需先授权库写入' : undefined}
+          title={!props.writable ? '需先授权库写入' : `编辑集合 ${collection.name}`}
           onClick={() => props.onEdit(collection)}
         >
-          编辑
+          <IconEdit />
         </button>
       </div>
       {expanded && <CollectionLevel {...props} parentId={collection.id} />}
@@ -142,30 +143,32 @@ function CollectionLevel(props: TreeProps & { parentId: string | null }) {
       {canRead && result.value && !result.value.collections.length && (
         <p className="empty-hint">没有子集合</p>
       )}
-      <div className="file-view-controls">
-        {offset > 0 && (
-          <button
-            type="button"
-            className="btn btn-sm"
-            aria-label="上一页导航集合"
-            disabled={!canRead}
-            onClick={() => page(Math.max(0, offset - 25))}
-          >
-            上一页
-          </button>
-        )}
-        {result.value?.nextOffset !== undefined && (
-          <button
-            type="button"
-            className="btn btn-sm"
-            aria-label="下一页导航集合"
-            disabled={!canRead}
-            onClick={() => page(result.value?.nextOffset ?? offset)}
-          >
-            下一页
-          </button>
-        )}
-      </div>
+      {offset > 0 || result.value?.nextOffset !== undefined ? (
+        <div className="file-view-controls">
+          {offset > 0 && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label="上一页导航集合"
+              disabled={!canRead}
+              onClick={() => page(Math.max(0, offset - 25))}
+            >
+              上一页
+            </button>
+          )}
+          {result.value?.nextOffset !== undefined && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label="下一页导航集合"
+              disabled={!canRead}
+              onClick={() => page(result.value?.nextOffset ?? offset)}
+            >
+              下一页
+            </button>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -211,17 +214,18 @@ export function CollectionNavigation(props: NavigationProps) {
     <nav aria-label="文献集合导航" className="collection-navigation">
       <button
         type="button"
-        className="btn btn-sm"
+        className="collection-nav-heading"
         aria-expanded={!collapsed}
         onClick={() => {
           setCollapsed(!collapsed);
           writeDraft(key, String(!collapsed));
         }}
       >
-        集合导航
+        <span>集合导航</span>
+        <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
       </button>
       {!collapsed && (
-        <>
+        <div className="collection-nav-body">
           {editing ? (
             <CollectionDetailsEditor
               key={`${props.libraryId}:${editing.id}`}
@@ -241,20 +245,20 @@ export function CollectionNavigation(props: NavigationProps) {
           ) : null}
           <button
             type="button"
-            className="btn"
+            className="collection-nav-item"
             aria-current={props.currentView === 'all' ? 'page' : undefined}
             onClick={() => props.onSelect('')}
           >
-            全部题录
+            <span className="collection-nav-item__label">全部题录</span>
           </button>
           <button
             type="button"
-            className="btn"
+            className="collection-nav-item"
             aria-current={props.currentView === 'unfiled' ? 'page' : undefined}
             disabled={!props.enabled || !props.readable}
             onClick={props.onUnfiled}
           >
-            未分类题录
+            <span className="collection-nav-item__label">未分类题录</span>
           </button>
           <CollectionLevel
             {...props}
@@ -262,7 +266,7 @@ export function CollectionNavigation(props: NavigationProps) {
             onEdit={openEditing}
             parentId={null}
           />
-        </>
+        </div>
       )}
     </nav>
   );

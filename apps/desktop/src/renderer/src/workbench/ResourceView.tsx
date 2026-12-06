@@ -224,7 +224,11 @@ export function ResourceView({
     return (
       <section className="render-pane">
         <div className="file-toolbar">
-          <button type="button" className="btn" onClick={() => setReportSource((value) => !value)}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setReportSource((value) => !value)}
+          >
             {reportSource ? '返回报告' : '查看源码'}
           </button>
         </div>

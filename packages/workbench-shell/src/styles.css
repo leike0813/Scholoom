@@ -1,52 +1,63 @@
 :where([data-workbench-shell]) {
-  --bg: #fff;
-  --surface: #f3f3f3;
-  --surface-hover: #ececec;
-  --border: #d9d9d9;
-  --text-primary: #262626;
-  --text-secondary: #595959;
-  --text-tertiary: #6e6e6e;
-  --accent: #2f6feb;
-  --status-ok: #18743a;
-  --status-error: #b6212b;
+  --bg: #ffffff;
+  --bg-canvas: #f1f4f9;
+  --surface: #f4f6fa;
+  --tabbar-bg: #e9eef5;
+  --tab-active-bg: #ffffff;
+  --surface-hover: #e7edf6;
+  --border: #d2dce8;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-tertiary: #52627a;
+  --accent: #1d4ed8;
+  --status-ok: #047857;
+  --status-error: #be123c;
   --font-ui: system-ui, sans-serif;
   --font-size-control: 13px;
   --font-size-meta: 12px;
   --font-size-label: 11px;
   --space-unit: 4px;
-  --radius-sm: 6px;
-  --statusbar-h: 40px;
-  --tabgroup-min: 240px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --statusbar-h: 32px;
+  --rail-w: 40px;
+  --tabgroup-min: 260px;
   --handle-hover: var(--border);
   --handle-active: var(--accent);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :where([data-workbench-shell][data-theme="system"]) {
-    --bg: #181818;
-    --surface: #222;
-    --surface-hover: #2c2c2c;
-    --border: #414141;
-    --text-primary: #eee;
-    --text-secondary: #b0b0b0;
-    --text-tertiary: #a0a0a0;
-    --accent: #83aaff;
-    --status-ok: #65d085;
-    --status-error: #ff8589;
+    --bg: #0b1020;
+    --bg-canvas: #0d1426;
+    --surface: #131b2f;
+    --tabbar-bg: #131b2f;
+    --tab-active-bg: #0b1020;
+    --surface-hover: #1b2744;
+    --border: #293653;
+    --text-primary: #f8fafc;
+    --text-secondary: #cbd5e1;
+    --text-tertiary: #8ea0b8;
+    --accent: #60a5fa;
+    --status-ok: #22c55e;
+    --status-error: #fb7185;
     color-scheme: dark;
   }
 }
 :where([data-workbench-shell][data-theme="dark"]) {
-  --bg: #181818;
-  --surface: #222;
-  --surface-hover: #2c2c2c;
-  --border: #414141;
-  --text-primary: #eee;
-  --text-secondary: #b0b0b0;
-  --text-tertiary: #a0a0a0;
-  --accent: #83aaff;
-  --status-ok: #65d085;
-  --status-error: #ff8589;
+  --bg: #0b1020;
+  --bg-canvas: #0d1426;
+  --surface: #131b2f;
+  --tabbar-bg: #131b2f;
+  --tab-active-bg: #0b1020;
+  --surface-hover: #1b2744;
+  --border: #293653;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-tertiary: #8ea0b8;
+  --accent: #60a5fa;
+  --status-ok: #22c55e;
+  --status-error: #fb7185;
   color-scheme: dark;
 }
 
@@ -86,7 +97,7 @@
   border-inline-start: 1px solid var(--border);
 }
 [data-workbench-shell] > :is(.shell__left, .shell__right)[data-collapsed="true"] {
-  width: calc(var(--space-unit) * 12);
+  width: var(--rail-w, calc(var(--space-unit) * 10));
 }
 [data-workbench-shell] > .center {
   grid-column: 3;
@@ -96,6 +107,9 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  background: var(--bg-canvas, var(--bg));
+  container-type: inline-size;
+  container-name: wb-center;
 }
 [data-workbench-shell] > .pane-handle--left {
   grid-column: 2;
@@ -224,8 +238,11 @@
 [data-workbench-shell] > .center .tab-group {
   flex: 1;
   min-width: min(100%, var(--tabgroup-min));
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  container-type: inline-size;
+  container-name: wb-pane;
 }
 [data-workbench-shell] > .center .tab-group + .tab-group {
   border-left: 1px solid var(--border);
@@ -239,23 +256,26 @@
   min-width: 0;
 }
 [data-workbench-shell] > .center .tab-bar {
+  min-height: 36px;
   gap: calc(var(--space-unit) / 2);
-  padding: var(--space-unit) calc(var(--space-unit) * 2) 0;
+  padding: var(--space-unit) calc(var(--space-unit) * 1.5) 0;
   border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--tabbar-bg, var(--surface));
 }
 [data-workbench-shell] > .center .tab-list {
   flex: 1;
   overflow: auto;
-  gap: calc(var(--space-unit) / 2);
+  gap: 2px;
 }
 [data-workbench-shell] > .center .tab {
-  max-width: calc(var(--space-unit) * 50);
+  max-width: calc(var(--space-unit) * 48);
   min-width: calc(var(--space-unit) * 12);
+  height: 31px;
   padding: 0 var(--space-unit) 0 calc(var(--space-unit) * 2);
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
   color: var(--text-secondary);
-  border-bottom: 2px solid transparent;
 }
 [data-workbench-shell] > .center .tab__select,
 [data-workbench-shell] > .center .tab__close,
@@ -271,6 +291,7 @@
   flex: 1;
   gap: var(--space-unit);
   text-align: left;
+  font-size: var(--font-size-meta);
 }
 [data-workbench-shell] > .center .tab__select svg {
   width: calc(var(--space-unit) * 3.5);
@@ -281,9 +302,14 @@
 [data-workbench-shell] > .center .tab--active {
   color: var(--text-primary);
 }
+[data-workbench-shell] > .center .tab:hover:not(.tab--active) {
+  background: var(--surface-hover);
+}
 [data-workbench-shell] > .center .tab--active {
-  background: var(--bg);
-  border-bottom-color: var(--accent);
+  background: var(--tab-active-bg, var(--bg));
+  border-color: var(--border);
+  box-shadow: inset 0 2px 0 var(--accent);
+  font-weight: 600;
 }
 [data-workbench-shell] > .center .tab__title {
   white-space: nowrap;
@@ -294,7 +320,7 @@
   flex: none;
   font-size: var(--font-size-meta);
   color: var(--text-tertiary);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   padding: 0 var(--space-unit);
 }
 [data-workbench-shell] > .center .tab__close:hover,
@@ -306,13 +332,13 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: calc(var(--space-unit) * 7);
-  height: calc(var(--space-unit) * 7);
+  width: calc(var(--space-unit) * 6);
+  height: calc(var(--space-unit) * 6);
   border-radius: var(--radius-sm);
 }
 [data-workbench-shell] > .center .tab-bar__action svg {
-  width: calc(var(--space-unit) * 5);
-  height: calc(var(--space-unit) * 5);
+  width: calc(var(--space-unit) * 4.5);
+  height: calc(var(--space-unit) * 4.5);
 }
 [data-workbench-shell] > .center .tab-bar__action:disabled {
   cursor: default;
@@ -334,6 +360,25 @@
 }
 [data-workbench-shell] > .center .tab--transient .tab__title {
   font-style: italic;
+}
+
+@container wb-center (max-width: 640px) {
+  [data-workbench-shell] > .center .tab-groups {
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+  [data-workbench-shell] > .center .tab-group {
+    min-width: 0;
+    min-height: 0;
+  }
+  [data-workbench-shell] > .center .tab-group + .tab-group {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+  [data-workbench-shell] > .center > .shell__dock:not(.shell__dock--expanded) {
+    height: auto;
+    max-height: min(44vh, 240px);
+  }
 }
 
 [data-workbench-shell]

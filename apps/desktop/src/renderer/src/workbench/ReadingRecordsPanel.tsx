@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { draftKey, readDraft, subscribeDraft, writeDraft } from './drafts';
 import type { ReadingRecordAdapter } from './resource-controller';
 import { createReadingRecordAdapter } from './resource-controller';
+import { IconExternalLink, IconNote } from './shell/icons';
 
 const PAGE = 25;
 /** 界面只展示协议枚举的中文；材料状态同时用于解释新建为何不可用。 */
@@ -232,12 +233,14 @@ function ConvertToNote({
       ) : (
         <button
           type="button"
-          className="btn"
+          className="icon-btn icon-btn--sm icon-btn--bordered"
+          title="转为库笔记"
+          aria-label="转为库笔记"
           aria-busy={busy === 'create'}
           disabled={!ready || !!busy}
           onClick={() => void prepare()}
         >
-          转为库笔记
+          <IconNote />
         </button>
       )}
     </div>
@@ -787,11 +790,13 @@ export function ReadingRecordsPanel({
                 {onLocate && record.location ? (
                   <button
                     type="button"
-                    className="btn"
+                    className="icon-btn icon-btn--sm icon-btn--bordered"
+                    title={`定位${locationLabel(record.location)}`}
+                    aria-label={`定位${locationLabel(record.location)}`}
                     disabled={!active || !materialAvailable}
                     onClick={() => onLocate(record)}
                   >
-                    定位{locationLabel(record.location)}
+                    <IconExternalLink />
                   </button>
                 ) : null}
                 {client && grant.id ? (

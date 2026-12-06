@@ -5,7 +5,7 @@ import { ContextItemLocation } from '../ContextItemLocation';
 import { useContextContribution } from '../context-contributions';
 import { resourceSourceLabels } from '../resource-controller';
 import type { WorkbenchSession } from '../session';
-import { IconChevronDown, IconTune } from './icons';
+import { IconChevronDown, IconPaperclip, IconTrash, IconTune } from './icons';
 import { Menu } from './menu';
 
 type Context = NonNullable<WorkbenchSession['executionContext']>;
@@ -17,7 +17,13 @@ export function InstructionContextItems() {
     <section aria-label="附加上下文" className="execution-status composer-context-items">
       <Menu
         label="查看附加上下文"
-        summary={`${context.items.length} 个附加项`}
+        title={`查看附加上下文（${context.items.length} 个附加项）`}
+        summary={
+          <>
+            <IconPaperclip />
+            <span>{context.items.length} 个附加项</span>
+          </>
+        }
         className="menu--up"
       >
         {context.items.map((item, index) => (
@@ -43,11 +49,12 @@ export function InstructionContextItems() {
             <CommentEditor item={item} label={`上下文批注 ${index + 1}`} />
             <button
               type="button"
-              className="text-btn"
+              className="icon-btn icon-btn--sm icon-btn--danger"
+              title="移除此附加项"
               aria-label={`移除上下文 ${index + 1}`}
               onClick={() => context.removeContextItem(item.itemId)}
             >
-              移除
+              <IconTrash />
             </button>
           </details>
         ))}
@@ -181,13 +188,13 @@ export function ExecutionContext({
     <section className="composer-context" aria-label="执行上下文">
       <div className="composer-config">
         <div className="composer-config__options">
-          <span className="composer-context__field" title={permissions}>
+          <span className="composer-context__field composer-pill" title={permissions}>
             {permissions}
           </span>
           {configurable && context ? (
             <ModelPicker context={context} compact={compact} />
           ) : (
-            <span className="composer-context__field">
+            <span className="composer-context__field composer-pill">
               {context ? `模型：${context.model}` : '模型未就绪'}
             </span>
           )}

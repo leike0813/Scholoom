@@ -51,10 +51,10 @@ export function PaneHandle({
     const start = alongX ? event.clientX : event.clientY;
     const startValue = value;
     const spare = reserve?.();
-    const limit =
-      spare === undefined
-        ? max
-        : Math.max(min, Math.min(max, shell.getBoundingClientRect().width - spare));
+    const containerSpan = alongX
+      ? shell.getBoundingClientRect().width
+      : (handle.parentElement ?? shell).getBoundingClientRect().height;
+    const limit = spare === undefined ? max : Math.max(min, Math.min(max, containerSpan - spare));
     const read = (move: globalThis.PointerEvent) => {
       const position = alongX ? move.clientX : move.clientY;
       return Math.min(limit, Math.max(min, startValue + sign * (position - start)));
@@ -96,11 +96,21 @@ export function PaneHandle({
         const [decrease, increase] =
           orientation === 'vertical' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
         if (event.key === 'Home') onChange(defaultValue);
-        else if (event.key === decrease || event.key === increase)
+        else if (event.key === decrease || event.key === increase) {
+          const handle = event.currentTarget;
+          const shell = handle.closest('[data-workbench-shell]');
+          const spare = reserve?.();
+          const containerSpan =
+            orientation === 'vertical'
+              ? (shell?.getBoundingClientRect().width ?? Number.POSITIVE_INFINITY)
+              : ((handle.parentElement ?? shell)?.getBoundingClientRect().height ??
+                Number.POSITIVE_INFINITY);
+          const limit =
+            spare === undefined ? max : Math.max(min, Math.min(max, containerSpan - spare));
           onChange(
-            Math.max(min, Math.min(max, value + (event.key === increase ? 10 : -10) * sign)),
+            Math.max(min, Math.min(limit, value + (event.key === increase ? 10 : -10) * sign)),
           );
-        else return;
+        } else return;
         event.preventDefault();
       }}
     />

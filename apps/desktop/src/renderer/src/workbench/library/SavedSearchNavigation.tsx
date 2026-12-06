@@ -28,8 +28,8 @@ export function SavedSearchNavigation({
   onMore,
 }: SavedSearchNavigationProps) {
   return (
-    <details className="catalog-section" open aria-busy={loading || undefined}>
-      <summary>保存搜索</summary>
+    <details className="saved-search-nav" open aria-busy={loading || undefined}>
+      <summary className="collection-nav-heading">保存搜索</summary>
       {error ? (
         <p className="business-error" role="alert">
           {error}
@@ -44,21 +44,21 @@ export function SavedSearchNavigation({
         <p className="empty-hint">还没有保存搜索。</p>
       ) : null}
       {searches.length ? (
-        <ul className="collection-navigation-list">
+        <ul className="collection-navigation-list saved-search-list">
           {searches.map((search) => (
             <li key={search.id}>
-              <div className="ui-actions">
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  aria-current={selectedId === search.id ? 'page' : undefined}
-                  aria-label={`打开保存搜索 ${search.name}`}
-                  onClick={() => onOpen(search.id)}
-                >
-                  {search.name}
-                </button>
-                <time dateTime={search.updatedAt}>{shownTime(search.updatedAt)}</time>
-              </div>
+              <button
+                type="button"
+                className="collection-nav-item saved-search-item"
+                aria-current={selectedId === search.id ? 'page' : undefined}
+                aria-label={`打开保存搜索 ${search.name}`}
+                onClick={() => onOpen(search.id)}
+              >
+                <span className="collection-nav-item__label">{search.name}</span>
+                <time className="saved-search-item__time" dateTime={search.updatedAt}>
+                  {shownTime(search.updatedAt)}
+                </time>
+              </button>
             </li>
           ))}
         </ul>

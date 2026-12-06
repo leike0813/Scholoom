@@ -35,10 +35,17 @@ export function GraphRunContent({ run }: { run: Run }) {
     run.error ??
     (run.graphProgress?.kind === 'graph.failed' ? run.graphProgress.error.message : undefined);
   return (
-    <section aria-label="研究进展">
-      <strong>研究进展 · {graphStateLabel(run)}</strong>
+    <section className="agent-progress-card" aria-label="研究进展">
+      <div className="agent-progress-card__head">
+        <strong>研究进展</strong>
+        <span className="badge badge--accent">{graphStateLabel(run)}</span>
+      </div>
       {prompt !== undefined ? <p className="message-user-text">{prompt}</p> : null}
-      {failure ? <p>{failure}</p> : null}
+      {failure ? (
+        <p className="business-error" role="alert">
+          {failure}
+        </p>
+      ) : null}
       {rows.length || run.graph?.graphId === 'scholoom.literature-analysis' ? (
         <section aria-label="研究成果">
           <p>研究成果</p>
@@ -216,10 +223,11 @@ export function MessageFacts() {
   return (
     <footer className="message-facts">
       {source.role === 'user' ? (
-        <span>{source.state === 'accepted' ? '已受理' : '已采用'}</span>
+        <span className="badge">{source.state === 'accepted' ? '已受理' : '已采用'}</span>
       ) : null}
       <button
         type="button"
+        className="msg-fact-btn"
         onClick={() => void copy()}
         aria-label={source.role === 'user' ? '复制用户正文' : '复制 Agent 正文'}
       >
@@ -227,10 +235,13 @@ export function MessageFacts() {
       </button>
       {source.materials.length ? (
         <div className="message-materials">
-          <span>{source.role === 'user' ? '附加材料' : '实际使用材料'}：</span>
+          <span className="message-materials__label">
+            {source.role === 'user' ? '附加材料' : '实际使用材料'}：
+          </span>
           {source.materials.map((path, index) => (
             <button
               type="button"
+              className="msg-material-chip"
               key={source.materialFileIds?.[index] ?? path}
               disabled={!openFile}
               onClick={() => void open(path, source.materialFileIds?.[index])}

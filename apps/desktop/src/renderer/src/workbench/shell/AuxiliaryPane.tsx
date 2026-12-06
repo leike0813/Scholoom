@@ -71,6 +71,7 @@ export function AuxiliaryPane({
           role="tab"
           aria-selected={activeTab === 'files'}
           aria-controls="tab-files"
+          title="文件"
           className="auxiliary-tab"
           onClick={() => setActiveTab('files')}
         >
@@ -82,6 +83,7 @@ export function AuxiliaryPane({
           role="tab"
           aria-selected={activeTab === 'materials'}
           aria-controls="tab-materials"
+          title="材料"
           className="auxiliary-tab"
           onClick={() => setActiveTab('materials')}
         >
@@ -93,6 +95,7 @@ export function AuxiliaryPane({
           role="tab"
           aria-selected={activeTab === 'tasks'}
           aria-controls="tab-tasks"
+          title="任务"
           className="auxiliary-tab"
           onClick={() => setActiveTab('tasks')}
         >
@@ -105,6 +108,7 @@ export function AuxiliaryPane({
             role="tab"
             aria-selected={activeTab === 'library'}
             aria-controls="tab-library-details"
+            title="文献详情"
             className="auxiliary-tab"
             onClick={() => setActiveTab('library')}
           >

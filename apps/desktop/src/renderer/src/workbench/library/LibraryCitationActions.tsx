@@ -3,6 +3,7 @@ import type { LibraryInputs, LibrarySource } from '@scholoom/protocol';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { draftKey, readDraft, subscribeDraft, writeDraft } from '../drafts';
 import { Dialog } from '../shell/dialog';
+import { IconQuote } from '../shell/icons';
 
 const STYLE_LIMIT = 262144;
 const OUTPUT_LIMIT_LABEL = '256KiB';
@@ -367,11 +368,13 @@ export function LibraryCitationActions({
     <>
       <button
         type="button"
-        className="btn btn-sm"
+        className="icon-btn icon-btn--sm icon-btn--bordered"
+        title="引用与导出"
+        aria-label="引用与导出"
         disabled={!enabled || !readable || !selection.length}
         onClick={() => setOpen(true)}
       >
-        引用与导出
+        <IconQuote />
       </button>
       {open ? (
         <Dialog title="引用与导出" onClose={close}>

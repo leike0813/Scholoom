@@ -166,13 +166,24 @@ export function TaskPanel({
             disabled={busy}
             onChange={(event) => changeDraft({ note: event.target.value })}
           />
-          {error ? <p role="alert">{error}</p> : null}
-          <button type="submit" className="btn" disabled={busy}>
-            保存关联
-          </button>
-          <button type="button" className="btn" disabled={busy} onClick={() => setEntry(undefined)}>
-            取消关联
-          </button>
+          {error ? (
+            <p className="business-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <div className="ui-actions">
+            <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>
+              保存关联
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={busy}
+              onClick={() => setEntry(undefined)}
+            >
+              取消关联
+            </button>
+          </div>
         </form>
       ) : null}
     </>

@@ -3,6 +3,7 @@ import type { LibrarySource, OrganizationOutputs, OrganizationReceipt } from '@s
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { draftKey, readDraft, subscribeDraft, writeDraft } from '../drafts';
 import { Dialog } from '../shell/dialog';
+import { IconLayers } from '../shell/icons';
 import { ConfirmAction } from '../shell/menu';
 import { CollectionBrowser } from './CollectionBrowser';
 import {
@@ -462,14 +463,16 @@ export function LibraryOrganizationActions({
     <>
       <button
         type="button"
-        className="btn btn-sm"
+        className="icon-btn icon-btn--sm icon-btn--bordered"
+        title={draft?.pending ? '核查文献整理' : '整理所选文献'}
+        aria-label={draft?.pending ? '核查文献整理' : '整理所选文献'}
         disabled={!draft && !corrupt && (!selection.length || !enabled || !readable)}
         onClick={() => {
           setOpen(true);
           if (!draft && !corrupt) void prepare(true);
         }}
       >
-        {draft?.pending ? '核查文献整理' : '整理所选文献'}
+        <IconLayers />
       </button>
       {open ? (
         <Dialog title="整理所选文献" onClose={close}>

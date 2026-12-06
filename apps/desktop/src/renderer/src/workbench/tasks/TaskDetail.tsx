@@ -207,143 +207,190 @@ function ProjectTaskDetail({
 
   return (
     <section className="task-detail" aria-label="研究任务详情" aria-busy={busy}>
-      <div className="task-toolbar">
-        <button type="button" className="btn" disabled={busy} onClick={() => void load()}>
-          重读入口
-        </button>
-        <button type="button" className="btn" onClick={() => void open(entry)}>
-          编辑入口
-        </button>
-        {onAssociate ? (
-          <button type="button" className="btn" disabled={!read} onClick={() => void associate()}>
-            关联现有材料
-          </button>
+      <div className="task-detail-inner">
+        <div className="task-detail-bar">
+          <div className="task-toolbar">
+            {onAssociate ? (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={!read}
+                onClick={() => void associate()}
+              >
+                关联现有材料
+              </button>
+            ) : null}
+            <button type="button" className="btn btn-sm" onClick={() => void open(entry)}>
+              编辑入口
+            </button>
+            {onAppendContext ? (
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={!read}
+                onClick={() => void append()}
+              >
+                附加到指令
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={busy}
+              onClick={() => void load()}
+            >
+              重读入口
+            </button>
+          </div>
+        </div>
+        {busy ? (
+          <p className="empty-hint" role="status">
+            正在读取任务入口…
+          </p>
         ) : null}
-        {onAppendContext ? (
-          <button type="button" className="btn" disabled={!read} onClick={() => void append()}>
-            附加到指令
-          </button>
+        {error ? (
+          <p className="task-error" role="alert">
+            入口读取失败：{error}
+          </p>
         ) : null}
-      </div>
-      {busy ? <p role="status">正在读取任务入口…</p> : null}
-      {error ? (
-        <p className="task-error" role="alert">
-          入口读取失败：{error}
-        </p>
-      ) : null}
-      {actionError ? (
-        <p className="task-error" role="alert">
-          {actionError}
-        </p>
-      ) : null}
-      {notice ? <p role="status">{notice}</p> : null}
-      {read ? (
-        <>
-          <header className="task-heading">
-            <h2>{read.metadata.title}</h2>
-            <TaskStatusBadge status={read.metadata.status} />
-          </header>
-          <section aria-label="任务正文">
-            <h3>当前概览</h3>
-            <div className="task-body">
-              {read.content.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim() ||
-                '暂无正文。'}
-            </div>
-          </section>
-          {workItems?.length ? (
-            <nav className="task-section" aria-label="工作项导航">
-              <h3>工作项</h3>
+        {actionError ? (
+          <p className="task-error" role="alert">
+            {actionError}
+          </p>
+        ) : null}
+        {notice ? (
+          <p className="task-notice" role="status">
+            {notice}
+          </p>
+        ) : null}
+        {read ? (
+          <>
+            <article className="section-card task-hero-card">
+              <header className="task-heading">
+                <h2>{read.metadata.title}</h2>
+                <TaskStatusBadge status={read.metadata.status} />
+              </header>
+              <section aria-label="任务正文" className="task-overview">
+                <h3 className="task-kicker">当前概览</h3>
+                <div className="task-body">
+                  {read.content.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim() ||
+                    '暂无正文。'}
+                </div>
+              </section>
+            </article>
+            {workItems?.length ? (
+              <nav className="section-card task-section" aria-label="工作项导航">
+                <div className="section-card__head">
+                  <h3 className="section-card__title">工作项</h3>
+                  <span className="badge">{workItems.length} 项</span>
+                </div>
+                <ul className="task-items">
+                  {workItems.map((item) => {
+                    const plan = read.metadata.links?.find((link) => link.id === item.planLinkId);
+                    return (
+                      <li key={item.id} className="task-card-row">
+                        <div className="task-toolbar">
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            aria-pressed={workItemId === item.id}
+                            onClick={() => setWorkItemId(item.id)}
+                          >
+                            {item.title}
+                          </button>
+                          {plan ? (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => openLink(plan)}
+                            >
+                              打开计划
+                            </button>
+                          ) : null}
+                        </div>
+                        {item.dependsOn?.length ? (
+                          <p className="task-muted">
+                            依赖：
+                            {item.dependsOn.map((id) => names.get(id) ?? '未知工作项').join('、')}
+                          </p>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </nav>
+            ) : null}
+            <section className="section-card task-section" aria-label="任务关联材料">
+              <div className="section-card__head">
+                <h3 className="section-card__title">
+                  关联材料
+                  {workItemId ? ` · ${names.get(workItemId) ?? '未知工作项'}` : ''}
+                </h3>
+                {workItemId ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setWorkItemId(undefined)}
+                  >
+                    显示全部材料
+                  </button>
+                ) : null}
+              </div>
+              {!onAssociate ? <p className="task-muted">可在入口文件中维护关联材料。</p> : null}
               <ul className="task-items">
-                {workItems.map((item) => {
-                  const plan = read.metadata.links?.find((link) => link.id === item.planLinkId);
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        className="btn"
-                        aria-pressed={workItemId === item.id}
-                        onClick={() => setWorkItemId(item.id)}
-                      >
-                        {item.title}
-                      </button>
-                      {plan ? (
-                        <button type="button" className="btn" onClick={() => openLink(plan)}>
-                          打开计划
+                {(read.metadata.links ?? [])
+                  .filter(
+                    (link) =>
+                      !workItemId ||
+                      link.workItemId === workItemId ||
+                      link.id === workItems?.find((item) => item.id === workItemId)?.planLinkId,
+                  )
+                  .map((link) => (
+                    <li key={link.id} className="task-card-row">
+                      <div className="task-toolbar task-toolbar--between">
+                        <span className="badge badge--accent">{roles[link.role]}</span>
+                        <button type="button" className="btn btn-sm" onClick={() => openLink(link)}>
+                          打开{roles[link.role]}
+                          {link.target.kind === 'library-source' ? '题录' : '材料'}
                         </button>
+                      </div>
+                      <p className="task-muted task-reference">
+                        {link.target.kind === 'project-file'
+                          ? '项目材料（文件名未记录）'
+                          : link.target.kind === 'library-source'
+                            ? '文献库题录（题名未读取）'
+                            : '文献库材料（题名未读取）'}
+                      </p>
+                      {catalogs[link.id] ? (
+                        <section className="task-catalog-card" aria-label="来源题录详情">
+                          <p className="task-catalog-card__title">
+                            {catalogs[link.id]?.metadata.title}
+                          </p>
+                          <p className="task-muted task-reference">
+                            版本 {catalogs[link.id]?.version} · 更新于{' '}
+                            {catalogs[link.id]?.updatedAt}
+                          </p>
+                          <p className="task-muted">
+                            {catalogs[link.id]?.attachmentState === 'unavailable'
+                              ? '附件未取得'
+                              : '已有附件登记'}
+                          </p>
+                        </section>
                       ) : null}
-                      {item.dependsOn?.length ? (
-                        <p className="task-muted">
-                          依赖：
-                          {item.dependsOn.map((id) => names.get(id) ?? '未知工作项').join('、')}
+                      {link.note ? <p className="task-reference">{link.note}</p> : null}
+                      {linkErrors[link.id] ? (
+                        <p className="task-error" role="alert">
+                          来源打开失败：{linkErrors[link.id]}；原引用已保留。
                         </p>
                       ) : null}
                     </li>
-                  );
-                })}
+                  ))}
               </ul>
-            </nav>
-          ) : null}
-          <section className="task-section" aria-label="任务关联材料">
-            <h3>
-              关联材料
-              {workItemId ? ` · ${names.get(workItemId) ?? '未知工作项'}` : ''}
-            </h3>
-            {workItemId ? (
-              <button type="button" className="btn" onClick={() => setWorkItemId(undefined)}>
-                显示全部材料
-              </button>
-            ) : null}
-            {!onAssociate ? <p className="task-muted">可在入口文件中维护关联材料。</p> : null}
-            <ul className="task-items">
-              {(read.metadata.links ?? [])
-                .filter(
-                  (link) =>
-                    !workItemId ||
-                    link.workItemId === workItemId ||
-                    link.id === workItems?.find((item) => item.id === workItemId)?.planLinkId,
-                )
-                .map((link) => (
-                  <li key={link.id}>
-                    <div className="task-toolbar">
-                      <span className="task-muted">{roles[link.role]}</span>
-                      <button type="button" className="btn" onClick={() => openLink(link)}>
-                        打开{roles[link.role]}
-                        {link.target.kind === 'library-source' ? '题录' : '材料'}
-                      </button>
-                    </div>
-                    <p className="task-muted task-reference">
-                      {link.target.kind === 'project-file'
-                        ? '项目材料（文件名未记录）'
-                        : link.target.kind === 'library-source'
-                          ? '文献库题录（题名未读取）'
-                          : '文献库材料（题名未读取）'}
-                    </p>
-                    {catalogs[link.id] ? (
-                      <section aria-label="来源题录详情">
-                        <p>{catalogs[link.id]?.metadata.title}</p>
-                        <p className="task-muted task-reference">
-                          版本 {catalogs[link.id]?.version} · 更新于 {catalogs[link.id]?.updatedAt}
-                        </p>
-                        <p>
-                          {catalogs[link.id]?.attachmentState === 'unavailable'
-                            ? '附件未取得'
-                            : '已有附件登记'}
-                        </p>
-                      </section>
-                    ) : null}
-                    {link.note ? <p className="task-reference">{link.note}</p> : null}
-                    {linkErrors[link.id] ? (
-                      <p className="task-error" role="alert">
-                        来源打开失败：{linkErrors[link.id]}；原引用已保留。
-                      </p>
-                    ) : null}
-                  </li>
-                ))}
-            </ul>
-            {!read.metadata.links?.length ? <p className="task-muted">尚未关联材料。</p> : null}
-          </section>
-        </>
-      ) : null}
+              {!read.metadata.links?.length ? <p className="task-muted">尚未关联材料。</p> : null}
+            </section>
+          </>
+        ) : null}
+      </div>
     </section>
   );
 }

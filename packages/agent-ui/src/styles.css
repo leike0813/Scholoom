@@ -1,15 +1,15 @@
 :where(.scholoom-agent-panel) {
   color-scheme: light dark;
-  --agent-background: var(--bg, light-dark(#fff, #202124));
-  --agent-surface: var(--surface, light-dark(#f0f1f3, #292b2f));
-  --agent-border: var(--border, light-dark(#878a92, #686b73));
-  --agent-text: var(--text-primary, light-dark(#222428, #f3f3f4));
-  --agent-muted: var(--text-secondary, light-dark(#5b5e65, #b8bac3));
-  --agent-accent: var(--accent, light-dark(#254ea9, #a4bdff));
-  --agent-radius: var(--radius, 0.5rem);
-  --agent-gap: calc(var(--space-unit, 0.25rem) * 2);
-  --agent-padding: calc(var(--agent-gap) * 1.5);
-  --agent-error: var(--status-err, light-dark(#9c2822, #ffaaa3));
+  --agent-background: var(--bg, light-dark(#ffffff, #0b1020));
+  --agent-surface: var(--surface, light-dark(#f4f6fa, #131b2f));
+  --agent-border: var(--border, light-dark(#d2dce8, #293653));
+  --agent-text: var(--text-primary, light-dark(#0f172a, #f8fafc));
+  --agent-muted: var(--text-secondary, light-dark(#334155, #cbd5e1));
+  --agent-accent: var(--accent, light-dark(#1d4ed8, #60a5fa));
+  --agent-radius: var(--radius-sm, 4px);
+  --agent-gap: calc(var(--space-unit, 0.25rem) * 1.5);
+  --agent-padding: calc(var(--space-unit, 0.25rem) * 2.5);
+  --agent-error: var(--status-error, light-dark(#be123c, #fb7185));
   --agent-ui-font: var(--font-ui, system-ui, sans-serif);
 
   display: flex;
@@ -45,19 +45,48 @@
   }
 
   .thread-msg--user {
+    max-inline-size: min(85%, 62ch);
     align-self: flex-end;
     padding: var(--agent-gap) var(--agent-padding);
-    background: var(--agent-surface);
+    background: var(--user-msg-bg, var(--agent-surface));
+    border: 1px solid var(--user-msg-border, var(--agent-border));
+    border-inline-start: 2px solid var(--agent-accent);
     border-radius: var(--agent-radius);
   }
 
   .turn-separator {
-    width: 100%;
+    width: min(100%, 760px);
+    margin-inline: auto;
     display: flex;
     align-items: center;
     gap: var(--agent-gap);
     color: var(--agent-muted);
     font-size: var(--font-size-meta, 0.875rem);
+  }
+  .turn-separator:empty {
+    gap: 0;
+  }
+
+  .thread-msg--assistant {
+    min-inline-size: 0;
+    inline-size: min(100%, 760px);
+    margin-inline: auto;
+  }
+
+  .agent-results {
+    margin-block-start: var(--agent-padding);
+    padding-block-start: var(--agent-gap);
+    border-block-start: 1px solid var(--agent-border);
+  }
+
+  .agent-results > h3 {
+    margin: 0;
+    color: var(--agent-muted);
+    font: 600 var(--font-size-meta, 0.875rem) var(--agent-ui-font);
+  }
+
+  .agent-progress p[role="alert"] {
+    color: var(--agent-error);
   }
 
   .turn-separator::before,
@@ -88,6 +117,33 @@
     font: inherit;
   }
 
+  .dock-tool-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--agent-gap);
+    width: 100%;
+    min-width: 0;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border-soft, var(--agent-border));
+    flex: none;
+  }
+
+  .dock-expand-hint {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: var(--radius-xs, 2px);
+    color: var(--agent-accent);
+    flex: none;
+  }
+  .dock-expand-hint svg {
+    width: 12px;
+    height: 12px;
+  }
+
   .dock-agent-msg {
     flex: 1;
     min-height: 0;
@@ -95,6 +151,7 @@
     flex-direction: column;
     justify-content: end;
     overflow: hidden;
+    position: relative;
   }
 
   .dock-agent-msg__tail {
@@ -106,8 +163,15 @@
     display: flex;
     align-items: center;
     gap: var(--agent-gap);
+    min-width: 0;
     color: var(--agent-muted);
     font-size: var(--font-size-meta, 0.875rem);
+  }
+  .tool-line__text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .tool-line__state {
@@ -177,6 +241,7 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: end;
+    align-items: center;
     gap: var(--agent-gap);
   }
 
@@ -195,9 +260,10 @@
   }
 
   .send-btn {
-    min-width: var(--control-height-sm, 2rem);
+    min-width: var(--control-height-sm, 1.5rem);
     background: var(--action-primary-bg, var(--agent-accent));
-    color: var(--action-primary-fg, var(--agent-background));
+    color: var(--action-primary-text, var(--agent-background));
+    border-color: transparent;
   }
 
   .send-btn svg {

@@ -153,7 +153,7 @@ function GraphProgress({ run }: { run: Run }) {
   const [page, setPage] = useState(0);
   const currentPage = Math.min(page, Math.max(0, Math.ceil(rows.length / 25) - 1));
   return (
-    <section aria-label="研究进展">
+    <section className="agent-progress" aria-label="研究进展">
       <strong>研究进展 · {graphStateLabel(run)}</strong>
       {prompt ? <p>{prompt}</p> : null}
       {failure ? <p role="alert">{failure}</p> : null}
@@ -247,7 +247,8 @@ function TranscriptMessage() {
               />
               {Details ? <Details /> : null}
               {artifacts.length ? (
-                <section aria-label="本轮成果">
+                <section className="agent-results" aria-label="本轮成果">
+                  <h3>本轮成果</h3>
                   {artifacts.map((artifact) => (
                     <ResultCard
                       key={artifact.fileId ?? artifact.path}
@@ -267,8 +268,10 @@ function TranscriptMessage() {
 
 function CompactPreview({ binding, components, expand }: AgentPanelProps) {
   const summaryId = useId();
-  const graph =
-    binding.run?.graph && binding.run.sessionId === binding.sessionId ? binding.run : undefined;
+  const run = binding.run?.sessionId === binding.sessionId ? binding.run : undefined;
+  const graph = run?.graph ? run : undefined;
+  let turnId = run?.id;
+  let instruction: Message | undefined;
   let tool: Message | undefined;
   let reply: Message | undefined;
   if (!graph)
@@ -276,30 +279,92 @@ function CompactPreview({ binding, components, expand }: AgentPanelProps) {
       const message = binding.messages[index];
       if (!message || message.origin === 'agent' || message.sessionId !== binding.sessionId)
         continue;
+      if (message.role === 'user') {
+        instruction = message;
+        break;
+      }
+      const messageRun = message.runId ?? message.tool?.runId;
+      turnId ??= messageRun;
+      if (messageRun && turnId !== messageRun) continue;
       if (!tool && message.role === 'tool') tool = message;
       if (!reply && message.role === 'assistant' && message.text.trim()) reply = message;
     }
   const name = tool?.tool?.name ?? '项目工具';
+  const expandHint = expand ? (
+    <span className="dock-expand-hint" aria-hidden="true">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M9.5 2.5h4v4M13.5 2.5 8.8 7.2M6.5 13.5h-4v-4M2.5 13.5l4.7-4.7" />
+      </svg>
+    </span>
+  ) : null;
   const content = graph ? (
     <>
-      <span className="tool-line">
-        科研流程 · {graphStateLabel(graph)} · 已记录成果及操作 {graphResults(graph).length} 项
-      </span>
-      <span className="dock-agent-msg__tail" id={summaryId}>
-        {graphPrompt(graph) ?? graph.error}
+      <div className="dock-tool-bar">
+        <span className="tool-line">
+          <span className="dot dot--run" aria-hidden="true" />
+          <span className="tool-line__text">
+            科研流程 · {graphStateLabel(graph)} · 已记录成果及操作 {graphResults(graph).length} 项
+          </span>
+        </span>
+        {expandHint}
+      </div>
+      <span className="dock-agent-msg">
+        <span className="dock-agent-msg__tail" id={summaryId}>
+          {graphPrompt(graph) ??
+            graph.error ??
+            (graph.graphProgress?.kind === 'graph.failed'
+              ? graph.graphProgress.error.message
+              : null)}
+        </span>
       </span>
     </>
   ) : (
     <>
-      {tool ? <ToolLine name={components?.toolLabel?.(name) ?? name} state={tool.state} /> : null}
-      {reply ? (
+      <div className="dock-tool-bar">
+        {tool ? (
+          <ToolLine name={components?.toolLabel?.(name) ?? name} state={tool.state} />
+        ) : (
+          <span className="tool-line">
+            <span
+              className={
+                run?.error
+                  ? 'dot dot--err'
+                  : run && ['queued', 'running', 'cancelling'].includes(run.state)
+                    ? 'dot dot--run'
+                    : 'dot dot--idle'
+              }
+              aria-hidden="true"
+            />
+            <span className="tool-line__text">
+              {run
+                ? graphStateLabel(run)
+                : reply
+                  ? '最新回复'
+                  : instruction
+                    ? '指令已记录'
+                    : '会话预览'}
+            </span>
+          </span>
+        )}
+        {expandHint}
+      </div>
+      {run?.error || reply ? (
         <span className="dock-agent-msg">
-          <span className="dock-agent-msg__tail">{reply.text}</span>
+          <span className="dock-agent-msg__tail">{run?.error ?? reply?.text}</span>
         </span>
-      ) : null}
-      {!tool && !reply ? (
-        <span className="empty-hint">暂无会话进展{expand ? '，点击展开完整会话' : ''}</span>
-      ) : null}
+      ) : (
+        <span className="empty-hint">
+          {run ? graphStateLabel(run) : instruction ? '指令已记录' : '暂无会话进展'}
+        </span>
+      )}
     </>
   );
   return expand ? (
@@ -368,7 +433,8 @@ function Composer({ binding, mode, inputRef, beforeInput, composerControls }: Ag
         type="submit"
         className="send-btn"
         aria-label="发送指令"
-        title="发送指令"
+        title="发送指令（Ctrl / ⌘ + Enter）"
+        aria-keyshortcuts="Control+Enter Meta+Enter"
         disabled={!action || pending}
       >
         <svg

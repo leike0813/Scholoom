@@ -24,6 +24,7 @@ import { ArtifactAnnotation } from './ArtifactAnnotation';
 import { useContextContribution } from './context-contributions';
 import { prepareReadingRecord, ReadingRecordsPanel } from './ReadingRecordsPanel';
 import { type ReadingRecordAdapter, sameResourceRef } from './resource-controller';
+import { IconBookmark, IconHighlight, IconPaperclip } from './shell/icons';
 
 const messageOf = (reason: unknown) =>
   reason instanceof Error ? reason.message : 'PDF读取未完成。';
@@ -443,35 +444,23 @@ export function PdfReader({
   }
   return (
     <section className="pdf-reader" aria-label={ariaLabel ?? `PDF 阅读 ${resource.name}`}>
-      {error ? (
-        <p className="business-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {!active ? <p className="empty-hint">当前资源不可读取。</p> : null}
-      <div className="pdf-viewer">
-        {url && active ? (
-          <PdfViewport key={url} config={config} onReady={ready} />
-        ) : (
-          <p className="empty-hint">
-            {error ? '原材料暂不能定位，已存记录仍可核查。' : '正在读取 PDF…'}
-          </p>
-        )}
-      </div>
       {context.available || (recordAdapter && resource.capabilities.readingRecords) ? (
         <div className="file-view-controls">
+          <span className="reader-toolbar-meta mono">第 {page} 页</span>
           {context.available
             ? [...annotationPages].map(([pageIndex, item]) => (
                 <Fragment key={`${resourceKey}:${pageIndex}`}>
                   <button
                     type="button"
-                    className="btn"
+                    className="icon-btn icon-btn--sm icon-btn--bordered"
+                    title={`附加第 ${pageIndex + 1} 页选区`}
+                    aria-label={`附加第 ${pageIndex + 1} 页选区`}
                     disabled={!item || !selectionValid}
                     onClick={() => {
                       if (item) context.appendContextItem({ ...item, itemId: crypto.randomUUID() });
                     }}
                   >
-                    附加第 {pageIndex + 1} 页选区
+                    <IconPaperclip />
                   </button>
                   <ArtifactAnnotation item={item} disabled={!selectionValid} />
                 </Fragment>
@@ -482,18 +471,22 @@ export function PdfReader({
             <>
               <button
                 type="button"
-                className="btn"
+                className="icon-btn icon-btn--sm icon-btn--bordered"
+                title={`标记第 ${page} 页书签`}
+                aria-label={`标记第 ${page} 页书签`}
                 disabled={!active || !recordWrite || !url || unavailable}
                 onClick={() =>
                   prepare({ kind: 'bookmark', quote: '', location: { pageIndex: page - 1 } })
                 }
               >
-                标记第 {page} 页书签
+                <IconBookmark />
               </button>
               {selections.map((selection) => (
                 <button
                   type="button"
-                  className="btn"
+                  className="icon-btn icon-btn--sm icon-btn--bordered"
+                  title={`保留第 ${selection.pageIndex + 1} 页选区`}
+                  aria-label={`保留第 ${selection.pageIndex + 1} 页选区`}
                   key={selection.pageIndex}
                   disabled={!active || !recordWrite || unavailable}
                   onClick={() =>
@@ -504,27 +497,44 @@ export function PdfReader({
                     })
                   }
                 >
-                  保留第 {selection.pageIndex + 1} 页选区
+                  <IconHighlight />
                 </button>
               ))}
             </>
           ) : null}
         </div>
       ) : null}
-      {recordAdapter && resource.capabilities.readingRecords ? (
-        <details className="pdf-records" open>
-          <summary>共同阅读记录</summary>
-          <ReadingRecordsPanel
-            adapter={recordAdapter}
-            enabled={enabled}
-            materialAvailable={!unavailable && resource.capabilities.read}
-            onRecords={setRecords}
-            onLocate={(record) => {
-              void locate(record);
-            }}
-          />
-        </details>
+      {error ? (
+        <p className="business-error" role="alert">
+          {error}
+        </p>
       ) : null}
+      {!active ? <p className="empty-hint">当前资源不可读取。</p> : null}
+      <div className="reader-body">
+        <div className="pdf-viewer">
+          {url && active ? (
+            <PdfViewport key={url} config={config} onReady={ready} />
+          ) : (
+            <p className="empty-hint">
+              {error ? '原材料暂不能定位，已存记录仍可核查。' : '正在读取 PDF…'}
+            </p>
+          )}
+        </div>
+        {recordAdapter && resource.capabilities.readingRecords ? (
+          <details className="pdf-records" open>
+            <summary>共同阅读记录</summary>
+            <ReadingRecordsPanel
+              adapter={recordAdapter}
+              enabled={enabled}
+              materialAvailable={!unavailable && resource.capabilities.read}
+              onRecords={setRecords}
+              onLocate={(record) => {
+                void locate(record);
+              }}
+            />
+          </details>
+        ) : null}
+      </div>
     </section>
   );
 }

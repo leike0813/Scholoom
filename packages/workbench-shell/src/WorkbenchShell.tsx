@@ -102,9 +102,9 @@ export function WorkbenchShell<T extends WorkbenchTab>({
 }: WorkbenchShellProps<T>) {
   const root = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<{ layout: TabLayout<T>; trigger: HTMLElement } | null>(null);
-  const leftSidebar = useSidebar(260);
-  const rightSidebar = useSidebar(300);
-  const [dockHeight, setDockHeight] = useState(180);
+  const leftSidebar = useSidebar(216);
+  const rightSidebar = useSidebar(268);
+  const [dockHeight, setDockHeight] = useState(144);
   const wasExpanded = useRef(false);
   const expanded = dock?.expanded ?? false;
   const { initialFocus, trigger } = dock ?? {};
@@ -217,12 +217,12 @@ export function WorkbenchShell<T extends WorkbenchTab>({
             className="pane-handle--left"
             varName="--pane-left-w"
             value={leftSidebar.width}
-            defaultValue={260}
-            min={220}
-            max={360}
+            defaultValue={216}
+            min={180}
+            max={320}
             sign={1}
             reserve={() =>
-              right ? (rightSidebar.controls.collapsed ? 48 : rightSidebar.width) + 490 : 485
+              right ? (rightSidebar.controls.collapsed ? 40 : rightSidebar.width) + 410 : 405
             }
             onChange={leftSidebar.setWidth}
           />
@@ -251,10 +251,11 @@ export function WorkbenchShell<T extends WorkbenchTab>({
               orientation="horizontal"
               varName="--dock-h"
               value={dockHeight}
-              defaultValue={180}
+              defaultValue={144}
               min={120}
-              max={320}
+              max={300}
               sign={-1}
+              reserve={() => 185}
               onChange={setDockHeight}
             />
           ) : null}
@@ -271,12 +272,12 @@ export function WorkbenchShell<T extends WorkbenchTab>({
             className="pane-handle--right"
             varName="--pane-right-w"
             value={rightSidebar.width}
-            defaultValue={300}
-            min={260}
-            max={420}
+            defaultValue={268}
+            min={220}
+            max={380}
             sign={-1}
             reserve={() =>
-              left ? (leftSidebar.controls.collapsed ? 48 : leftSidebar.width) + 490 : 485
+              left ? (leftSidebar.controls.collapsed ? 40 : leftSidebar.width) + 410 : 405
             }
             onChange={rightSidebar.setWidth}
           />

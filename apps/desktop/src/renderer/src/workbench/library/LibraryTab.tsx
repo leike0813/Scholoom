@@ -707,29 +707,103 @@ function LibraryContents({
           </p>
         ))}
 
-      <div className="ui-actions">
-        <button
-          className={!fulltextMode ? 'btn btn-sm btn-primary' : 'btn btn-sm'}
-          type="button"
-          aria-pressed={!fulltextMode}
-          onClick={() => {
-            setFulltextMode(false);
-            writeDraft(draftKey(scope, 'search-mode'), 'catalog');
-          }}
-        >
-          题录查找
-        </button>
-        <button
-          className={fulltextMode ? 'btn btn-sm btn-primary' : 'btn btn-sm'}
-          type="button"
-          aria-pressed={fulltextMode}
-          onClick={() => {
-            setFulltextMode(true);
-            writeDraft(draftKey(scope, 'search-mode'), 'fulltext');
-          }}
-        >
-          正文查找
-        </button>
+      <div className="library-top-bar">
+        <div className="library-mode-bar">
+          <div className="segmented">
+            <button
+              className="btn btn-sm"
+              type="button"
+              aria-pressed={!fulltextMode}
+              onClick={() => {
+                setFulltextMode(false);
+                writeDraft(draftKey(scope, 'search-mode'), 'catalog');
+              }}
+            >
+              题录查找
+            </button>
+            <button
+              className="btn btn-sm"
+              type="button"
+              aria-pressed={fulltextMode}
+              onClick={() => {
+                setFulltextMode(true);
+                writeDraft(draftKey(scope, 'search-mode'), 'fulltext');
+              }}
+            >
+              正文查找
+            </button>
+          </div>
+        </div>
+        {!fulltextMode ? (
+          <LibraryToolbar
+            structured={!!applied || !!locatedId}
+            query={query}
+            onQueryChange={(value) => {
+              setQuery(value);
+              setOffsets([0]);
+            }}
+            collectionId={collectionFilter}
+            collections={collections}
+            onCollectionChange={(value) => {
+              setCollectionFilter(value);
+              setOffsets([0]);
+            }}
+            tag={tagFilter}
+            onTagChange={(value) => {
+              setTagFilter(value);
+              setOffsets([0]);
+            }}
+            currentPage={locatedId ? 1 : offsets.length}
+            hasNext={!locatedId && listRead.value?.nextOffset !== undefined}
+            onPrevious={() => {
+              if (!locatedId) setOffsets((current) => current.slice(0, -1));
+            }}
+            onNext={() => {
+              if (locatedId) return;
+              const next = listRead.value?.nextOffset;
+              if (next !== undefined) setOffsets((current) => [...current, next]);
+            }}
+            onNewEntry={() => {
+              setManagementOpen(true);
+              if (management.current) management.current.hidden = false;
+              if (manualForm.current) manualForm.current.open = true;
+              titleInput.current?.focus();
+            }}
+            citationActions={
+              <>
+                <LibraryCitationActions
+                  client={client}
+                  scope={scope}
+                  libraryId={status.value.id}
+                  selection={catalogSelection.items.map((item) => ({
+                    sourceId: item.sourceId,
+                    revision: item.observedRevision,
+                  }))}
+                  sources={sources}
+                  enabled={enabled}
+                  readable={readable}
+                  writable={writable}
+                  onChanged={refresh}
+                />
+                <LibraryOrganizationActions
+                  client={client}
+                  scope={scope}
+                  libraryId={status.value.id}
+                  selection={catalogSelection.items}
+                  sources={sources}
+                  enabled={enabled}
+                  readable={readable}
+                  writable={writable}
+                  onChanged={refresh}
+                />
+              </>
+            }
+            managementId={managementId}
+            managementOpen={managementOpen}
+            onToggleManagement={() => setManagementOpen((open) => !open)}
+            readable={readable}
+          />
+        ) : null}
       </div>
       {fulltextMode ? (
         <FulltextSearch
@@ -745,269 +819,207 @@ function LibraryContents({
         />
       ) : null}
       <div className="library-catalog-view" hidden={fulltextMode}>
-        <LibraryToolbar
-          structured={!!applied || !!locatedId}
-          query={query}
-          onQueryChange={(value) => {
-            setQuery(value);
-            setOffsets([0]);
-          }}
-          collectionId={collectionFilter}
-          collections={collections}
-          onCollectionChange={(value) => {
-            setCollectionFilter(value);
-            setOffsets([0]);
-          }}
-          tag={tagFilter}
-          onTagChange={(value) => {
-            setTagFilter(value);
-            setOffsets([0]);
-          }}
-          currentPage={locatedId ? 1 : offsets.length}
-          hasNext={!locatedId && listRead.value?.nextOffset !== undefined}
-          onPrevious={() => {
-            if (!locatedId) setOffsets((current) => current.slice(0, -1));
-          }}
-          onNext={() => {
-            if (locatedId) return;
-            const next = listRead.value?.nextOffset;
-            if (next !== undefined) setOffsets((current) => [...current, next]);
-          }}
-          onNewEntry={() => {
-            setManagementOpen(true);
-            if (management.current) management.current.hidden = false;
-            if (manualForm.current) manualForm.current.open = true;
-            titleInput.current?.focus();
-          }}
-          citationActions={
-            <>
-              <LibraryCitationActions
-                client={client}
-                scope={scope}
-                libraryId={status.value.id}
-                selection={catalogSelection.items.map((item) => ({
-                  sourceId: item.sourceId,
-                  revision: item.observedRevision,
-                }))}
-                sources={sources}
-                enabled={enabled}
-                readable={readable}
-                writable={writable}
-                onChanged={refresh}
+        <div className="library-utility-strip">
+          <section aria-label="题录搜索" className="catalog-search">
+            <div className="library-utility-triggers">
+              <button
+                type="button"
+                className="library-pill-trigger"
+                aria-expanded={advancedOpen}
+                onClick={() => {
+                  if (
+                    !advancedOpen &&
+                    !applied &&
+                    !searchDraft.where &&
+                    !searchDraft.quickText &&
+                    !searchDraft.sort
+                  ) {
+                    const conditions: NonNullable<CatalogQuery['where']>[] = [];
+                    if (collectionFilter)
+                      conditions.push({
+                        field: 'collectionId',
+                        operator: 'has',
+                        value: collectionFilter,
+                      });
+                    if (tagFilter.trim())
+                      conditions.push({ field: 'tag', operator: 'has', value: tagFilter.trim() });
+                    setSearchDraft({
+                      version: 1,
+                      ...(activeQuery ? { quickText: activeQuery } : {}),
+                      ...(conditions.length ? { where: { kind: 'all', conditions } } : {}),
+                    });
+                  }
+                  setAdvancedOpen((value) => !value);
+                }}
+              >
+                高级搜索
+              </button>
+              {applied ? (
+                <button
+                  type="button"
+                  className="library-pill-trigger library-pill-trigger--active"
+                  onClick={() => {
+                    searchEdit.current++;
+                    setApplied(undefined);
+                    setSaved(undefined);
+                    setOffsets([0]);
+                    setQuery('');
+                    setCollectionFilter('');
+                    setTagFilter('');
+                  }}
+                >
+                  清除高级条件
+                </button>
+              ) : null}
+            </div>
+            {confirmUnfiled ? (
+              <ConfirmAction
+                description="应用未分类预设将替换尚未应用的查询条件。"
+                confirmLabel="应用未分类预设"
+                busy={false}
+                onConfirm={applyUnfiled}
+                onCancel={() => setConfirmUnfiled(false)}
               />
-              <LibraryOrganizationActions
-                client={client}
-                scope={scope}
-                libraryId={status.value.id}
-                selection={catalogSelection.items}
-                sources={sources}
-                enabled={enabled}
-                readable={readable}
-                writable={writable}
-                onChanged={refresh}
+            ) : null}
+            <div className="library-drawer-panel" hidden={!advancedOpen}>
+              <p className="empty-hint">仅查询题录字段及登记状态，不检索正文。</p>
+              <CatalogSearchEditor
+                value={searchDraft}
+                onChange={(value) => {
+                  searchEdit.current++;
+                  setSearchDraft(value);
+                }}
+                onApply={applyDefinition}
+                collections={collections}
+                disabled={!readable}
+                error={searchError}
               />
-            </>
-          }
-          managementId={managementId}
-          managementOpen={managementOpen}
-          onToggleManagement={() => setManagementOpen((open) => !open)}
-          readable={readable}
-        />
+              <div className="ui-form">
+                <label>
+                  搜索名称
+                  <input
+                    aria-label="搜索名称"
+                    value={searchName}
+                    maxLength={200}
+                    onChange={(event) => {
+                      searchEdit.current++;
+                      setSearchName(event.target.value);
+                    }}
+                  />
+                </label>
+              </div>
+              <div className="ui-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={!status.value.write || searchBusy || !!pendingSearch}
+                  onClick={() => void submitSearch(false, true)}
+                >
+                  保存为新搜索
+                </button>
+                {saved ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={!status.value.write || searchBusy || !!pendingSearch}
+                      onClick={() => void submitSearch()}
+                    >
+                      保存搜索更正
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={!status.value.write || searchBusy || !!pendingSearch}
+                      onClick={() => setConfirmDeleteSearch(true)}
+                    >
+                      删除保存搜索
+                    </button>
+                  </>
+                ) : null}
+                {pendingSearch ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={searchBusy}
+                    onClick={() => void checkSearch()}
+                  >
+                    核查搜索保存结果
+                  </button>
+                ) : null}
+              </div>
+              {!status.value.write ? (
+                <p className="empty-hint">可查询题录；保存搜索需授权库写入。</p>
+              ) : null}
+              {pendingSearch ? <p role="status">搜索操作等待核查，保留原请求及输入。</p> : null}
+              {searchNotice ? <p role="status">{searchNotice}</p> : null}
+              {confirmDeleteSearch ? (
+                <ConfirmAction
+                  description="只移除这个保存搜索，不删除任何文献或材料。"
+                  confirmLabel="确认删除保存搜索"
+                  busy={searchBusy}
+                  onConfirm={() => submitSearch(true)}
+                  onCancel={() => setConfirmDeleteSearch(false)}
+                />
+              ) : null}
+            </div>
+          </section>
 
-        <TrashSection
-          client={client}
-          libraryId={status.value.id}
-          readable={readable}
-          writable={writable}
-          tick={revision}
-        />
-
-        <details className="library-management">
-          <summary>独立笔记</summary>
-          <ReadingSection
+          <TrashSection
             client={client}
             libraryId={status.value.id}
-            sourceId={null}
-            enabled={enabled}
             readable={readable}
             writable={writable}
             tick={revision}
-            onOpenNote={onOpenNote}
           />
-        </details>
 
-        <details
-          className="library-management"
-          onToggle={(event) => setIndependentAttachmentsOpen(event.currentTarget.open)}
-        >
-          <summary>独立附件</summary>
-          {independentAttachmentsOpen && !fulltextMode ? (
-            <AttachmentsPanel
-              client={client}
-              libraryId={status.value.id}
-              enabled={enabled}
-              readable={readable}
-              writable={writable}
-              sourceId={null}
-              tick={revision}
-              onBatch={applyBatch}
-              onOpenResource={onOpenResource}
-              trackDownload={trackDownload}
-            />
-          ) : null}
-        </details>
+          <details className="library-utility-drawer">
+            <summary>独立笔记</summary>
+            <div className="library-drawer-panel">
+              <ReadingSection
+                client={client}
+                libraryId={status.value.id}
+                sourceId={null}
+                enabled={enabled}
+                readable={readable}
+                writable={writable}
+                tick={revision}
+                onOpenNote={onOpenNote}
+              />
+            </div>
+          </details>
+
+          <details
+            className="library-utility-drawer"
+            onToggle={(event) => setIndependentAttachmentsOpen(event.currentTarget.open)}
+          >
+            <summary>独立附件</summary>
+            {independentAttachmentsOpen && !fulltextMode ? (
+              <div className="library-drawer-panel">
+                <AttachmentsPanel
+                  client={client}
+                  libraryId={status.value.id}
+                  enabled={enabled}
+                  readable={readable}
+                  writable={writable}
+                  sourceId={null}
+                  tick={revision}
+                  onBatch={applyBatch}
+                  onOpenResource={onOpenResource}
+                  trackDownload={trackDownload}
+                />
+              </div>
+            ) : null}
+          </details>
+        </div>
 
         {batch ? (
-          <p role="status" aria-label="批次进度">
+          <p className="library-batch-banner" role="status" aria-label="批次进度">
             {BATCH_STATE[batch.state]} · 已处理 {batch.processed}/{batch.total} · 失败{' '}
             {batch.failed}
             {batch.error ? ` · 中断原因 ${batch.error.message}` : ''}
           </p>
         ) : null}
-        <section aria-label="题录搜索" className="catalog-section catalog-search">
-          <div className="ui-actions">
-            <button
-              type="button"
-              className="btn btn-sm"
-              aria-expanded={advancedOpen}
-              onClick={() => {
-                if (
-                  !advancedOpen &&
-                  !applied &&
-                  !searchDraft.where &&
-                  !searchDraft.quickText &&
-                  !searchDraft.sort
-                ) {
-                  const conditions: NonNullable<CatalogQuery['where']>[] = [];
-                  if (collectionFilter)
-                    conditions.push({
-                      field: 'collectionId',
-                      operator: 'has',
-                      value: collectionFilter,
-                    });
-                  if (tagFilter.trim())
-                    conditions.push({ field: 'tag', operator: 'has', value: tagFilter.trim() });
-                  setSearchDraft({
-                    version: 1,
-                    ...(activeQuery ? { quickText: activeQuery } : {}),
-                    ...(conditions.length ? { where: { kind: 'all', conditions } } : {}),
-                  });
-                }
-                setAdvancedOpen((value) => !value);
-              }}
-            >
-              高级搜索
-            </button>
-            {applied ? (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => {
-                  searchEdit.current++;
-                  setApplied(undefined);
-                  setSaved(undefined);
-                  setOffsets([0]);
-                  setQuery('');
-                  setCollectionFilter('');
-                  setTagFilter('');
-                }}
-              >
-                清除高级条件
-              </button>
-            ) : null}
-          </div>
-          {confirmUnfiled ? (
-            <ConfirmAction
-              description="应用未分类预设将替换尚未应用的查询条件。"
-              confirmLabel="应用未分类预设"
-              busy={false}
-              onConfirm={applyUnfiled}
-              onCancel={() => setConfirmUnfiled(false)}
-            />
-          ) : null}
-          <div hidden={!advancedOpen}>
-            <p className="empty-hint">仅查询题录字段及登记状态，不检索正文。</p>
-            <CatalogSearchEditor
-              value={searchDraft}
-              onChange={(value) => {
-                searchEdit.current++;
-                setSearchDraft(value);
-              }}
-              onApply={applyDefinition}
-              collections={collections}
-              disabled={!readable}
-              error={searchError}
-            />
-            <div className="ui-form">
-              <label>
-                搜索名称
-                <input
-                  aria-label="搜索名称"
-                  value={searchName}
-                  maxLength={200}
-                  onChange={(event) => {
-                    searchEdit.current++;
-                    setSearchName(event.target.value);
-                  }}
-                />
-              </label>
-            </div>
-            <div className="ui-actions">
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={!status.value.write || searchBusy || !!pendingSearch}
-                onClick={() => void submitSearch(false, true)}
-              >
-                保存为新搜索
-              </button>
-              {saved ? (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={!status.value.write || searchBusy || !!pendingSearch}
-                    onClick={() => void submitSearch()}
-                  >
-                    保存搜索更正
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={!status.value.write || searchBusy || !!pendingSearch}
-                    onClick={() => setConfirmDeleteSearch(true)}
-                  >
-                    删除保存搜索
-                  </button>
-                </>
-              ) : null}
-              {pendingSearch ? (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={searchBusy}
-                  onClick={() => void checkSearch()}
-                >
-                  核查搜索保存结果
-                </button>
-              ) : null}
-            </div>
-            {!status.value.write ? (
-              <p className="empty-hint">可查询题录；保存搜索需授权库写入。</p>
-            ) : null}
-            {pendingSearch ? <p role="status">搜索操作等待核查，保留原请求及输入。</p> : null}
-            {searchNotice ? <p role="status">{searchNotice}</p> : null}
-            {confirmDeleteSearch ? (
-              <ConfirmAction
-                description="只移除这个保存搜索，不删除任何文献或材料。"
-                confirmLabel="确认删除保存搜索"
-                busy={searchBusy}
-                onConfirm={() => submitSearch(true)}
-                onCancel={() => setConfirmDeleteSearch(false)}
-              />
-            ) : null}
-          </div>
-        </section>
         {restored ? (
           <p role="status" aria-label="恢复结果">
             {restored}

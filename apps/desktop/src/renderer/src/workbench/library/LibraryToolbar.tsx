@@ -1,6 +1,7 @@
 import { CatalogLookup } from '@scholoom/library-ui/workbench';
 import type { LibraryCollection } from '@scholoom/protocol';
 import type { ReactNode } from 'react';
+import { IconPlus, IconTune } from '../shell/icons';
 
 interface LibraryToolbarProps {
   query: string;
@@ -68,22 +69,24 @@ export function LibraryToolbar(props: LibraryToolbarProps) {
     >
       <button
         type="button"
-        className="btn btn-sm"
+        className="icon-btn icon-btn--sm icon-btn--bordered"
+        title="文献库管理"
         aria-label="文献库管理"
         aria-expanded={props.managementOpen}
         aria-controls={props.managementId}
         onClick={props.onToggleManagement}
       >
-        文献库管理
+        <IconTune />
       </button>
       {props.citationActions}
       <button
         type="button"
-        className="btn btn-sm btn-primary"
+        className="icon-btn icon-btn--sm icon-btn--primary"
+        title="新建题录"
         aria-label="新建题录"
         onClick={props.onNewEntry}
       >
-        + 新建题录
+        <IconPlus />
       </button>
     </CatalogLookup>
   );

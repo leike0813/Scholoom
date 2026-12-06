@@ -173,7 +173,25 @@ export function ActivityPane({
   return (
     <aside className="side side--left" aria-label="会话与导航">
       <div className="side__header">
-        <h1 className="brand">Scholoom</h1>
+        <div className="brand-wrap">
+          <svg className="brand-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+            <rect
+              x="2"
+              y="2"
+              width="24"
+              height="24"
+              rx="4"
+              fill="var(--accent-soft)"
+              stroke="var(--accent)"
+              strokeWidth="1.5"
+            />
+            <path
+              d="M9 10.5C9 9.12 10.12 8 11.5 8H19V11.2H12.4C11.9 11.2 11.6 11.5 11.6 11.9C11.6 12.3 11.9 12.6 12.4 12.6H16.5C18.2 12.6 19.3 13.7 19.3 15.4C19.3 17.5 17.8 19 15.6 19H8.8V15.8H15.2C15.8 15.8 16.1 15.5 16.1 15.1C16.1 14.7 15.8 14.4 15.2 14.4H11.5C9.9 14.4 9 13.1 9 10.5Z"
+              fill="var(--accent)"
+            />
+          </svg>
+          <h1 className="brand">Scholoom</h1>
+        </div>
         <div className="side__header-actions">
           <button
             type="button"
@@ -207,7 +225,10 @@ export function ActivityPane({
           disabled={!openSessionSearch}
         >
           <IconSearch />
-          查找会话
+          <span className="side-nav__label">查找会话</span>
+          <span className="kbd" aria-hidden="true">
+            Ctrl K
+          </span>
         </button>
         <button
           type="button"
@@ -216,7 +237,7 @@ export function ActivityPane({
           disabled={!openProjectOnboarding}
         >
           <IconFolder />
-          添加项目
+          <span className="side-nav__label">添加项目</span>
         </button>
         <button
           type="button"
@@ -225,7 +246,7 @@ export function ActivityPane({
           disabled={!openLibrary}
         >
           <IconLibrary />
-          文献库
+          <span className="side-nav__label">文献库</span>
         </button>
         <button
           type="button"
@@ -234,7 +255,7 @@ export function ActivityPane({
           disabled={!openSettings}
         >
           <IconSettings />
-          设置
+          <span className="side-nav__label">设置</span>
         </button>
       </nav>
 
